@@ -1,12 +1,9 @@
 package auth
 
 import (
-	"time"
-
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
 	"go.laravel.com/inertia"
-	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -66,7 +63,7 @@ func (f *NewPasswordForm) Rules() validation.Rules {
 		rule.Field(
 			&f.Password,
 			rule.Required,
-			rule.Min(8),
+			rule.Password,
 			hash.Password,
 			rule.Confirmed,
 		),
@@ -119,17 +116,7 @@ func ResetPassword(r *web.Request) *web.Response {
 	}
 
 	// 4. Record this login in the login history
-	login := models.UserLastLogin{
-		UserID:        user.ID,
-		LastLoginAt:   time.Now().UTC(),
-		LoginPlatform: "web",
-		IPAddress:     optionalString(r.IP()),
-		UserAgent:     optionalString(r.Header.Get("User-Agent")),
-	}
-
-	if err := model.Create(r, &login); err != nil {
-		return web.Fail(err)
-	}
+	recordLogin(r, user.ID)
 
 	// 5. Redirect to home
 	return laravelauth.RedirectIntendedRoute("home")

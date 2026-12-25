@@ -8,6 +8,9 @@ import (
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/inertia"
 	"go.laravel.com/mail"
+	"go.laravel.com/model"
+	"go.laravel.com/storage"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -37,11 +40,14 @@ func Options() laravel.Options {
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
-				Share:     share,
-				ErrorPage: "Error",
+				Share:          share,
+				ErrorPage:      "Error",
+				EncryptHistory: true,
 			})
 		},
 		Views: resources.Views,
+
+		Password: rule.Password.Min(8).Letters().MixedCase().Numbers(),
 
 		Drivers:    []db.Driver{mysql.Driver},
 		Migrations: migrations.All,
@@ -67,8 +73,43 @@ func Options() laravel.Options {
 }
 
 func share(r *web.Request) (inertia.Props, error) {
+	account, err := account(r)
+	if err != nil {
+		return nil, err
+	}
+
 	return inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
+		"auth":   account,
+	}, nil
+}
+
+// account is the signed-in user's summary for the navigation menu, or nil for guests.
+func account(r *web.Request) (any, error) {
+	user := r.User[models.User]()
+	if user == nil {
+		return nil, nil
+	}
+
+	var pictureURL *string
+
+	profile, err := model.Query[models.Profile]().WhereEq("user_id", user.ID).First(r)
+	switch {
+	case db.IsNotFound(err):
+	case err != nil:
+		return nil, err
+	case profile.PicturePath != nil:
+		url, err := storage.Use("public").URL(r, *profile.PicturePath)
+		if err != nil {
+			return nil, err
+		}
+		pictureURL = &url
+	}
+
+	return map[string]any{
+		"name":        user.Name,
+		"email":       user.Email,
+		"picture_url": pictureURL,
 	}, nil
 }

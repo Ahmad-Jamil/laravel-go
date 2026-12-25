@@ -1,4 +1,8 @@
-import { Link } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
+
+import HeroArt from '../components/HeroArt';
+import { buttonClass } from '../components/ui';
+import AppLayout from '../layouts/AppLayout';
 
 type User = {
     id: number;
@@ -12,43 +16,51 @@ type HomeProps = {
 
 export default function Home({ user }: HomeProps) {
     return (
-        <main className="flex min-h-screen flex-col items-center justify-center gap-8 bg-white px-6 text-gray-900 dark:bg-gray-950 dark:text-white">
-            <h1 className="text-5xl font-semibold tracking-tight">
-                Ahmad
-            </h1>
+        <AppLayout>
+            <Head title="Home" />
 
-            {user ? (
-                <>
-                    <p className="text-lg">
-                        Welcome, {user.name}!
-                    </p>
+            <section className="grid items-center gap-10 py-4 md:grid-cols-2 md:gap-14 md:py-12">
+                <div>
+                    {user ? (
+                        <>
+                            <h1 className="font-display text-5xl font-bold leading-[1.05] sm:text-6xl">
+                                Welcome, {user.name}.
+                            </h1>
+                            <p className="mt-5 max-w-[44ch] text-lg text-muted">
+                                Keep your details up to date, or manage the service you offer.
+                            </p>
+                            <div className="mt-8 flex flex-wrap gap-3">
+                                <Link href="/profile" className={buttonClass('primary')}>
+                                    Profile
+                                </Link>
+                                <Link href="/vendor" className={buttonClass('secondary')}>
+                                    Vendor
+                                </Link>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <h1 className="font-display text-5xl font-bold leading-[1.05] sm:text-6xl">
+                                Find a local professional. Book your appointment.
+                            </h1>
+                            <p className="mt-5 max-w-[44ch] text-lg text-muted">
+                                Plumbers, barbers, electricians and more, listed in one directory. Create an account to
+                                list your own service.
+                            </p>
+                            <div className="mt-8 flex flex-wrap gap-3">
+                                <Link href="/register" className={buttonClass('primary')}>
+                                    Create account
+                                </Link>
+                                <Link href="/login" className={buttonClass('secondary')}>
+                                    Log in
+                                </Link>
+                            </div>
+                        </>
+                    )}
+                </div>
 
-                    <Link
-                        href="/logout"
-                        method="post"
-                        as="button"
-                        className="rounded-lg bg-red-600 px-6 py-3 font-medium text-white transition-colors hover:bg-red-500"
-                    >
-                        Logout
-                    </Link>
-                </>
-            ) : (
-                <>
-                    <Link
-                        href="/register"
-                        className="rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white transition-colors hover:bg-indigo-500"
-                    >
-                        Create account
-                    </Link>
-
-                    <Link
-                        href="/login"
-                        className="rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white transition-colors hover:bg-indigo-500"
-                    >
-                        Login
-                    </Link>
-                </>
-            )}
-        </main>
+                <HeroArt className="mx-auto w-full max-w-md md:max-w-none" />
+            </section>
+        </AppLayout>
     );
 }

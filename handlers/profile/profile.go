@@ -1,0 +1,194 @@
+package profile
+
+import (
+	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/inertia"
+	"go.laravel.com/model"
+	"go.laravel.com/storage"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/models"
+)
+
+const (
+	pictureDisk = "public"
+	pictureDir  = "profile-pictures"
+)
+
+// GET /profile
+func Edit(r *web.Request) *web.Response {
+	user := r.User[models.User]()
+
+	profile, err := findProfile(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	countries, err := model.Query[models.Country]().OrderBy("country_name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	languages, err := model.Query[models.Language]().OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	pictureURL, err := pictureURL(r, profile)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("profile/Edit", inertia.Props{
+		"user":        user,
+		"profile":     profile,
+		"picture_url": pictureURL,
+		"countries":   countries,
+		"languages":   languages,
+	})
+}
+
+// UpdateProfile is the profile form. Optional fields are pointers so an empty
+// input clears the stored value.
+type UpdateProfile struct {
+	Name       string      `json:"name"`
+	Email      string      `json:"email" transform:"lowercase"`
+	CountryID  int64       `json:"country_id"`
+	Phone      *string     `json:"phone"`
+	Street     *string     `json:"street"`
+	Area       *string     `json:"area"`
+	City       *string     `json:"city"`
+	PostalCode *string     `json:"postal_code"`
+	LanguageID *int64      `json:"language_id"`
+	Picture    *web.Upload `json:"picture"`
+}
+
+func (f *UpdateProfile) Rules(r *web.Request) (validation.Rules, error) {
+	user := r.User[models.User]()
+
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required, rule.Max(255)),
+		rule.Field(&f.Email,
+			rule.Required,
+			rule.Email,
+			rule.Max(255),
+			model.Unique[models.User]().Ignore(user),
+		),
+		rule.Field(&f.CountryID, rule.Required, model.Exists[models.Country]()),
+		// The country prefix is not typed by the user, so only digits are accepted.
+		rule.Field(&f.Phone, rule.Regex(`^[0-9]{4,15}$`)),
+		rule.Field(&f.Street, rule.Max(255)),
+		rule.Field(&f.Area, rule.Max(255)),
+		rule.Field(&f.City, rule.Max(255)),
+		rule.Field(&f.PostalCode, rule.Max(20)),
+		rule.Field(&f.LanguageID, model.Exists[models.Language]()),
+		rule.Field(&f.Picture, rule.Image, rule.Max(2048)),
+	), nil
+}
+
+// POST /profile
+func Update(r *web.Request) *web.Response {
+	form, err := r.Validate[UpdateProfile]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	user := r.User[models.User]()
+
+	profile, err := findProfile(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	// 1. Store the new picture
+	values := db.Values{
+		"phone":       form.Phone,
+		"street":      form.Street,
+		"area":        form.Area,
+		"city":        form.City,
+		"postal_code": form.PostalCode,
+		"language_id": form.LanguageID,
+	}
+
+	var oldPicture *string
+	if form.Picture != nil {
+		path, err := form.Picture.Store(r, storage.Use(pictureDisk), pictureDir)
+		if err != nil {
+			return web.Fail(err)
+		}
+
+		values["picture_path"] = path
+		if profile != nil {
+			oldPicture = profile.PicturePath
+		}
+	}
+
+	// 2. Update the account. A new email must be verified again.
+	emailChanged := form.Email != user.Email
+
+	account := db.Values{
+		"name":       form.Name,
+		"email":      form.Email,
+		"country_id": form.CountryID,
+	}
+	if emailChanged {
+		account["email_verified_at"] = nil
+	}
+
+	if err := model.Update(r, user, account); err != nil {
+		return web.Fail(err)
+	}
+
+	// 3. Create or update the profile
+	_, _, err = model.UpdateOrCreate[models.Profile](r, db.Values{"user_id": user.ID}, values)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if oldPicture != nil {
+		if err := storage.Use(pictureDisk).Delete(r, *oldPicture); err != nil {
+			return web.Fail(err)
+		}
+	}
+
+	// 4. Ask the user to verify a changed email
+	if emailChanged {
+		if err := auth.SendVerificationLink(r, user); err != nil {
+			return web.Fail(err)
+		}
+
+		return web.RedirectRoute("verification.notice").
+			With("status", "Your email changed. We've sent a verification link to the new address.")
+	}
+
+	return web.RedirectRoute("profile.edit").With("status", "Profile updated.")
+}
+
+// findProfile returns nil when the user has not saved a profile yet.
+func findProfile(r *web.Request, userID int64) (*models.Profile, error) {
+	profile, err := model.Query[models.Profile]().WhereEq("user_id", userID).First(r)
+	if db.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	return &profile, nil
+}
+
+func pictureURL(r *web.Request, profile *models.Profile) (*string, error) {
+	if profile == nil || profile.PicturePath == nil {
+		return nil, nil
+	}
+
+	url, err := storage.Use(pictureDisk).URL(r, *profile.PicturePath)
+	if err != nil {
+		return nil, err
+	}
+
+	return &url, nil
+}

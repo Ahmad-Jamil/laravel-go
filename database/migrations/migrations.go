@@ -9,4 +9,11 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000003_create_jobs_table", Run: createJobsTable},
 	{Name: "2026_12_25_115648_create_countries_table", Run: createCountriesTable},
 	{Name: "2026_12_25_122335_create_user_last_login_table", Run: createUserLastLoginTable},
+	{Name: "2026_12_25_140000_add_country_id_to_users_table", Run: addCountryIDToUsersTable},
+	{Name: "2026_12_25_140100_drop_country_from_users_table", Run: dropCountryFromUsersTable},
+	{Name: "2026_12_25_150000_create_languages_table", Run: createLanguagesTable},
+	{Name: "2026_12_25_150100_create_profiles_table", Run: createProfilesTable},
+	{Name: "2026_12_26_100000_create_categories_table", Run: createCategoriesTable},
+	{Name: "2026_12_26_100100_create_vendors_table", Run: createVendorsTable},
+	{Name: "2026_12_26_100200_create_vendor_language_table", Run: createVendorLanguageTable},
 }

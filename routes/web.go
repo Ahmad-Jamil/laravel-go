@@ -12,6 +12,10 @@ import (
 
 	"app/handlers/auth"
 	"app/handlers/home"
+	"app/handlers/profile"
+	"app/handlers/profile/password"
+	"app/handlers/vendors"
+	"app/handlers/vendors/verification"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -19,9 +23,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", home.Show).Name("home")
 
 	route.Get("/register", auth.Register).Name("register")
-	route.Post("/register", auth.Store).Name("register.store")
+	route.Post("/register", auth.Store).Name("register.store").Middleware(
+		middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "register"},
+	)
 	route.Get("/login", auth.ShowLogin).Name("login")
-	route.Post("/login", auth.StoreLogin).Name("login.store")
+	route.Post("/login", auth.StoreLogin).Name("login.store").Middleware(
+		middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "login"},
+	)
 	route.Post("/logout", auth.Logout).Name("logout")
 
 	// Authenticated routes
@@ -36,18 +44,39 @@ func Web(route *routing.Router, cfg *config.Config) {
 			},
 		)
 
-		route.Post("/email/verification-notification", auth.ResendVerification).Name("verification.send")
+		route.Post("/email/verification-notification", auth.ResendVerification).Name("verification.send").Middleware(
+			middleware.Throttle{
+				Limit:  rate.PerMinute(6),
+				Bucket: "verification-resend",
+			},
+		)
 
 	})
 
-	// Fallback must be last
-	route.Fallback(func(r *web.Request) *web.Response {
-		return web.Abort(http.StatusNotFound)
+	// Verified-only routes
+	route.Middleware(laravelauth.Authenticate{}, laravelauth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {
+		route.Get("/profile", profile.Edit).Name("profile.edit")
+		route.Post("/profile", profile.Update).Name("profile.update")
+		route.Put("/profile/password", password.Update).Name("profile.password.update")
+
+		route.Get("/vendor", vendors.Show).Name("vendor.show")
+		route.Get("/vendor/create", vendors.Create).Name("vendor.create")
+		route.Post("/vendor", vendors.Store).Name("vendor.store")
+		route.Get("/vendor/edit", vendors.Edit).Name("vendor.edit")
+		route.Post("/vendor/update", vendors.Update).Name("vendor.update")
+
+		route.Post("/vendor/verification-notification", verification.Resend).Name("vendor.verification.send").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "vendor-verification-resend"},
+		)
+		route.Get("/vendor/verify/{id}/{hash}", verification.Verify).Name("vendor.verify").Middleware(
+			middleware.ValidateSignature{},
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "vendor-verification-verify"},
+		)
 	})
 
 	// Guest-only password reset routes
 	route.Middleware(laravelauth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
-		route.Get("/forgot-password", auth.ShowForgotPassword)
+		route.Get("/forgot-password", auth.ShowForgotPassword).Name("password.request")
 
 		route.Post("/forgot-password", auth.SendResetLink).
 			Middleware(middleware.Throttle{
@@ -58,6 +87,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/reset-password/{token}", auth.ShowResetPassword).
 			Name("password.reset")
 
-		route.Post("/reset-password", auth.ResetPassword)
+		route.Post("/reset-password", auth.ResetPassword).
+			Middleware(middleware.Throttle{
+				Limit:  rate.PerMinute(6),
+				Bucket: "password-reset-submit",
+			})
+	})
+
+	// Fallback must be last
+	route.Fallback(func(r *web.Request) *web.Response {
+		return web.Abort(http.StatusNotFound)
 	})
 }

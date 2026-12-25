@@ -18,7 +18,7 @@ type User struct {
 	RememberToken   *string    `json:"-"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
-	Country		 	string     `json:"country"`
+	CountryID       *int64     `json:"country_id"`
 }
 
 var _ auth.Authenticatable = User{}

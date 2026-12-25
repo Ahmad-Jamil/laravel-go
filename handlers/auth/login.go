@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"log/slog"
 	"time"
 
 	laravelauth "go.laravel.com/auth"
@@ -27,8 +28,8 @@ type LoginForm struct {
 
 func (f *LoginForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Email, rule.Required, rule.Email),
-		rule.Field(&f.Password, rule.Required),
+		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255)),
+		rule.Field(&f.Password, rule.Required, rule.Max(1024)),
 	)
 }
 
@@ -56,8 +57,22 @@ func StoreLogin(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 
 	// 4. Record login history
+	recordLogin(r, user.ID)
+
+	// 5. Return to the page they came from, such as a verification link they
+	// opened while signed out. Unverified users otherwise go to the notice page.
+	if user.EmailVerifiedAt == nil {
+		return laravelauth.RedirectIntendedRoute("verification.notice")
+	}
+
+	return laravelauth.RedirectIntendedRoute("home")
+}
+
+// recordLogin stores a login history row. The user is already authenticated,
+// so a failure is logged instead of failing the request.
+func recordLogin(r *web.Request, userID int64) {
 	login := models.UserLastLogin{
-		UserID:        user.ID,
+		UserID:        userID,
 		LastLoginAt:   time.Now().UTC(),
 		LoginPlatform: "web",
 		IPAddress:     optionalString(r.IP()),
@@ -65,16 +80,8 @@ func StoreLogin(r *web.Request) *web.Response {
 	}
 
 	if err := model.Create(r, &login); err != nil {
-		return web.Fail(err)
+		slog.ErrorContext(r, "recording login failed", "user_id", userID, "error", err)
 	}
-
-	// 5. Redirect unverified users to email verification
-	if user.EmailVerifiedAt == nil {
-		return web.RedirectRoute("verification.notice")
-	}
-
-	// 6. Redirect verified users to home
-	return laravelauth.RedirectIntendedRoute("home")
 }
 
 // optionalString returns nil for an empty string.
@@ -97,5 +104,5 @@ func Logout(r *web.Request) *web.Response {
 	inertia.ClearHistory(r)
 
 	// 3. Redirect to login
-	return laravelauth.RedirectIntendedRoute("home")
+	return web.RedirectRoute("login")
 }
