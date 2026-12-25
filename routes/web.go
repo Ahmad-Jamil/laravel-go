@@ -12,6 +12,8 @@ import (
 
 	"app/handlers/auth"
 	"app/handlers/home"
+	"app/handlers/profile"
+	"app/handlers/profile/password"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -47,6 +49,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 			},
 		)
 
+	})
+
+	// Verified-only routes
+	route.Middleware(laravelauth.Authenticate{}, laravelauth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {
+		route.Get("/profile", profile.Edit).Name("profile.edit")
+		route.Post("/profile", profile.Update).Name("profile.update")
+		route.Put("/profile/password", password.Update).Name("profile.password.update")
 	})
 
 	// Guest-only password reset routes

@@ -24,6 +24,13 @@ export default function Home({ user }: HomeProps) {
                     </p>
 
                     <Link
+                        href="/profile"
+                        className="rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white transition-colors hover:bg-indigo-500"
+                    >
+                        Profile
+                    </Link>
+
+                    <Link
                         href="/logout"
                         method="post"
                         as="button"

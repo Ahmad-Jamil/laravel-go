@@ -11,4 +11,6 @@ var All = []db.Migration{
 	{Name: "2026_12_25_122335_create_user_last_login_table", Run: createUserLastLoginTable},
 	{Name: "2026_12_25_140000_add_country_id_to_users_table", Run: addCountryIDToUsersTable},
 	{Name: "2026_12_25_140100_drop_country_from_users_table", Run: dropCountryFromUsersTable},
+	{Name: "2026_12_25_150000_create_languages_table", Run: createLanguagesTable},
+	{Name: "2026_12_25_150100_create_profiles_table", Run: createProfilesTable},
 }
