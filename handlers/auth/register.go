@@ -14,37 +14,24 @@ import (
 
 // GET /register
 func Register(r *web.Request) *web.Response {
-    countries, err := model.Query[models.Country]().
-        OrderBy("country_name").
-        Get(r)
+	countries, err := model.Query[models.Country]().
+		OrderBy("country_name").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
 
-    if err != nil {
-        return web.Fail(err)
-    }
-
-    return inertia.Render("auth/Register", inertia.Props{
-        "countries": countries,
-    })
+	return inertia.Render("auth/Register", inertia.Props{
+		"countries": countries,
+	})
 }
 
 // Registration form data
 type SignUp struct {
-	Name     string `json:"name"`
-	Email    string `json:"email" transform:"lowercase"`
-	Password string `json:"password"`
-	Country  string `json:"country"`
-}
-
-type verificationUser struct {
-	*models.User
-}
-
-func (u verificationUser) EmailForVerification() string {
-	return u.Email
-}
-
-func (u verificationUser) HasVerifiedEmail() bool {
-	return false
+	Name      string `json:"name"`
+	Email     string `json:"email" transform:"lowercase"`
+	Password  string `json:"password"`
+	CountryID int64  `json:"country_id"`
 }
 
 func (f *SignUp) Rules() validation.Rules {
@@ -53,15 +40,16 @@ func (f *SignUp) Rules() validation.Rules {
 		rule.Field(&f.Email,
 			rule.Required,
 			rule.Email,
+			rule.Max(255),
 			model.Unique[models.User](),
 		),
 		rule.Field(&f.Password,
 			rule.Required,
-			rule.Min(8),
+			rule.Password,
 			hash.Password,
 			rule.Confirmed,
 		),
-		rule.Field(&f.Country, rule.Required),
+		rule.Field(&f.CountryID, rule.Required, model.Exists[models.Country]()),
 	)
 }
 
@@ -81,10 +69,10 @@ func Store(r *web.Request) *web.Response {
 
 	// 3. Create user
 	user := models.User{
-		Name:     form.Name,
-		Email:    form.Email,
-		Password: hashed,
-		Country:  form.Country,
+		Name:      form.Name,
+		Email:     form.Email,
+		Password:  hashed,
+		CountryID: &form.CountryID,
 	}
 
 	if err := model.Create(r, &user); err != nil {
@@ -95,11 +83,12 @@ func Store(r *web.Request) *web.Response {
 	if err := laravelauth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
 	}
-	// Send verification email
-	if err := laravelauth.SendVerificationLink(r, &verificationUser{User: &user}); err != nil {
+
+	// 5. Send verification email
+	if err := laravelauth.SendVerificationLink(r, &user); err != nil {
 		return web.Fail(err)
 	}
 
-	// 5. Redirect to dashboard
-	return web.RedirectRoute("home")
+	// 6. Ask the user to check their inbox
+	return web.RedirectRoute("verification.notice")
 }

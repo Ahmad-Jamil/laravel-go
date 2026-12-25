@@ -1,5 +1,5 @@
 
-import { Head, useForm } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 
 interface Props {
     email: string;
@@ -7,6 +7,7 @@ interface Props {
 
 export default function VerifyEmail({ email }: Props) {
     const { post, processing } = useForm({});
+    const { status } = usePage<{ status?: string | null }>().props;
 
     return (
         <>
@@ -33,6 +34,12 @@ export default function VerifyEmail({ email }: Props) {
                     <p className="mt-4 text-sm text-gray-500">
                         Please check your inbox and click the link to activate your account.
                     </p>
+
+                    {status && (
+                        <p className="mt-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                            {status}
+                        </p>
+                    )}
 
                     <button
                         onClick={() => post('/email/verification-notification')}

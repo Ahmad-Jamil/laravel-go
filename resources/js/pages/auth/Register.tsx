@@ -16,7 +16,7 @@ export default function Register({ countries }: RegisterProps) {
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         email: '',
-        country: '',
+        country_id: '',
         password: '',
         password_confirmation: '',
     });
@@ -94,23 +94,23 @@ export default function Register({ countries }: RegisterProps) {
                                 </label>
 
                                 <select
-                                    id="country"
-                                    value={data.country}
-                                    onChange={(e) => setData('country', e.target.value)}
+                                    id="country_id"
+                                    value={data.country_id}
+                                    onChange={(e) => setData('country_id', e.target.value)}
                                     className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm"
                                     required
                                 >
                                     <option value="">Select your country</option>
 
                                     {countries.map((country) => (
-                                        <option key={country.id} value={country.country_name}>
+                                        <option key={country.id} value={country.id}>
                                             {country.country_name} ({country.country_code})
                                         </option>
                                     ))}
                                 </select>
 
-                                {errors.country && (
-                                    <p className="mt-1 text-sm text-red-600">{errors.country}</p>
+                                {errors.country_id && (
+                                    <p className="mt-1 text-sm text-red-600">{errors.country_id}</p>
                                 )}
                             </div>
 

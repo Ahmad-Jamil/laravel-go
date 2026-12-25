@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/inertia"
 	"go.laravel.com/mail"
+	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
 	"app/commands"
@@ -37,11 +38,14 @@ func Options() laravel.Options {
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{
-				Share:     share,
-				ErrorPage: "Error",
+				Share:          share,
+				ErrorPage:      "Error",
+				EncryptHistory: true,
 			})
 		},
 		Views: resources.Views,
+
+		Password: rule.Password.Min(8).Letters().MixedCase().Numbers(),
 
 		Drivers:    []db.Driver{mysql.Driver},
 		Migrations: migrations.All,

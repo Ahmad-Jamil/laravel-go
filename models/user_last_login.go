@@ -14,5 +14,5 @@ type UserLastLogin struct {
 }
 
 func (UserLastLogin) TableName() string {
-    return "user_last_login"
+	return "user_last_login"
 }

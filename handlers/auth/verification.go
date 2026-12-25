@@ -12,7 +12,7 @@ func Notice(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 
 	if user.EmailVerifiedAt != nil {
-		return laravelauth.RedirectIntended("home")
+		return laravelauth.RedirectIntendedRoute("home")
 	}
 
 	return inertia.Render(
@@ -26,7 +26,7 @@ func Verify(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return laravelauth.RedirectIntended("home")
+	return laravelauth.RedirectIntendedRoute("home")
 }
 
 // POST /email/verification-notification
@@ -34,14 +34,12 @@ func ResendVerification(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 
 	if user.EmailVerifiedAt != nil {
-		return laravelauth.RedirectIntended("home")
+		return laravelauth.RedirectIntendedRoute("home")
 	}
 
 	if err := laravelauth.SendVerificationLink(r, user); err != nil {
 		return web.Fail(err)
 	}
 
-	inertia.Flash(r, "status", "We've sent you a new activation link.")
-
-	return web.Back()
+	return web.Back().With("status", "We've sent you a new verification link.")
 }

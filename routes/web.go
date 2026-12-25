@@ -19,9 +19,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", home.Show).Name("home")
 
 	route.Get("/register", auth.Register).Name("register")
-	route.Post("/register", auth.Store).Name("register.store")
+	route.Post("/register", auth.Store).Name("register.store").Middleware(
+		middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "register"},
+	)
 	route.Get("/login", auth.ShowLogin).Name("login")
-	route.Post("/login", auth.StoreLogin).Name("login.store")
+	route.Post("/login", auth.StoreLogin).Name("login.store").Middleware(
+		middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "login"},
+	)
 	route.Post("/logout", auth.Logout).Name("logout")
 
 	// Authenticated routes
@@ -36,18 +40,18 @@ func Web(route *routing.Router, cfg *config.Config) {
 			},
 		)
 
-		route.Post("/email/verification-notification", auth.ResendVerification).Name("verification.send")
+		route.Post("/email/verification-notification", auth.ResendVerification).Name("verification.send").Middleware(
+			middleware.Throttle{
+				Limit:  rate.PerMinute(6),
+				Bucket: "verification-resend",
+			},
+		)
 
-	})
-
-	// Fallback must be last
-	route.Fallback(func(r *web.Request) *web.Response {
-		return web.Abort(http.StatusNotFound)
 	})
 
 	// Guest-only password reset routes
 	route.Middleware(laravelauth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
-		route.Get("/forgot-password", auth.ShowForgotPassword)
+		route.Get("/forgot-password", auth.ShowForgotPassword).Name("password.request")
 
 		route.Post("/forgot-password", auth.SendResetLink).
 			Middleware(middleware.Throttle{
@@ -58,6 +62,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/reset-password/{token}", auth.ShowResetPassword).
 			Name("password.reset")
 
-		route.Post("/reset-password", auth.ResetPassword)
+		route.Post("/reset-password", auth.ResetPassword).
+			Middleware(middleware.Throttle{
+				Limit:  rate.PerMinute(6),
+				Bucket: "password-reset-submit",
+			})
+	})
+
+	// Fallback must be last
+	route.Fallback(func(r *web.Request) *web.Response {
+		return web.Abort(http.StatusNotFound)
 	})
 }

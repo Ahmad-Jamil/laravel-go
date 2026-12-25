@@ -1,7 +1,9 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import type { SyntheticEvent } from 'react';
 
 export default function Login() {
+    const { status } = usePage<{ status?: string | null }>().props;
+
     const { data, setData, post, processing, errors } = useForm({
         email: '',
         password: '',
@@ -26,6 +28,12 @@ export default function Login() {
                             Sign in to continue to your account.
                         </p>
                     </div>
+
+                    {status && (
+                        <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+                            {status}
+                        </div>
+                    )}
 
                     <div className="bg-white shadow-sm rounded-2xl border border-gray-200 p-8">
                         <form onSubmit={submit} className="space-y-5">
