@@ -14,6 +14,8 @@ import (
 	"app/handlers/home"
 	"app/handlers/profile"
 	"app/handlers/profile/password"
+	"app/handlers/vendors"
+	"app/handlers/vendors/verification"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -56,6 +58,20 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/profile", profile.Edit).Name("profile.edit")
 		route.Post("/profile", profile.Update).Name("profile.update")
 		route.Put("/profile/password", password.Update).Name("profile.password.update")
+
+		route.Get("/vendor", vendors.Show).Name("vendor.show")
+		route.Get("/vendor/create", vendors.Create).Name("vendor.create")
+		route.Post("/vendor", vendors.Store).Name("vendor.store")
+		route.Get("/vendor/edit", vendors.Edit).Name("vendor.edit")
+		route.Post("/vendor/update", vendors.Update).Name("vendor.update")
+
+		route.Post("/vendor/verification-notification", verification.Resend).Name("vendor.verification.send").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "vendor-verification-resend"},
+		)
+		route.Get("/vendor/verify/{id}/{hash}", verification.Verify).Name("vendor.verify").Middleware(
+			middleware.ValidateSignature{},
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "vendor-verification-verify"},
+		)
 	})
 
 	// Guest-only password reset routes

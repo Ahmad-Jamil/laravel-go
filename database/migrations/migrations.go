@@ -13,4 +13,7 @@ var All = []db.Migration{
 	{Name: "2026_12_25_140100_drop_country_from_users_table", Run: dropCountryFromUsersTable},
 	{Name: "2026_12_25_150000_create_languages_table", Run: createLanguagesTable},
 	{Name: "2026_12_25_150100_create_profiles_table", Run: createProfilesTable},
+	{Name: "2026_12_26_100000_create_categories_table", Run: createCategoriesTable},
+	{Name: "2026_12_26_100100_create_vendors_table", Run: createVendorsTable},
+	{Name: "2026_12_26_100200_create_vendor_language_table", Run: createVendorLanguageTable},
 }

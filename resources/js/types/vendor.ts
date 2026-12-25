@@ -1,0 +1,29 @@
+export type Category = { id: number; name: string };
+
+export type Country = {
+    id: number;
+    country_name: string;
+    country_code: string;
+    phone_extension: string;
+};
+
+export type Language = { id: number; name: string; code: string };
+
+export type Vendor = {
+    id: number;
+    category_id: number;
+    country_id: number;
+    name: string;
+    type: 'individual' | 'company';
+    email: string;
+    email_verified_at: string | null;
+    status: 'pending' | 'active' | 'disabled';
+    phone: string;
+    street: string | null;
+    area: string | null;
+    city: string | null;
+    postal_code: string | null;
+    category?: Category | null;
+    country?: Country | null;
+    languages?: Language[];
+};
