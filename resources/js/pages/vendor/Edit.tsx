@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 
 import VendorForm from '../../components/VendorForm';
+import AppLayout from '../../layouts/AppLayout';
 import type { Category, Country, Language, Vendor } from '../../types/vendor';
 
 type EditProps = {
@@ -14,26 +15,22 @@ type EditProps = {
 
 export default function Edit({ vendor, logo_url, sin_masked, categories, countries, languages }: EditProps) {
     return (
-        <>
+        <AppLayout width="form">
             <Head title="Edit vendor" />
 
-            <div className="min-h-screen bg-gray-50 px-4 py-12">
-                <div className="mx-auto w-full max-w-2xl space-y-6">
-                    <div>
-                        <h1 className="text-3xl font-bold text-gray-900">Edit vendor</h1>
-                        <p className="mt-1 text-sm text-gray-600">Update your vendor details.</p>
-                    </div>
+            <h1 className="font-display text-4xl font-bold sm:text-5xl">Edit vendor</h1>
+            <p className="mt-3 max-w-[48ch] text-base text-muted">Update your vendor details.</p>
 
-                    <VendorForm
-                        vendor={vendor}
-                        logoUrl={logo_url}
-                        sinMasked={sin_masked ?? null}
-                        categories={categories}
-                        countries={countries}
-                        languages={languages}
-                    />
-                </div>
+            <div className="mt-8">
+                <VendorForm
+                    vendor={vendor}
+                    logoUrl={logo_url}
+                    sinMasked={sin_masked ?? null}
+                    categories={categories}
+                    countries={countries}
+                    languages={languages}
+                />
             </div>
-        </>
+        </AppLayout>
     );
 }

@@ -1,5 +1,8 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, useForm } from '@inertiajs/react';
 import type { SyntheticEvent } from 'react';
+
+import { Button, Field, inputClass, TextLink } from '../../components/ui';
+import AuthLayout from '../../layouts/AuthLayout';
 
 type Country = {
     id: number;
@@ -27,155 +30,95 @@ export default function Register({ countries }: RegisterProps) {
     };
 
     return (
-        <>
+        <AuthLayout
+            title="Create account"
+            wide
+            intro="Join us today. It only takes a minute."
+            note={<>By creating an account, you agree to our Terms of Service and Privacy Policy.</>}
+        >
             <Head title="Create Account" />
 
-            <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4 py-12">
-                <div className="w-full max-w-md">
-                    <div className="text-center mb-8">
-                        <h1 className="text-3xl font-bold text-gray-900">
-                            Create your account
-                        </h1>
-                        <p className="mt-2 text-sm text-gray-600">
-                            Join us today. It only takes a minute.
-                        </p>
-                    </div>
+            <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+                <Field label="Full name" htmlFor="name" error={errors.name}>
+                    <input
+                        id="name"
+                        type="text"
+                        autoComplete="name"
+                        value={data.name}
+                        onChange={(e) => setData('name', e.target.value)}
+                        className={inputClass}
+                        placeholder="John Doe"
+                        required
+                    />
+                </Field>
 
-                    <div className="bg-white shadow-sm rounded-2xl border border-gray-200 p-8">
-                        <form onSubmit={submit} className="space-y-5">
-                            {/* Full name */}
-                            <div>
-                                <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">
-                                    Full name
-                                </label>
+                <Field label="Email address" htmlFor="email" error={errors.email}>
+                    <input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        value={data.email}
+                        onChange={(e) => setData('email', e.target.value)}
+                        className={inputClass}
+                        placeholder="you@example.com"
+                        required
+                    />
+                </Field>
 
-                                <input
-                                    id="name"
-                                    type="text"
-                                    autoComplete="name"
-                                    value={data.name}
-                                    onChange={(e) => setData('name', e.target.value)}
-                                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                    placeholder="John Doe"
-                                    required
-                                />
+                <Field label="Country" htmlFor="country_id" error={errors.country_id} wide>
+                    <select
+                        id="country_id"
+                        value={data.country_id}
+                        onChange={(e) => setData('country_id', e.target.value)}
+                        className={inputClass}
+                        required
+                    >
+                        <option value="">Select your country</option>
 
-                                {errors.name && (
-                                    <p className="mt-1 text-sm text-red-600">{errors.name}</p>
-                                )}
-                            </div>
+                        {countries.map((country) => (
+                            <option key={country.id} value={country.id}>
+                                {country.country_name} ({country.country_code})
+                            </option>
+                        ))}
+                    </select>
+                </Field>
 
-                            {/* Email */}
-                            <div>
-                                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-1">
-                                    Email address
-                                </label>
+                <Field label="Password" htmlFor="password" error={errors.password}>
+                    <input
+                        id="password"
+                        type="password"
+                        autoComplete="new-password"
+                        value={data.password}
+                        onChange={(e) => setData('password', e.target.value)}
+                        className={inputClass}
+                        placeholder="Create a password"
+                        required
+                    />
+                </Field>
 
-                                <input
-                                    id="email"
-                                    type="email"
-                                    autoComplete="email"
-                                    value={data.email}
-                                    onChange={(e) => setData('email', e.target.value)}
-                                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                    placeholder="you@example.com"
-                                    required
-                                />
+                <Field label="Confirm password" htmlFor="password_confirmation">
+                    <input
+                        id="password_confirmation"
+                        type="password"
+                        autoComplete="new-password"
+                        value={data.password_confirmation}
+                        onChange={(e) => setData('password_confirmation', e.target.value)}
+                        className={inputClass}
+                        placeholder="Confirm your password"
+                        required
+                    />
+                </Field>
 
-                                {errors.email && (
-                                    <p className="mt-1 text-sm text-red-600">{errors.email}</p>
-                                )}
-                            </div>
-
-                            {/* Country */}
-                            <div>
-                                <label htmlFor="country_id" className="block text-sm font-medium text-gray-700 mb-1">
-                                    Country
-                                </label>
-
-                                <select
-                                    id="country_id"
-                                    value={data.country_id}
-                                    onChange={(e) => setData('country_id', e.target.value)}
-                                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm"
-                                    required
-                                >
-                                    <option value="">Select your country</option>
-
-                                    {countries.map((country) => (
-                                        <option key={country.id} value={country.id}>
-                                            {country.country_name} ({country.country_code})
-                                        </option>
-                                    ))}
-                                </select>
-
-                                {errors.country_id && (
-                                    <p className="mt-1 text-sm text-red-600">{errors.country_id}</p>
-                                )}
-                            </div>
-
-                            {/* Password */}
-                            <div>
-                                <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-1">
-                                    Password
-                                </label>
-
-                                <input
-                                    id="password"
-                                    type="password"
-                                    autoComplete="new-password"
-                                    value={data.password}
-                                    onChange={(e) => setData('password', e.target.value)}
-                                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                    placeholder="Create a password"
-                                    required
-                                />
-
-                                {errors.password && (
-                                    <p className="mt-1 text-sm text-red-600">{errors.password}</p>
-                                )}
-                            </div>
-
-                            {/* Confirm password */}
-                            <div>
-                                <label htmlFor="password_confirmation" className="block text-sm font-medium text-gray-700 mb-1">
-                                    Confirm password
-                                </label>
-
-                                <input
-                                    id="password_confirmation"
-                                    type="password"
-                                    autoComplete="new-password"
-                                    value={data.password_confirmation}
-                                    onChange={(e) => setData('password_confirmation', e.target.value)}
-                                    className="w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none"
-                                    placeholder="Confirm your password"
-                                    required
-                                />
-                            </div>
-
-                            <button
-                                type="submit"
-                                disabled={processing}
-                                className="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50 transition"
-                            >
-                                {processing ? 'Creating account...' : 'Create account'}
-                            </button>
-                        </form>
-
-                        <p className="mt-6 text-center text-sm text-gray-600">
-                            Already have an account?{' '}
-                            <Link href="/login" className="font-semibold text-indigo-600 hover:text-indigo-700">
-                                Sign in
-                            </Link>
-                        </p>
-                    </div>
-
-                    <p className="mt-6 text-center text-xs text-gray-500">
-                        By creating an account, you agree to our Terms of Service and Privacy Policy.
-                    </p>
+                <div className="sm:col-span-2">
+                    <Button type="submit" block disabled={processing}>
+                        {processing ? 'Creating account...' : 'Create account'}
+                    </Button>
                 </div>
-            </div>
-        </>
+            </form>
+
+            <p className="mt-6 border-t border-line pt-6 text-base">
+                Already have an account? <TextLink href="/login">Log in</TextLink>
+            </p>
+        </AuthLayout>
     );
 }

@@ -1,5 +1,8 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import type { ChangeEvent, SyntheticEvent } from 'react';
+
+import { Avatar, Button, Field, FormSection, inputClass, Notice, Sheet, Wide } from '../../components/ui';
+import AppLayout from '../../layouts/AppLayout';
 
 type Country = {
     id: number;
@@ -34,31 +37,6 @@ type EditProps = {
     countries: Country[];
     languages: Language[];
 };
-
-const inputClass =
-    'w-full rounded-lg border border-gray-300 px-4 py-2.5 text-sm focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 outline-none';
-
-function Field({
-    label,
-    htmlFor,
-    error,
-    children,
-}: {
-    label: string;
-    htmlFor: string;
-    error?: string;
-    children: React.ReactNode;
-}) {
-    return (
-        <div>
-            <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-700 mb-1">
-                {label}
-            </label>
-            {children}
-            {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
-        </div>
-    );
-}
 
 export default function Edit({ user, profile, picture_url, countries, languages }: EditProps) {
     const { status } = usePage<{ status?: string | null }>().props;
@@ -115,55 +93,33 @@ export default function Edit({ user, profile, picture_url, countries, languages 
     const { errors } = form;
 
     return (
-        <>
+        <AppLayout width="form">
             <Head title="Profile" />
 
-            <div className="min-h-screen bg-gray-50 px-4 py-12">
-                <div className="mx-auto w-full max-w-2xl space-y-8">
-                    <div className="flex items-center justify-between">
-                        <h1 className="text-3xl font-bold text-gray-900">Your profile</h1>
-                        <Link href="/" className="text-sm font-medium text-indigo-600 hover:text-indigo-500">
-                            Back to home
-                        </Link>
-                    </div>
+            <h1 className="font-display text-4xl font-bold sm:text-5xl">Profile</h1>
 
-                    {status && (
-                        <p className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
-                            {status}
-                        </p>
-                    )}
+            {status && <Notice className="mt-6">{status}</Notice>}
 
-                    <form
-                        onSubmit={submit}
-                        className="space-y-5 rounded-2xl border border-gray-200 bg-white p-8 shadow-sm"
-                    >
-                        <h2 className="text-lg font-semibold text-gray-900">Personal information</h2>
+            <Sheet className="mt-8">
+                <form onSubmit={submit}>
+                    <FormSection title="Personal information">
+                        <Wide>
+                            <div className="flex items-center gap-4">
+                                <Avatar src={picture_url} name={user.name} size="lg" />
 
-                        <div className="flex items-center gap-4">
-                            {picture_url ? (
-                                <img
-                                    src={picture_url}
-                                    alt="Profile picture"
-                                    className="h-16 w-16 rounded-full object-cover"
-                                />
-                            ) : (
-                                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gray-100 text-xl font-semibold text-gray-400">
-                                    {user.name.charAt(0).toUpperCase()}
+                                <div className="min-w-0 flex-1">
+                                    <Field label="Profile picture" htmlFor="picture" error={errors.picture}>
+                                        <input
+                                            id="picture"
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={pickPicture}
+                                            className="block w-full text-sm file:me-3 file:min-h-10 file:cursor-pointer file:rounded-lg file:border file:border-edge file:bg-white file:px-3 file:font-semibold"
+                                        />
+                                    </Field>
                                 </div>
-                            )}
-
-                            <div className="flex-1">
-                                <Field label="Profile picture" htmlFor="picture" error={errors.picture}>
-                                    <input
-                                        id="picture"
-                                        type="file"
-                                        accept="image/*"
-                                        onChange={pickPicture}
-                                        className="block w-full text-sm text-gray-600"
-                                    />
-                                </Field>
                             </div>
-                        </div>
+                        </Wide>
 
                         <Field label="Full name" htmlFor="name" error={errors.name}>
                             <input
@@ -177,7 +133,16 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                             />
                         </Field>
 
-                        <Field label="Email" htmlFor="email" error={errors.email}>
+                        <Field
+                            label="Email"
+                            htmlFor="email"
+                            error={errors.email}
+                            hint={
+                                form.data.email.trim().toLowerCase() !== user.email
+                                    ? "Changing your email means you'll need to verify the new address."
+                                    : undefined
+                            }
+                        >
                             <input
                                 id="email"
                                 type="email"
@@ -187,13 +152,26 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                                 className={inputClass}
                                 required
                             />
-                            {form.data.email.trim().toLowerCase() !== user.email && (
-                                <p className="mt-1 text-sm text-amber-600">
-                                    Changing your email means you'll need to verify the new address.
-                                </p>
-                            )}
                         </Field>
 
+                        <Field label="Preferred language" htmlFor="language_id" error={errors.language_id}>
+                            <select
+                                id="language_id"
+                                value={form.data.language_id}
+                                onChange={(e) => form.setData('language_id', e.target.value)}
+                                className={inputClass}
+                            >
+                                <option value="">No preference</option>
+                                {languages.map((language) => (
+                                    <option key={language.id} value={language.id}>
+                                        {language.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+                    </FormSection>
+
+                    <FormSection title="Contact">
                         <Field label="Country" htmlFor="country_id" error={errors.country_id}>
                             <select
                                 id="country_id"
@@ -213,7 +191,7 @@ export default function Edit({ user, profile, picture_url, countries, languages 
 
                         <Field label="Phone number" htmlFor="phone" error={errors.phone}>
                             <div className="flex">
-                                <span className="inline-flex items-center rounded-l-lg border border-r-0 border-gray-300 bg-gray-50 px-3 text-sm text-gray-600">
+                                <span className="inline-flex min-w-14 items-center justify-center rounded-s-lg border border-e-0 border-edge bg-paper px-3 font-semibold">
                                     {prefix ?? '+'}
                                 </span>
                                 <input
@@ -223,31 +201,15 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                                     autoComplete="tel-national"
                                     value={form.data.phone}
                                     onChange={(e) => form.setData('phone', e.target.value)}
-                                    className={`${inputClass} rounded-l-none`}
+                                    className={`${inputClass} rounded-s-none`}
                                     placeholder="Without the country prefix"
                                 />
                             </div>
                         </Field>
+                    </FormSection>
 
-                        <Field label="Preferred language" htmlFor="language_id" error={errors.language_id}>
-                            <select
-                                id="language_id"
-                                value={form.data.language_id}
-                                onChange={(e) => form.setData('language_id', e.target.value)}
-                                className={inputClass}
-                            >
-                                <option value="">No preference</option>
-                                {languages.map((language) => (
-                                    <option key={language.id} value={language.id}>
-                                        {language.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
-
-                        <h2 className="pt-2 text-lg font-semibold text-gray-900">Address</h2>
-
-                        <Field label="Street & number" htmlFor="street" error={errors.street}>
+                    <FormSection title="Address" description="Optional.">
+                        <Field label="Street & number" htmlFor="street" error={errors.street} wide>
                             <input
                                 id="street"
                                 type="text"
@@ -258,8 +220,7 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                             />
                         </Field>
 
-                        <div className="grid gap-5 sm:grid-cols-3">
-                            <Field label="Area" htmlFor="area" error={errors.area}>
+                        <Field label="Area" htmlFor="area" error={errors.area}>
                                 <input
                                     id="area"
                                     type="text"
@@ -290,23 +251,19 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                                     className={inputClass}
                                 />
                             </Field>
-                        </div>
+                    </FormSection>
 
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="w-full rounded-lg bg-indigo-600 px-4 py-3 font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                        >
+                    <div className="border-t border-line pt-8">
+                        <Button type="submit" block disabled={form.processing}>
                             {form.processing ? 'Saving...' : 'Save profile'}
-                        </button>
-                    </form>
+                        </Button>
+                    </div>
+                </form>
+            </Sheet>
 
-                    <form
-                        onSubmit={submitPassword}
-                        className="space-y-5 rounded-2xl border border-gray-200 bg-white p-8 shadow-sm"
-                    >
-                        <h2 className="text-lg font-semibold text-gray-900">Change password</h2>
-
+            <Sheet className="mt-8">
+                <form onSubmit={submitPassword}>
+                    <FormSection title="Change password" description="You need your current password to set a new one.">
                         <Field
                             label="Current password"
                             htmlFor="current_password"
@@ -347,16 +304,14 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                             />
                         </Field>
 
-                        <button
-                            type="submit"
-                            disabled={password.processing}
-                            className="w-full rounded-lg bg-gray-900 px-4 py-3 font-semibold text-white hover:bg-gray-800 disabled:opacity-50"
-                        >
-                            {password.processing ? 'Updating...' : 'Update password'}
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </>
+                        <Wide>
+                            <Button type="submit" block disabled={password.processing}>
+                                {password.processing ? 'Updating...' : 'Update password'}
+                            </Button>
+                        </Wide>
+                    </FormSection>
+                </form>
+            </Sheet>
+        </AppLayout>
     );
 }

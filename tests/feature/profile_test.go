@@ -3,6 +3,7 @@ package feature_test
 import (
 	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 
 	"go.laravel.com/auth"
@@ -256,4 +257,28 @@ func TestPasswordChangeRejectsWeakPasswords(t *testing.T) {
 		"password":              {"weak"},
 		"password_confirmation": {"weak"},
 	}).AssertInvalid("password")
+}
+
+func TestNavigationAccountIsSharedOnlyWithSignedInUsers(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+
+	client.Get("/login").AssertProp("auth", nil)
+
+	client.ActingAs(&user).Get("/").
+		AssertProp("auth.name", user.Name).
+		AssertProp("auth.email", user.Email).
+		AssertProp("auth.picture_url", nil)
+
+	client.ActingAs(&user).
+		Upload("/profile", profileForm(user, country.ID), webtest.FakeImage("picture", "me.png", 64, 64))
+	path := storedPicture(t, client, user.ID)
+
+	client.ActingAs(&user).Get("/").AssertInertiaMatches(func(props *webtest.JSON) {
+		props.Where("auth.picture_url", func(value any) bool {
+			url, _ := value.(string)
+			return strings.HasSuffix(url, path)
+		})
+	})
 }
