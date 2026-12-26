@@ -265,6 +265,7 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         <input
                             id="email"
                             type="email"
+                            dir="ltr"
                             value={data.email}
                             onChange={(e) => setData('email', e.target.value)}
                             className={inputClass}
@@ -273,13 +274,14 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                     </Field>
 
                     <Field label={t('Business phone')} htmlFor="phone" error={errors.phone}>
-                        <div className="flex">
+                        <div dir="ltr" className="flex">
                             <span className="inline-flex min-w-14 items-center justify-center rounded-s-lg border border-e-0 border-edge bg-paper px-3 font-semibold">
                                 {prefix ?? '+'}
                             </span>
                             <input
                                 id="phone"
                                 type="tel"
+                                dir="ltr"
                                 inputMode="numeric"
                                 value={data.phone}
                                 onChange={(e) => setData('phone', e.target.value)}

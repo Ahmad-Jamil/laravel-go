@@ -199,6 +199,7 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                             <input
                                 id="email"
                                 type="email"
+                                dir="ltr"
                                 autoComplete="email"
                                 value={form.data.email}
                                 onChange={(e) => form.setData('email', e.target.value)}
@@ -243,13 +244,14 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                         </Field>
 
                         <Field label={t('Phone number')} htmlFor="phone" error={errors.phone}>
-                            <div className="flex">
+                            <div dir="ltr" className="flex">
                                 <span className="inline-flex min-w-14 items-center justify-center rounded-s-lg border border-e-0 border-edge bg-paper px-3 font-semibold">
                                     {prefix ?? '+'}
                                 </span>
                                 <input
                                     id="phone"
                                     type="tel"
+                                    dir="ltr"
                                     inputMode="numeric"
                                     autoComplete="tel-national"
                                     value={form.data.phone}

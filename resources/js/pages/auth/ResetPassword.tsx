@@ -33,6 +33,7 @@ export default function ResetPassword({ token, email }: ResetPasswordProps) {
                     <input
                         id="email"
                         type="email"
+                        dir="ltr"
                         autoComplete="username"
                         value={data.email}
                         readOnly

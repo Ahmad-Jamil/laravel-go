@@ -17,9 +17,11 @@ import (
 	"app/handlers/admin/platformvendors"
 	"app/handlers/auth"
 	"app/handlers/home"
+	"app/handlers/privacy"
 	"app/handlers/profile"
 	"app/handlers/profile/password"
 	"app/handlers/profile/picture"
+	"app/handlers/terms"
 	"app/handlers/vendors"
 	"app/handlers/vendors/settings"
 	"app/handlers/vendors/verification"
@@ -28,6 +30,8 @@ import (
 func Web(route *routing.Router, cfg *config.Config) {
 	// Public routes
 	route.Get("/", home.Show).Name("home")
+	route.Get("/terms", terms.Show).Name("terms.show")
+	route.Get("/privacy", privacy.Show).Name("privacy.show")
 
 	route.Get("/register", auth.Register).Name("register")
 	route.Post("/register", auth.Store).Name("register.store").Middleware(

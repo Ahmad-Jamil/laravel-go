@@ -36,6 +36,7 @@ export default function ForgotPassword() {
                     <input
                         id="email"
                         type="email"
+                        dir="ltr"
                         autoComplete="email"
                         autoFocus
                         value={data.email}

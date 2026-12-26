@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import AccountMenu, { type Account } from '../components/AccountMenu';
+import Footer from '../components/Footer';
 import { buttonClass, Wordmark } from '../components/ui';
 import { useDocumentLocale, useTranslate } from '../lib/i18n';
 
@@ -44,6 +45,8 @@ export default function AppLayout({ width = 'wide', children }: Props) {
             </header>
 
             <main className={`mx-auto flex-1 px-5 py-10 sm:py-14 ${frame}`}>{children}</main>
+
+            <Footer />
         </div>
     );
 }

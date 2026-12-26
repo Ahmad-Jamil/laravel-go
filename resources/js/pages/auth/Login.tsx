@@ -35,6 +35,7 @@ export default function Login() {
                     <input
                         id="email"
                         type="email"
+                        dir="ltr"
                         autoComplete="email"
                         autoFocus
                         value={data.email}

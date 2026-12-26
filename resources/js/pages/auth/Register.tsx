@@ -58,6 +58,7 @@ export default function Register({ countries }: RegisterProps) {
                     <input
                         id="email"
                         type="email"
+                        dir="ltr"
                         autoComplete="email"
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
