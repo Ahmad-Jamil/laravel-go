@@ -19,6 +19,7 @@ type User struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	CountryID       *int64     `json:"country_id"`
+	IsAdmin         bool       `json:"is_admin"`
 }
 
 var _ auth.Authenticatable = User{}

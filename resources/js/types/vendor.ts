@@ -25,5 +25,11 @@ export type Vendor = {
     postal_code: string | null;
     category?: Category | null;
     country?: Country | null;
+    description: string | null;
+    show_contact: boolean;
+    booking_enabled: boolean;
     languages?: Language[];
+    services?: Service[];
 };
+
+export type Service = { id: number; name: string };

@@ -8,6 +8,7 @@ export type Account = {
     name: string;
     email: string;
     picture_url: string | null;
+    is_admin: boolean;
 };
 
 const itemClass =
@@ -81,6 +82,21 @@ export default function AccountMenu({ account }: { account: Account }) {
                             </Link>
                         </li>
                     </ul>
+
+                    {account.is_admin && (
+                        <ul className="mt-2 space-y-0.5 border-t border-line pt-2">
+                            <li>
+                                <Link href="/admin/vendors" className={itemClass} onClick={() => setOpen(false)}>
+                                    {t('Manage vendors')}
+                                </Link>
+                            </li>
+                            <li>
+                                <Link href="/admin/categories" className={itemClass} onClick={() => setOpen(false)}>
+                                    {t('Manage categories')}
+                                </Link>
+                            </li>
+                        </ul>
+                    )}
 
                     <div className="mt-2 border-t border-line pt-2">
                         <Link href="/logout" method="post" as="button" className={itemClass}>

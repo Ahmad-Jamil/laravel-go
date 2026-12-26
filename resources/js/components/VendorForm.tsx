@@ -33,6 +33,8 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
         sin: string;
         clear_sin: boolean;
         language_ids: number[];
+        description: string;
+        services: string[];
         logo: File | null;
     }>({
         name: vendor?.name ?? '',
@@ -48,6 +50,8 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
         sin: '',
         clear_sin: false,
         language_ids: vendor?.languages?.map((language) => language.id) ?? [],
+        description: vendor?.description ?? '',
+        services: vendor?.services?.map((service) => service.name) ?? [],
         logo: null,
     });
 
@@ -64,8 +68,19 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
         );
     };
 
+    const setService = (index: number, name: string) => {
+        setData(
+            'services',
+            data.services.map((current, i) => (i === index ? name : current)),
+        );
+    };
+
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
+        form.transform((values) => ({
+            ...values,
+            services: values.services.map((name) => name.trim()).filter(Boolean),
+        }));
         form.post(editing ? '/vendor/update' : '/vendor', { forceFormData: true, preserveScroll: true });
     };
 
@@ -169,6 +184,66 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                             <p role="alert" className="mt-1.5 text-sm font-semibold text-danger">
                                 {errors.language_ids ?? errors['language_ids.0' as keyof typeof errors]}
                             </p>
+                        )}
+                    </fieldset>
+                </FormSection>
+
+                <FormSection title={t('About')} description={t('What you do and the services you offer.')}>
+                    <Field label={t('Description')} htmlFor="description" error={errors.description} wide>
+                        <textarea
+                            id="description"
+                            rows={4}
+                            value={data.description}
+                            onChange={(e) => setData('description', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
+
+                    <fieldset className="sm:col-span-2">
+                        <legend className="mb-1.5 text-base font-semibold">{t('Services offered')}</legend>
+
+                        <ul className="space-y-2">
+                            {data.services.map((name, index) => (
+                                <li key={index} className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        aria-label={t('Service')}
+                                        value={name}
+                                        onChange={(e) => setService(index, e.target.value)}
+                                        className={inputClass}
+                                    />
+                                    <Button
+                                        variant="secondary"
+                                        onClick={() =>
+                                            setData(
+                                                'services',
+                                                data.services.filter((_, i) => i !== index),
+                                            )
+                                        }
+                                    >
+                                        {t('Remove')}
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+
+                        {Object.entries(errors)
+                            .filter(([key]) => key === 'services' || key.startsWith('services.'))
+                            .map(([key, message]) => (
+                                <p key={key} role="alert" className="mt-1.5 text-sm font-semibold text-danger">
+                                    {message}
+                                </p>
+                            ))}
+
+                        {data.services.length < 20 && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                className="mt-3"
+                                onClick={() => setData('services', [...data.services, ''])}
+                            >
+                                {t('Add a service')}
+                            </Button>
                         )}
                     </fieldset>
                 </FormSection>

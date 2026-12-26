@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -358,4 +359,88 @@ func verifyVendor(t *testing.T, client *laraveltest.Client, emails *mailtest.Fak
 	t.Helper()
 
 	client.ActingAs(user).Get(vendorLink(t, emails).RequestURI()).AssertRedirect("/vendor")
+}
+
+func TestVendorsCanDescribeThemselvesAndListServices(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	fx := newVendorFixtures(client)
+
+	form := fx.form("biz@example.com")
+	form.Set("description", "Family run since 1998.")
+	form.Add("services[]", "Boiler repair")
+	form.Add("services[]", "Leak detection")
+
+	client.ActingAs(&user).Post("/vendor", form).AssertRedirect("/vendor")
+
+	vendor := findVendor(t, client, user.ID)
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "description": "Family run since 1998."})
+	client.AssertDatabaseHas("vendor_services", db.Values{"vendor_id": vendor.ID, "name": "Boiler repair"})
+	client.AssertDatabaseHas("vendor_services", db.Values{"vendor_id": vendor.ID, "name": "Leak detection"})
+
+	client.ActingAs(&user).Get("/vendor").
+		AssertProp("vendor.description", "Family run since 1998.").
+		AssertPropCount("vendor.services", 2)
+}
+
+func TestUpdatingAVendorReplacesItsServices(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	fx := newVendorFixtures(client)
+
+	form := fx.form("biz@example.com")
+	form.Add("services[]", "Boiler repair")
+	form.Add("services[]", "Leak detection")
+	client.ActingAs(&user).Post("/vendor", form)
+
+	update := fx.form("biz@example.com")
+	update.Add("services[]", "Leak detection")
+	update.Add("services[]", "Drain cleaning")
+	client.ActingAs(&user).Post("/vendor/update", update).AssertRedirect("/vendor")
+
+	vendor := findVendor(t, client, user.ID)
+	client.AssertDatabaseCount("vendor_services", 2)
+	client.AssertDatabaseMissing("vendor_services", db.Values{"vendor_id": vendor.ID, "name": "Boiler repair"})
+	client.AssertDatabaseHas("vendor_services", db.Values{"vendor_id": vendor.ID, "name": "Drain cleaning"})
+
+	client.ActingAs(&user).Post("/vendor/update", fx.form("biz@example.com"))
+	client.AssertDatabaseCount("vendor_services", 0)
+}
+
+func TestVendorDescriptionAndServicesAreValidated(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	fx := newVendorFixtures(client)
+
+	t.Run("long description", func(t *testing.T) {
+		form := fx.form("biz@example.com")
+		form.Set("description", strings.Repeat("a", 2001))
+
+		client.NewBrowser().ActingAs(&user).Post("/vendor", form).AssertInvalid("description")
+	})
+
+	t.Run("blank service", func(t *testing.T) {
+		form := fx.form("biz@example.com")
+		form.Add("services[]", "")
+
+		client.NewBrowser().ActingAs(&user).Post("/vendor", form).AssertInvalid("services.0")
+	})
+
+	t.Run("long service", func(t *testing.T) {
+		form := fx.form("biz@example.com")
+		form.Add("services[]", strings.Repeat("a", 101))
+
+		client.NewBrowser().ActingAs(&user).Post("/vendor", form).AssertInvalid("services.0")
+	})
+
+	t.Run("too many services", func(t *testing.T) {
+		form := fx.form("biz@example.com")
+		for i := range 21 {
+			form.Add("services[]", "Service "+strconv.Itoa(i))
+		}
+
+		client.NewBrowser().ActingAs(&user).Post("/vendor", form).AssertInvalid("services")
+	})
+
+	client.AssertDatabaseCount("vendors", 0)
 }

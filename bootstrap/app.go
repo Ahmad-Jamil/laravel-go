@@ -121,5 +121,6 @@ func account(r *web.Request) (any, error) {
 		"name":        user.Name,
 		"email":       user.Email,
 		"picture_url": pictureURL,
+		"is_admin":    user.IsAdmin,
 	}, nil
 }

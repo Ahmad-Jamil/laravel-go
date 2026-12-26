@@ -70,6 +70,12 @@ export default function Show({ vendor, logo_url }: ShowProps) {
                         </Notice>
                     )}
 
+                    {vendor.status === 'disabled' && (
+                        <Notice tone="error" className="mt-6">
+                            {t('This vendor was disabled by the platform and is hidden from search.')}
+                        </Notice>
+                    )}
+
                     <Sheet className="mt-8">
                         <div className="flex items-center gap-4">
                             <Avatar src={logo_url} name={vendor.name} size="lg" shape="square" />
@@ -90,6 +96,10 @@ export default function Show({ vendor, logo_url }: ShowProps) {
                             </div>
                         </div>
 
+                        {vendor.description && (
+                            <p className="mt-6 max-w-[60ch] whitespace-pre-line text-base">{vendor.description}</p>
+                        )}
+
                         <dl className="mt-6 divide-y divide-line border-t border-line">
                             <Row label={t('Category')} value={vendor.category ? t(vendor.category.name) : null} />
                             <Row label={t('Working country')} value={vendor.country?.country_name} />
@@ -103,6 +113,10 @@ export default function Show({ vendor, logo_url }: ShowProps) {
                                 value={vendor.languages?.map((language) => language.name).join(', ')}
                             />
                             <Row
+                                label={t('Services offered')}
+                                value={vendor.services?.map((service) => service.name).join(', ')}
+                            />
+                            <Row
                                 label={t('Address')}
                                 value={[vendor.street, vendor.area, vendor.city, vendor.postal_code]
                                     .filter(Boolean)
@@ -110,9 +124,16 @@ export default function Show({ vendor, logo_url }: ShowProps) {
                             />
                         </dl>
 
-                        <Link href="/vendor/edit" className={`${buttonClass('primary')} mt-6`}>
-                            {t('Edit vendor')}
-                        </Link>
+                        <div className="mt-6 flex flex-wrap gap-3">
+                            <Link href="/vendor/edit" className={buttonClass('primary')}>
+                                {t('Edit vendor')}
+                            </Link>
+                            {vendor.status === 'active' && (
+                                <Link href="/vendor/settings" className={buttonClass('secondary')}>
+                                    {t('Settings')}
+                                </Link>
+                            )}
+                        </div>
                     </Sheet>
                 </>
             )}
