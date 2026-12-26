@@ -33,3 +33,30 @@ export type Vendor = {
 };
 
 export type Service = { id: number; name: string };
+
+/** A vendor in a list. It never carries contact details. */
+export type VendorCard = {
+    id: number;
+    name: string;
+    type: 'individual' | 'company';
+    category: string;
+    area: string | null;
+    city: string | null;
+    logo_url: string | null;
+};
+
+export type Paginated<T> = {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+};
+
+export type SearchFilters = {
+    q?: string | null;
+    category?: number | null;
+    type?: 'individual' | 'company' | null;
+    area?: string | null;
+};

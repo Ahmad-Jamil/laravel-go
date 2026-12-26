@@ -21,6 +21,7 @@ import (
 	"app/handlers/profile"
 	"app/handlers/profile/password"
 	"app/handlers/profile/picture"
+	"app/handlers/publicvendors"
 	"app/handlers/terms"
 	"app/handlers/vendors"
 	"app/handlers/vendors/settings"
@@ -30,6 +31,8 @@ import (
 func Web(route *routing.Router, cfg *config.Config) {
 	// Public routes
 	route.Get("/", home.Show).Name("home")
+	route.Get("/vendors", publicvendors.Index).Name("vendors.index")
+	route.Get("/vendors/{id}", publicvendors.Show).Name("vendors.show")
 	route.Get("/terms", terms.Show).Name("terms.show")
 	route.Get("/privacy", privacy.Show).Name("privacy.show")
 

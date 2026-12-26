@@ -120,3 +120,8 @@ func (v *Vendor) SetServices(ctx context.Context, names []string) error {
 
 	return model.CreateMany(ctx, services)
 }
+
+// ActiveVendors is the query for vendors the public may see.
+func ActiveVendors() *model.Builder[Vendor] {
+	return model.Query[Vendor]().WhereEq("status", VendorStatusActive)
+}

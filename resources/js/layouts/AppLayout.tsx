@@ -28,6 +28,10 @@ export default function AppLayout({ width = 'wide', children }: Props) {
                     </Link>
 
                     <nav aria-label={t('Main')} className="flex items-center gap-3">
+                        <Link href="/vendors" className="hidden px-2 text-base font-semibold hover:text-lapis sm:inline">
+                            {t('Find a vendor')}
+                        </Link>
+
                         {auth ? (
                             <AccountMenu account={auth} />
                         ) : (
