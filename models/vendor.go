@@ -17,6 +17,15 @@ const (
 	VendorStatusPending  = "pending"
 	VendorStatusActive   = "active"
 	VendorStatusDisabled = "disabled"
+
+	// NotifyBy says how a vendor is told about appointments, besides the website, which is always on.
+	NotifyByEmail    = "email"
+	NotifyByEmailSMS = "email_sms"
+	NotifyBySMS      = "sms"
+
+	// SMSPhoneBusiness is the vendor's business phone, SMSPhoneProfile the owner's phone on their profile.
+	SMSPhoneBusiness = "business"
+	SMSPhoneProfile  = "profile"
 )
 
 type Vendor struct {
@@ -43,6 +52,8 @@ type Vendor struct {
 	BookingEnabled  bool                     `json:"booking_enabled"`
 	SlotMinutes     int                      `json:"slot_minutes" db:",default"`
 	Timezone        *string                  `json:"timezone"`
+	NotifyBy        string                   `json:"notify_by" db:",default"`
+	SMSPhoneSource  string                   `json:"sms_phone_source" db:"sms_phone_source,default"`
 	CreatedAt       time.Time                `json:"created_at"`
 	UpdatedAt       time.Time                `json:"updated_at"`
 

@@ -214,3 +214,13 @@ test('reflow: /notifications and its open panel fit a 320 px wide window', async
     );
     expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('vendor: the settings page with the SMS options shown has no violations', async ({ vendor: page }) => {
+    await page.goto('/vendor/settings');
+    await page.waitForLoadState('networkidle');
+
+    await page.getByRole('radio', { name: 'Email and SMS' }).check();
+    await expect(page.getByRole('group', { name: 'Send SMS to' })).toBeVisible();
+
+    await expectNoViolations(page);
+});

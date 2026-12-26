@@ -5,11 +5,13 @@ import (
 	"log/slog"
 	"time"
 
+	"go.laravel.com/config"
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/events"
 	"app/locales"
 	"app/mails"
@@ -37,9 +39,9 @@ func NotifyCancelled(ctx context.Context, e events.AppointmentCancelled) error {
 	return nil
 }
 
-// notify records the notification for the party who did not act, then queues
-// their email. The appointment change is already saved, so failures are logged
-// and never returned: the in-app notification comes first because it needs no worker.
+// notify records the notification for the party who did not act, then queues their
+// email or SMS as they chose. The appointment change is already saved, so failures are
+// logged and never returned: the in-app notification comes first because it needs no worker.
 func notify(ctx context.Context, appointmentID int64, kind, by string, oldStartsAt *time.Time) {
 	appointment, err := model.Query[models.Appointment]().
 		WhereEq("id", appointmentID).
@@ -79,16 +81,55 @@ func notify(ctx context.Context, appointmentID int64, kind, by string, oldStarts
 		slog.ErrorContext(ctx, "notification not saved", "appointment", appointmentID, "error", err)
 	}
 
-	// The request belongs to whoever acted, so the email is worded in the recipient's language.
+	// The request belongs to whoever acted, so the messages are worded in the recipient's language.
 	code, err := locales.Preferred(ctx, recipientID)
 	if err != nil {
 		slog.ErrorContext(ctx, "recipient language not found", "user", recipientID, "error", err)
 	}
+	ctx = lang.WithLocale(ctx, code)
 
-	err = to.Queue(ctx, appointmentNotice(lang.WithLocale(ctx, code), kind, audience, data))
-	if err != nil {
-		slog.ErrorContext(ctx, "notification email not queued", "appointment", appointmentID, "error", err)
+	notice := appointmentNotice(ctx, kind, audience, data)
+	email, smsNumber := channels(ctx, audience, *appointment.Vendor)
+
+	if email {
+		if err := to.Queue(ctx, notice); err != nil {
+			slog.ErrorContext(ctx, "notification email not queued", "appointment", appointmentID, "error", err)
+		}
 	}
+
+	if smsNumber != "" {
+		actions.SendSMS(ctx, smsNumber, config.From(ctx).App.Name+": "+notice.Line)
+	}
+}
+
+// channels says how the recipient is told besides the website, which is always on:
+// whether to send an email, and the number to text, if any. Customers get an email only.
+// A vendor who chose SMS but cannot be texted, because there is no SMS provider yet or
+// no usable number, gets the email as well or instead, so no notice is lost.
+func channels(ctx context.Context, audience string, vendor models.Vendor) (email bool, smsNumber string) {
+	if audience == models.AudienceCustomer {
+		return true, ""
+	}
+
+	email = vendor.UsesEmail()
+
+	if vendor.UsesSMS() {
+		number, err := vendor.SMSNumber(ctx)
+		if err != nil || number == "" {
+			slog.WarnContext(ctx, "vendor chose SMS but has no usable number, sending email instead", "vendor", vendor.ID, "error", err)
+
+			return true, ""
+		}
+
+		smsNumber = number
+
+		// The text is still handed to SendSMS, which only logs it until a provider is set up.
+		if !actions.SMSProviderReady(ctx) {
+			email = true
+		}
+	}
+
+	return email, smsNumber
 }
 
 func appointmentNotice(ctx context.Context, kind, audience string, data models.NotificationData) mails.AppointmentNotice {

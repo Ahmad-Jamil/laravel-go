@@ -108,3 +108,77 @@ func TestVendorSettingsNeverChangeTheStatus(t *testing.T) {
 
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "active"})
 }
+
+func TestSettingsShowHowSMSWouldReachTheVendor(t *testing.T) {
+	client := tests.New(t)
+	_, owner := smsVendor(t, client)
+	setProfile(t, client, owner, nil)
+
+	client.ActingAs(&owner).Get("/vendor/settings").
+		AssertProp("settings.notify_by", "email").
+		AssertProp("settings.sms_phone_source", "business").
+		AssertProp("sms_ready", false).
+		AssertProp("sms_phones.business.Number", "+205551234567").
+		AssertProp("sms_phones.business.Problem", "").
+		AssertProp("sms_phones.profile.Number", "").
+		AssertProp("sms_phones.profile.Problem", "phone")
+}
+
+func TestVendorsChooseHowTheyAreNotified(t *testing.T) {
+	client := tests.New(t)
+	vendor, owner := smsVendor(t, client)
+	browser := client.ActingAs(&owner)
+
+	for _, notifyBy := range []string{"email_sms", "sms", "email"} {
+		browser.Put("/vendor/settings", url.Values{"notify_by": {notifyBy}}).AssertRedirect("/vendor/settings")
+		client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "notify_by": notifyBy, "sms_phone_source": "business"})
+	}
+
+	// Leaving the choices out keeps them.
+	browser.Put("/vendor/settings", url.Values{"notify_by": {"sms"}})
+	browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}})
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "notify_by": "sms", "booking_enabled": true})
+}
+
+func TestUnknownNotificationChoicesAreRefused(t *testing.T) {
+	client := tests.New(t)
+	vendor, owner := smsVendor(t, client)
+	browser := client.ActingAs(&owner)
+
+	browser.Put("/vendor/settings", url.Values{"notify_by": {"pigeon"}}).AssertInvalid("notify_by")
+	browser.Put("/vendor/settings", url.Values{"sms_phone_source": {"home"}}).AssertInvalid("sms_phone_source")
+
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "notify_by": "email", "sms_phone_source": "business"})
+}
+
+func TestSMSNeedsAPhoneToSendTo(t *testing.T) {
+	client := tests.New(t)
+	vendor, owner := smsVendor(t, client)
+	browser := client.ActingAs(&owner)
+
+	for _, notifyBy := range []string{"email_sms", "sms"} {
+		browser.Put("/vendor/settings", url.Values{"notify_by": {notifyBy}, "sms_phone_source": {"profile"}}).
+			AssertInvalid("notify_by")
+	}
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "notify_by": "email", "sms_phone_source": "business"})
+
+	// A profile phone without a country has no prefix.
+	setProfile(t, client, owner, new("6912345678"))
+	browser.Put("/vendor/settings", url.Values{"notify_by": {"sms"}, "sms_phone_source": {"profile"}}).AssertInvalid("notify_by")
+
+	inCountry(t, client, owner, "+30")
+	browser.Put("/vendor/settings", url.Values{"notify_by": {"sms"}, "sms_phone_source": {"profile"}}).
+		AssertRedirect("/vendor/settings")
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "notify_by": "sms", "sms_phone_source": "profile"})
+}
+
+func TestEmailOnlyNeverNeedsAPhone(t *testing.T) {
+	client := tests.New(t)
+	vendor, owner := smsVendor(t, client)
+
+	client.ActingAs(&owner).
+		Put("/vendor/settings", url.Values{"notify_by": {"email"}, "sms_phone_source": {"profile"}}).
+		AssertRedirect("/vendor/settings")
+
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "notify_by": "email", "sms_phone_source": "profile"})
+}
