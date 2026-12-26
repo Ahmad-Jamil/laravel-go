@@ -75,7 +75,7 @@ func TestUsersBookAFreeSlot(t *testing.T) {
 
 	client.ActingAs(&customer).
 		Post(bookURL(vendor), url.Values{"starts_at": {slotA}, "note": {"Leaking tap"}}).
-		AssertRedirect("/appointments")
+		AssertRedirect("/appointments?tab=by-me")
 
 	appointment, err := model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID).First(client.Context())
 	if err != nil {
@@ -102,7 +102,7 @@ func TestASlotCannotBeBookedTwice(t *testing.T) {
 	first := client.Create(factories.User)
 	second := client.Create(factories.User)
 
-	client.ActingAs(&first).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments")
+	client.ActingAs(&first).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
 	client.ActingAs(&second).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertInvalid("starts_at")
 
 	client.AssertDatabaseCount("appointments", 1)
@@ -119,9 +119,9 @@ func TestACancelledSlotCanBeBookedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.ActingAs(&first).Delete(appointmentURL(booked)).AssertRedirect("/appointments")
+	client.ActingAs(&first).Delete(appointmentURL(booked)).AssertRedirect("/appointments?tab=by-me")
 
-	client.ActingAs(&second).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments")
+	client.ActingAs(&second).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
 
 	client.AssertDatabaseCount("appointments", 2)
 	client.AssertDatabaseHas("appointments", db.Values{"user_id": second.ID, "status": "booked"})
@@ -224,7 +224,7 @@ func TestUsersRescheduleTheirOwnAppointments(t *testing.T) {
 
 	browser := client.ActingAs(&customer)
 
-	browser.Put(appointmentURL(mine), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments")
+	browser.Put(appointmentURL(mine), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments?tab=by-me")
 
 	moved := reload(t, client, mine)
 	if got := moved.StartsAt.UTC().Format(time.RFC3339); got != slotB {
@@ -256,7 +256,7 @@ func TestVendorsRescheduleAppointmentsBookedWithThem(t *testing.T) {
 	appointment := bookedFor(t, client, vendor, customer, slotA)
 
 	client.ActingAs(&stranger).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertNotFound()
-	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments")
+	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments?tab=with-me")
 
 	moved := reload(t, client, appointment)
 	if got := moved.StartsAt.UTC().Format(time.RFC3339); got != slotB || moved.UserID != customer.ID {
@@ -278,8 +278,8 @@ func TestUsersAndVendorsCancelAppointments(t *testing.T) {
 	byVendor := bookedFor(t, client, vendor, customer, slotB)
 
 	client.ActingAs(&stranger).Delete(appointmentURL(byUser)).AssertNotFound()
-	client.ActingAs(&customer).Delete(appointmentURL(byUser)).AssertRedirect("/appointments")
-	client.ActingAs(&owner).Delete(appointmentURL(byVendor)).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Delete(appointmentURL(byUser)).AssertRedirect("/appointments?tab=by-me")
+	client.ActingAs(&owner).Delete(appointmentURL(byVendor)).AssertRedirect("/appointments?tab=with-me")
 
 	if got := reload(t, client, byUser); got.Status != models.AppointmentCancelled || got.CancelledBy == nil || *got.CancelledBy != "user" || got.BookedStartsAt != nil {
 		t.Fatalf("cancelled by the user: %+v", got)

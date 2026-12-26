@@ -18,6 +18,8 @@ import (
 	"app/handlers/appointments"
 	"app/handlers/auth"
 	"app/handlers/home"
+	"app/handlers/notifications"
+	"app/handlers/notifications/read"
 	"app/handlers/privacy"
 	"app/handlers/profile"
 	"app/handlers/profile/password"
@@ -26,6 +28,7 @@ import (
 	"app/handlers/terms"
 	"app/handlers/vendors"
 	"app/handlers/vendors/availability"
+	"app/handlers/vendors/calendar"
 	"app/handlers/vendors/daysoff"
 	"app/handlers/vendors/settings"
 	"app/handlers/vendors/verification"
@@ -86,6 +89,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
 
+		route.Get("/notifications", notifications.Index).Name("notifications.index")
+		route.Post("/notifications/read", read.Store).Name("notifications.read.store")
+		route.Put("/notifications/{id}/read", read.Update).Name("notifications.read.update")
+
 		route.Get("/vendor", vendors.Show).Name("vendor.show")
 		route.Get("/vendor/create", vendors.Create).Name("vendor.create")
 		route.Post("/vendor", vendors.Store).Name("vendor.store")
@@ -98,6 +105,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
 			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
+			route.Get("/vendor/calendar", calendar.Index).Name("vendor.calendar.index")
+
 			route.Post("/vendor/days-off", daysoff.Store).Name("vendor.days-off.store")
 			route.Delete("/vendor/days-off/{id}", daysoff.Destroy).Name("vendor.days-off.destroy")
 		})

@@ -65,7 +65,9 @@ const vendorPages = [
     ['edit vendor', '/vendor/edit'],
     ['settings', '/vendor/settings'],
     ['availability', '/vendor/availability'],
-    ['appointments, both sections', '/appointments'],
+    ['appointments, booked with me tab', '/appointments?tab=with-me'],
+    ['appointments, I booked tab', '/appointments?tab=by-me'],
+    ['appointments, calendar', '/appointments?tab=with-me&view=calendar'],
 ] as const;
 
 for (const [name, path] of vendorPages) {
@@ -164,4 +166,63 @@ test('focus is visible on links, fields and buttons', async ({ page }) => {
 
         expect(indicator).not.toMatch(/^missing/);
     }
+});
+
+/** Opens the bell once the page has loaded its scripts, since an earlier click would do nothing. */
+async function openBell(page: Page, name: RegExp = /^Notifications/) {
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name }).click();
+    await expect(page.locator('#notifications-panel')).toBeVisible();
+}
+
+test('the notification bell opens and closes from the keyboard', async ({ vendor: page }) => {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    const bell = page.getByRole('button', { name: /^Notifications/ });
+    await bell.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#notifications-panel')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#notifications-panel')).toHaveCount(0);
+    await expect(bell).toBeFocused();
+});
+
+test('vendor: the open notification panel and the history page have no violations', async ({ vendor: page }) => {
+    await page.goto('/notifications');
+    await expectNoViolations(page);
+
+    await openBell(page);
+    await expectNoViolations(page);
+});
+
+test('right to left: the open notification panel has no violations', async ({ arabic: page }) => {
+    await page.goto('/notifications');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expectNoViolations(page);
+
+    await openBell(page, /^الإشعارات/);
+    await expectNoViolations(page);
+});
+
+test('reflow: /notifications and its open panel fit a 320 px wide window', async ({ vendor: page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto('/notifications');
+    await openBell(page);
+
+    const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('vendor: the settings page with the SMS options shown has no violations', async ({ vendor: page }) => {
+    await page.goto('/vendor/settings');
+    await page.waitForLoadState('networkidle');
+
+    await page.getByRole('radio', { name: 'Email and SMS' }).check();
+    await expect(page.getByRole('group', { name: 'Send SMS to' })).toBeVisible();
+
+    await expectNoViolations(page);
 });

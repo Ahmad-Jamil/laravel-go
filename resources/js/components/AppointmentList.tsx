@@ -1,7 +1,7 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { momentPart } from '../lib/appointments';
+import { keepView, momentPart } from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import SlotPicker from './SlotPicker';
@@ -9,6 +9,7 @@ import { Button, ConfirmDialog } from './ui';
 
 function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => void }) {
     const t = useTranslate();
+    const { url } = usePage();
     const form = useForm({ starts_at: '' });
 
     return (
@@ -16,7 +17,11 @@ function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => voi
             className="mt-4 border-t border-line pt-4"
             onSubmit={(e) => {
                 e.preventDefault();
-                form.put(`/appointments/${item.id}`, { preserveScroll: true, onSuccess: onDone });
+                form.put(keepView(`/appointments/${item.id}`, url), {
+                    preserveScroll: true,
+                    preserveState: true,
+                    onSuccess: onDone,
+                });
             }}
         >
             <SlotPicker
@@ -44,9 +49,20 @@ function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => voi
     );
 }
 
-function Row({ item, canReschedule, upcoming }: { item: AppointmentItem; canReschedule: boolean; upcoming: boolean }) {
+/** One appointment with its actions. */
+export function Row({
+    item,
+    canReschedule,
+    upcoming,
+}: {
+    item: AppointmentItem;
+    canReschedule: boolean;
+    upcoming: boolean;
+}) {
     const t = useTranslate();
-    const { locale } = usePage<{ locale: string }>().props;
+    const page = usePage<{ locale: string }>();
+    const { locale } = page.props;
+    const { url } = page;
     const [moving, setMoving] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [processing, setProcessing] = useState(false);
@@ -116,8 +132,9 @@ function Row({ item, canReschedule, upcoming }: { item: AppointmentItem; canResc
                 onCancel={() => setConfirming(false)}
                 onConfirm={() => {
                     setProcessing(true);
-                    router.delete(`/appointments/${item.id}`, {
+                    router.delete(keepView(`/appointments/${item.id}`, url), {
                         preserveScroll: true,
+                        preserveState: true,
                         onFinish: () => {
                             setProcessing(false);
                             setConfirming(false);

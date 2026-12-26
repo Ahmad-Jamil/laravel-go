@@ -10,8 +10,12 @@ const (
 	AppointmentBooked    = "booked"
 	AppointmentCancelled = "cancelled"
 
-	CancelledByUser   = "user"
-	CancelledByVendor = "vendor"
+	// ByUser and ByVendor name the party of an appointment who acted on it.
+	ByUser   = "user"
+	ByVendor = "vendor"
+
+	CancelledByUser   = ByUser
+	CancelledByVendor = ByVendor
 )
 
 // Appointment is one booked slot. BookedStartsAt mirrors StartsAt while the

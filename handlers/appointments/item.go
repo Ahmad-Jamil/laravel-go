@@ -2,6 +2,7 @@ package appointments
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"go.laravel.com/date"
@@ -33,7 +34,7 @@ func section(ctx context.Context, query func() *model.Builder[models.Appointment
 }
 
 // Lists splits the appointments of query into upcoming booked ones and past or
-// cancelled ones. label names the other party of each appointment.
+// cancelled ones. Both lists run from the earliest time to the latest. label names the other party of each appointment.
 func Lists(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (upcoming, past []Item, err error) {
 	now := date.Now(ctx)
 
@@ -42,6 +43,7 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 		WhereGt("starts_at", now).
 		With("vendor", "user").
 		OrderBy("starts_at").
+		OrderBy("id").
 		Get(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -53,16 +55,21 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 		}).
 		With("vendor", "user").
 		OrderByDesc("starts_at").
+		OrderByDesc("id").
 		Limit(pastLimit).
 		Get(ctx)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	return items(coming, label), items(gone, label), nil
+	// The limit keeps the latest ones, which are then listed earliest first like the upcoming list.
+	slices.Reverse(gone)
+
+	return Items(coming, label), Items(gone, label), nil
 }
 
-func items(appointments []models.Appointment, label func(models.Appointment) string) []Item {
+// Items turns appointments, loaded with their vendor, into list items. label names the other party.
+func Items(appointments []models.Appointment, label func(models.Appointment) string) []Item {
 	list := make([]Item, len(appointments))
 	for i, appointment := range appointments {
 		list[i] = Item{

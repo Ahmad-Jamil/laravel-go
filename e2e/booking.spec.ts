@@ -14,7 +14,7 @@ async function book(page: Page, daysAhead: number, note: string) {
     await page.getByLabel('Note (optional)').fill(note);
     await page.getByRole('button', { name: 'Book appointment' }).click();
 
-    await expect(page).toHaveURL(/\/appointments$/);
+    await expect(page).toHaveURL(/\/appointments\?tab=by-me$/);
     await expect(page.getByText('Appointment booked.')).toBeVisible();
     await expect(page.getByText(note)).toBeVisible();
 }
@@ -76,26 +76,141 @@ test('a vendor cannot book its own page', async ({ vendor }) => {
     await expect(vendor.getByRole('button', { name: 'Book appointment' })).toHaveCount(0);
 });
 
-test('a vendor sees two sections: appointments I booked, and appointments booked with me', async ({
-    customer,
-    vendor,
-}) => {
+test('a vendor has two tabs: appointments booked with me, and appointments I booked', async ({ customer, vendor }) => {
     await book(customer, 10, 'Water heater');
 
-    await vendor.goto('/');
-    await vendor.getByRole('button', { name: 'Account menu' }).click();
-    await vendor.getByRole('link', { name: 'My appointments' }).click();
+    await vendor.goto('/appointments');
+    await vendor.waitForLoadState('networkidle');
 
-    const mine = vendor.getByRole('region', { name: 'Appointments I booked' });
+    const withMeTab = vendor.getByRole('tab', { name: /^Booked with me \(\d+\)$/ });
+    const byMeTab = vendor.getByRole('tab', { name: /^I booked \(\d+\)$/ });
+    await expect(withMeTab).toHaveAttribute('aria-selected', 'true');
+
     const withMe = vendor.getByRole('region', { name: 'Appointments booked with me' });
-    await expect(mine).toBeVisible();
     await expect(withMe.getByText('Water heater')).toBeVisible();
-    await expect(mine.getByText('Water heater')).toHaveCount(0);
     await expect(
         withMe.getByRole('listitem').filter({ hasText: 'Water heater' }).getByRole('button', { name: 'Change time' }),
     ).toBeVisible();
+    await expect(vendor.getByRole('region', { name: 'Appointments I booked' })).toHaveCount(0);
 
+    await byMeTab.click();
+    await expect(vendor).toHaveURL(/\/appointments\?tab=by-me$/);
+    const mine = vendor.getByRole('region', { name: 'Appointments I booked' });
+    await expect(mine).toBeVisible();
+    await expect(mine.getByText('Water heater')).toHaveCount(0);
+    await expect(withMe).toHaveCount(0);
+
+    // The tab is in the address, so a reload keeps it.
+    await vendor.reload();
+    await expect(byMeTab).toHaveAttribute('aria-selected', 'true');
+
+    // A customer without a vendor has no tabs, only their own list.
     await customer.goto('/appointments');
+    await expect(customer.getByRole('tab')).toHaveCount(0);
     await expect(customer.getByRole('region', { name: 'Appointments booked with me' })).toHaveCount(0);
     await expect(customer.getByText('Water heater')).toBeVisible();
+});
+
+test('the appointment tabs work with the arrow keys', async ({ vendor }) => {
+    await vendor.goto('/appointments');
+    await vendor.waitForLoadState('networkidle');
+
+    await vendor.getByRole('tab', { name: /^Booked with me/ }).focus();
+    await vendor.keyboard.press('ArrowRight');
+
+    await expect(vendor.getByRole('tab', { name: /^I booked/ })).toBeFocused();
+    await expect(vendor.getByRole('tab', { name: /^I booked/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(vendor.getByRole('region', { name: 'Appointments I booked' })).toBeVisible();
+});
+
+test('a vendor can see appointments as a calendar by day, week and month, and act on them', async ({
+    customer,
+    vendor,
+}) => {
+    await book(customer, 3, 'Calendar boiler check');
+
+    await vendor.goto('/appointments');
+    await vendor.waitForLoadState('networkidle');
+    await vendor.evaluate(() => localStorage.removeItem('appointments-view'));
+
+    // The list stays the default.
+    await expect(vendor.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+
+    await vendor.getByRole('button', { name: 'Calendar', exact: true }).click();
+    await expect(vendor).toHaveURL(/tab=with-me&view=calendar$/);
+
+    // Day view starts on today, in the vendor's timezone.
+    const today = vendor.getByRole('heading', { level: 3 }).first();
+    await expect(today).toContainText(String(new Date().getFullYear()));
+    await expect(vendor.getByRole('table', { name: 'Appointments by time' })).toBeVisible();
+
+    await vendor.getByLabel('Go to date').fill(athensDate(3));
+    const booking = vendor.getByRole('button', { name: /Customer Carla$/ });
+    await expect(booking.first()).toBeVisible();
+
+    // Opening a booking shows the same actions as the list.
+    const selected = vendor.getByRole('region', { name: 'Selected appointment' });
+    for (const candidate of await booking.all()) {
+        await candidate.click();
+        if (await selected.getByText('Calendar boiler check').isVisible()) break;
+    }
+    await expect(selected.getByText('Calendar boiler check')).toBeVisible();
+    await expect(selected.getByRole('button', { name: 'Change time' })).toBeVisible();
+
+    // The week and month views show the same booking, and a month day opens its day.
+    await vendor.getByRole('button', { name: 'Week', exact: true }).click();
+    await expect(vendor.getByRole('table', { name: 'Appointments by time' })).toBeVisible();
+    await expect(vendor.getByRole('button', { name: /Customer Carla$/ }).first()).toBeVisible();
+
+    // A month day opens its day.
+    await vendor.getByRole('button', { name: 'Month', exact: true }).click();
+    const month = vendor.getByRole('table', { name: 'Appointments by day' });
+    await expect(month).toBeVisible();
+    const dayName = new Intl.DateTimeFormat('en', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'UTC',
+    }).format(new Date(`${athensDate(3)}T00:00:00Z`));
+    await month.getByRole('button', { name: new RegExp(`^${dayName}, \\d+ booked$`) }).click();
+    await expect(vendor.getByRole('table', { name: 'Appointments by time' })).toBeVisible();
+
+    // Cancelling from the calendar returns to the calendar, and the booking leaves it.
+    await vendor
+        .getByRole('button', { name: /Customer Carla$/ })
+        .first()
+        .click();
+    await expect(selected.getByText('Calendar boiler check')).toBeVisible();
+    await selected.getByRole('button', { name: 'Cancel appointment' }).click();
+    await vendor.getByRole('dialog').getByRole('button', { name: 'Cancel appointment' }).click();
+    await expect(vendor.getByText('Appointment cancelled.')).toBeVisible();
+    await expect(vendor).toHaveURL(/view=calendar/);
+    await expect(selected).toHaveCount(0);
+
+    // The choice is remembered for the next visit.
+    await vendor.goto('/appointments');
+    await expect(vendor.getByRole('button', { name: 'Calendar', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await vendor.getByRole('button', { name: 'List', exact: true }).click();
+    await vendor.goto('/appointments');
+    await expect(vendor.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the calendar moves between days, weeks and months', async ({ vendor }) => {
+    await vendor.goto('/appointments?tab=with-me&view=calendar');
+    await vendor.waitForLoadState('networkidle');
+
+    const heading = vendor.getByRole('heading', { level: 3 }).first();
+    const first = await heading.textContent();
+
+    await vendor.getByRole('button', { name: 'Next day' }).click();
+    await expect(heading).not.toHaveText(first ?? '');
+    await vendor.getByRole('button', { name: 'Today' }).click();
+    await expect(heading).toHaveText(first ?? '');
+
+    await vendor.getByRole('button', { name: 'Month', exact: true }).click();
+    const month = await heading.textContent();
+    await vendor.getByRole('button', { name: 'Next month' }).click();
+    await expect(heading).not.toHaveText(month ?? '');
+    await vendor.getByRole('button', { name: 'Previous month' }).click();
+    await expect(heading).toHaveText(month ?? '');
 });

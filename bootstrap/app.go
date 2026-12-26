@@ -84,10 +84,17 @@ func share(r *web.Request) (inertia.Props, error) {
 		return nil, err
 	}
 
+	notifications, err := notifications(r)
+	if err != nil {
+		return nil, err
+	}
+
 	return inertia.Props{
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
 		"auth":   account,
+
+		"notifications": notifications,
 
 		"locale":       lang.Locale(r),
 		"dir":          locales.Direction(r),
@@ -123,4 +130,33 @@ func account(r *web.Request) (any, error) {
 		"picture_url": pictureURL,
 		"is_admin":    user.IsAdmin,
 	}, nil
+}
+
+// latestNotifications is how many notifications the bell lists.
+const latestNotifications = 8
+
+// notifications is the signed-in user's unread count and newest notifications
+// for the bell, or nil for guests.
+func notifications(r *web.Request) (any, error) {
+	user := r.User[models.User]()
+	if user == nil {
+		return nil, nil
+	}
+
+	unread, err := models.UnreadNotificationCount(r, user.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	latest, err := models.LatestNotifications(r, user.ID, latestNotifications)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]models.NotificationItem, len(latest))
+	for i, notification := range latest {
+		items[i] = notification.Item()
+	}
+
+	return map[string]any{"unread": unread, "latest": items}, nil
 }

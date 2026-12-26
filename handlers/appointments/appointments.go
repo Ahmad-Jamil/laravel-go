@@ -41,6 +41,31 @@ func slotTaken() *web.Response {
 	return web.InvalidErrors(invalid)
 }
 
+// The two lists of the appointments page, shown as tabs to a user with an active vendor.
+const (
+	TabBookedWithMe = "with-me"
+	TabBookedByMe   = "by-me"
+)
+
+// ViewCalendar is the calendar view of "Booked with me"; the list is the other and the default.
+const ViewCalendar = "calendar"
+
+// URLFor is the appointments page on the tab where someone acting as by, models.ByUser or
+// models.ByVendor, finds their appointment: the vendor's customers' list, or their own.
+// A vendor who was looking at the calendar stays on it, when view is ViewCalendar.
+func URLFor(by, view string) string {
+	if by == models.ByVendor {
+		url := "/appointments?tab=" + TabBookedWithMe
+		if view == ViewCalendar {
+			url += "&view=" + ViewCalendar
+		}
+
+		return url
+	}
+
+	return "/appointments?tab=" + TabBookedByMe
+}
+
 // Section is a list of appointments split into what is coming and what is over.
 type Section struct {
 	Upcoming []Item `json:"upcoming"`
@@ -61,7 +86,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil}
+	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": "list"}
 
 	vendor, err := models.VendorFor(r, user.ID)
 	if err != nil {
@@ -77,6 +102,21 @@ func Index(r *web.Request) *web.Response {
 		)
 		if err != nil {
 			return web.Fail(err)
+		}
+
+		zone := "UTC"
+		if vendor.Timezone != nil && *vendor.Timezone != "" {
+			zone = *vendor.Timezone
+		}
+		props["calendar"] = map[string]string{"timezone": zone}
+
+		// Vendors start on their customers' appointments, unless a link asks for the other tab.
+		props["tab"] = TabBookedWithMe
+		if r.URL.Query().Get("tab") == TabBookedByMe {
+			props["tab"] = TabBookedByMe
+		}
+		if r.URL.Query().Get("view") == ViewCalendar {
+			props["view"] = ViewCalendar
 		}
 	}
 
@@ -111,7 +151,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment booked."))
+	return web.Redirect(URLFor(models.ByUser, "")).With("status", lang.Get(r, "Appointment booked."))
 }
 
 // PUT /appointments/{id}
@@ -121,10 +161,9 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	userID := r.User[models.User]().ID
-	isParty := appointment.UserID == userID || appointment.Vendor.UserID == userID
+	by := party(appointment, r.User[models.User]().ID)
 
-	if !isParty || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
+	if by == "" || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -133,7 +172,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.RescheduleAppointment(r, &appointment, *appointment.Vendor, form.start())
+	err = actions.RescheduleAppointment(r, &appointment, *appointment.Vendor, form.start(), by)
 	if err == actions.ErrSlotTaken {
 		return slotTaken()
 	}
@@ -141,7 +180,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment rescheduled."))
+	return web.Redirect(URLFor(by, r.URL.Query().Get("view"))).With("status", lang.Get(r, "Appointment rescheduled."))
 }
 
 // DELETE /appointments/{id}
@@ -151,22 +190,29 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	user := r.User[models.User]()
-
-	cancelledBy := models.CancelledByUser
-	if appointment.UserID != user.ID {
-		if appointment.Vendor.UserID != user.ID {
-			return web.Abort(http.StatusNotFound)
-		}
-
-		cancelledBy = models.CancelledByVendor
+	by := party(appointment, r.User[models.User]().ID)
+	if by == "" {
+		return web.Abort(http.StatusNotFound)
 	}
 
-	if err := actions.CancelAppointment(r, &appointment, cancelledBy); err != nil {
+	if err := actions.CancelAppointment(r, &appointment, by); err != nil {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment cancelled."))
+	return web.Redirect(URLFor(by, r.URL.Query().Get("view"))).With("status", lang.Get(r, "Appointment cancelled."))
+}
+
+// party is models.ByUser for the user who booked the appointment, models.ByVendor
+// for the owner of its vendor, and empty for anyone else. The vendor must be loaded.
+func party(appointment models.Appointment, userID int64) string {
+	switch userID {
+	case appointment.UserID:
+		return models.ByUser
+	case appointment.Vendor.UserID:
+		return models.ByVendor
+	}
+
+	return ""
 }
 
 // upcomingAppointment finds a booked appointment that has not started yet.

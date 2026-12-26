@@ -10,6 +10,13 @@ export type AppointmentItem = {
     note: string | null;
 };
 
+/** A request path that carries the page's calendar view, so that after moving or cancelling the vendor comes back to it. */
+export function keepView(path: string, pageUrl: string): string {
+    const view = new URLSearchParams(pageUrl.split('?')[1] ?? '').get('view');
+
+    return view === 'calendar' ? `${path}?view=calendar` : path;
+}
+
 /** A moment shown in the vendor's timezone, which is the zone its hours are set in. */
 export function formatMoment(iso: string, timezone: string, locale?: string): string {
     return new Intl.DateTimeFormat(locale, {
