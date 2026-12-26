@@ -41,6 +41,8 @@ type Vendor struct {
 	Description     *string                  `json:"description"`
 	ShowContact     bool                     `json:"show_contact"`
 	BookingEnabled  bool                     `json:"booking_enabled"`
+	SlotMinutes     int                      `json:"slot_minutes" db:",default"`
+	Timezone        *string                  `json:"timezone"`
 	CreatedAt       time.Time                `json:"created_at"`
 	UpdatedAt       time.Time                `json:"updated_at"`
 

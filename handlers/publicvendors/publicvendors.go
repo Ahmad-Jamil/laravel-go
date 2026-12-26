@@ -108,6 +108,8 @@ type Page struct {
 	Languages      []string `json:"languages"`
 	Services       []string `json:"services"`
 	BookingEnabled bool     `json:"booking_enabled"`
+	Timezone       *string  `json:"timezone"`
+	IsOwn          bool     `json:"is_own"`
 	Contact        *Contact `json:"contact"`
 }
 
@@ -129,6 +131,8 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 		Card:           CardOf(r, vendor),
 		Description:    vendor.Description,
 		BookingEnabled: vendor.BookingEnabled,
+		Timezone:       vendor.Timezone,
+		IsOwn:          isOwn(r, vendor),
 		Languages:      []string{},
 		Services:       []string{},
 	}
@@ -151,4 +155,10 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 	}
 
 	return page
+}
+
+func isOwn(r *web.Request, vendor models.Vendor) bool {
+	user := r.User[models.User]()
+
+	return user != nil && user.ID == vendor.UserID
 }

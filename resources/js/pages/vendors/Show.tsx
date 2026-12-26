@@ -1,6 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import type { SyntheticEvent } from 'react';
 
-import { Avatar, buttonClass, Sheet } from '../../components/ui';
+import SlotPicker from '../../components/SlotPicker';
+import { Avatar, Button, buttonClass, inputClass, Sheet } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { useTranslate } from '../../lib/i18n';
 import type { VendorCard } from '../../types/vendor';
@@ -11,8 +13,71 @@ type PublicVendor = VendorCard & {
     languages: string[];
     services: string[];
     booking_enabled: boolean;
+    timezone: string | null;
+    is_own: boolean;
     contact: { email: string; phone_prefix: string; phone: string } | null;
 };
+
+function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string }) {
+    const t = useTranslate();
+    const { auth } = usePage<{ auth: unknown }>().props;
+    const form = useForm({ starts_at: '', note: '' });
+
+    const submit = (e: SyntheticEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        form.post(`/vendors/${vendor.id}/appointments`);
+    };
+
+    return (
+        <section className="mt-8 border-t border-line pt-8">
+            <h2 className="font-display text-xl font-bold">{t('Book an appointment')}</h2>
+
+            {!auth ? (
+                <p className="mt-2 text-base">
+                    <Link href="/login" className="font-semibold text-lapis underline underline-offset-4">
+                        {t('Log in')}
+                    </Link>{' '}
+                    {t('to book an appointment.')}
+                </p>
+            ) : vendor.is_own ? (
+                <p className="mt-2 text-base text-muted">{t('You cannot book your own vendor.')}</p>
+            ) : (
+                <form onSubmit={submit} className="mt-4 space-y-4">
+                    <SlotPicker
+                        vendorId={vendor.id}
+                        timezone={timezone}
+                        value={form.data.starts_at}
+                        onChange={(startsAt) => form.setData('starts_at', startsAt)}
+                    />
+
+                    {form.errors.starts_at && (
+                        <p role="alert" className="text-sm font-semibold text-danger">
+                            {form.errors.starts_at}
+                        </p>
+                    )}
+
+                    <div>
+                        <label htmlFor="note" className="mb-1.5 block text-sm font-semibold">
+                            {t('Note (optional)')}
+                        </label>
+                        <textarea
+                            id="note"
+                            rows={3}
+                            maxLength={500}
+                            value={form.data.note}
+                            onChange={(e) => form.setData('note', e.target.value)}
+                            className={inputClass}
+                        />
+                    </div>
+
+                    <Button type="submit" disabled={!form.data.starts_at || form.processing}>
+                        {t('Book appointment')}
+                    </Button>
+                </form>
+            )}
+        </section>
+    );
+}
 
 export default function Show({ vendor }: { vendor: PublicVendor }) {
     const t = useTranslate();
@@ -62,6 +127,8 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                         <p className="mt-2 text-base">{vendor.languages.join(', ')}</p>
                     </section>
                 )}
+
+                {vendor.booking_enabled && vendor.timezone && <Booking vendor={vendor} timezone={vendor.timezone} />}
 
                 <section className="mt-8 border-t border-line pt-8">
                     <h2 className="font-display text-xl font-bold">{t('Contact')}</h2>

@@ -28,6 +28,8 @@ export type Vendor = {
     description: string | null;
     show_contact: boolean;
     booking_enabled: boolean;
+    slot_minutes: number;
+    timezone: string | null;
     languages?: Language[];
     services?: Service[];
 };

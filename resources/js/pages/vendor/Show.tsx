@@ -129,9 +129,17 @@ export default function Show({ vendor, logo_url }: ShowProps) {
                                 {t('Edit vendor')}
                             </Link>
                             {vendor.status === 'active' && (
-                                <Link href="/vendor/settings" className={buttonClass('secondary')}>
-                                    {t('Settings')}
-                                </Link>
+                                <>
+                                    <Link href="/vendor/settings" className={buttonClass('secondary')}>
+                                        {t('Settings')}
+                                    </Link>
+                                    <Link href="/vendor/availability" className={buttonClass('secondary')}>
+                                        {t('Availability')}
+                                    </Link>
+                                    <Link href="/vendor/appointments" className={buttonClass('secondary')}>
+                                        {t('Vendor appointments')}
+                                    </Link>
+                                </>
                             )}
                         </div>
                     </Sheet>
