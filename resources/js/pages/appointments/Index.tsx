@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+import AppointmentCalendar from '../../components/AppointmentCalendar';
 import AppointmentList from '../../components/AppointmentList';
 import { TabList, TabPanel } from '../../components/Tabs';
 import { Notice } from '../../components/ui';
@@ -16,24 +17,62 @@ type IndexProps = {
     booked_with_me: Section | null;
     /** The tab to show: 'with-me' or 'by-me'. Only vendors have both. */
     tab: 'with-me' | 'by-me';
+    /** How "Booked with me" is shown: as a list, or as a calendar. */
+    view: 'list' | 'calendar';
+    /** The vendor's timezone, the zone of the calendar's days. Only vendors have a calendar. */
+    calendar?: { timezone: string };
 };
 
-export default function Index({ booked_by_me, booked_with_me, tab }: IndexProps) {
+const viewKey = 'appointments-view';
+
+export default function Index({ booked_by_me, booked_with_me, tab, view, calendar }: IndexProps) {
     const t = useTranslate();
     const { status } = usePage<{ status?: string | null }>().props;
     const [active, setActive] = useState<string>(tab);
 
+    const [shown, setShown] = useState<'list' | 'calendar'>(view);
+
     useEffect(() => setActive(tab), [tab]);
+    useEffect(() => setShown(view), [view]);
+
+    // A vendor who chose the calendar before gets it again, unless a link asks for a view.
+    useEffect(() => {
+        const asked = new URLSearchParams(window.location.search).has('view');
+
+        if (calendar && !asked && localStorage.getItem(viewKey) === 'calendar') {
+            chooseView('calendar');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     // The tab is kept in the address, so a reload, the back button and a link all land on it.
     const choose = (id: string) => {
         setActive(id);
-        router.get(
-            '/appointments',
-            { tab: id },
-            { only: ['tab'], preserveScroll: true, preserveState: true, replace: true },
-        );
+        router.get('/appointments', id === 'with-me' && shown === 'calendar' ? { tab: id, view: shown } : { tab: id }, {
+            only: ['tab', 'view'],
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+        });
     };
+
+    const chooseView = (next: 'list' | 'calendar') => {
+        setShown(next);
+        localStorage.setItem(viewKey, next);
+        router.get('/appointments', next === 'calendar' ? { tab: 'with-me', view: next } : { tab: 'with-me' }, {
+            only: ['tab', 'view'],
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+        });
+    };
+
+    // The calendar loads again when any appointment is added, moved or cancelled.
+    const refreshKey = booked_with_me
+        ? [...booked_with_me.upcoming, ...booked_with_me.past]
+              .map((item) => `${item.id}:${item.starts_at}:${item.status}`)
+              .join()
+        : '';
 
     return (
         <AppLayout width="form">
@@ -64,8 +103,36 @@ export default function Index({ booked_by_me, booked_with_me, tab }: IndexProps)
                                 <p className="mt-1 text-base text-muted">
                                     {t('Appointments customers booked with your vendor.')}
                                 </p>
+                                <div className="mt-4" role="group" aria-label={t('Show as')}>
+                                    <div className="inline-flex overflow-hidden rounded-lg border border-edge">
+                                        {(
+                                            [
+                                                ['list', t('List')],
+                                                ['calendar', t('Calendar')],
+                                            ] as ['list' | 'calendar', string][]
+                                        ).map(([value, label]) => (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                aria-pressed={shown === value}
+                                                onClick={() => chooseView(value)}
+                                                className={`min-h-10 px-4 text-sm font-semibold ${
+                                                    shown === value
+                                                        ? 'bg-lapis text-white'
+                                                        : 'bg-white text-ink hover:bg-paper'
+                                                }`}
+                                            >
+                                                {label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
                                 <div className="mt-6">
-                                    <AppointmentList {...booked_with_me} canReschedule nested />
+                                    {shown === 'calendar' && calendar ? (
+                                        <AppointmentCalendar timezone={calendar.timezone} refreshKey={refreshKey} />
+                                    ) : (
+                                        <AppointmentList {...booked_with_me} canReschedule nested />
+                                    )}
                                 </div>
                             </section>
                         </TabPanel>

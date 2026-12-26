@@ -67,6 +67,7 @@ const vendorPages = [
     ['availability', '/vendor/availability'],
     ['appointments, booked with me tab', '/appointments?tab=with-me'],
     ['appointments, I booked tab', '/appointments?tab=by-me'],
+    ['appointments, calendar', '/appointments?tab=with-me&view=calendar'],
 ] as const;
 
 for (const [name, path] of vendorPages) {

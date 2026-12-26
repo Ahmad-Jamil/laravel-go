@@ -47,11 +47,20 @@ const (
 	TabBookedByMe   = "by-me"
 )
 
+// ViewCalendar is the calendar view of "Booked with me"; the list is the other and the default.
+const ViewCalendar = "calendar"
+
 // URLFor is the appointments page on the tab where someone acting as by, models.ByUser or
 // models.ByVendor, finds their appointment: the vendor's customers' list, or their own.
-func URLFor(by string) string {
+// A vendor who was looking at the calendar stays on it, when view is ViewCalendar.
+func URLFor(by, view string) string {
 	if by == models.ByVendor {
-		return "/appointments?tab=" + TabBookedWithMe
+		url := "/appointments?tab=" + TabBookedWithMe
+		if view == ViewCalendar {
+			url += "&view=" + ViewCalendar
+		}
+
+		return url
 	}
 
 	return "/appointments?tab=" + TabBookedByMe
@@ -77,7 +86,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe}
+	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": "list"}
 
 	vendor, err := models.VendorFor(r, user.ID)
 	if err != nil {
@@ -95,10 +104,19 @@ func Index(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 
+		zone := "UTC"
+		if vendor.Timezone != nil && *vendor.Timezone != "" {
+			zone = *vendor.Timezone
+		}
+		props["calendar"] = map[string]string{"timezone": zone}
+
 		// Vendors start on their customers' appointments, unless a link asks for the other tab.
 		props["tab"] = TabBookedWithMe
 		if r.URL.Query().Get("tab") == TabBookedByMe {
 			props["tab"] = TabBookedByMe
+		}
+		if r.URL.Query().Get("view") == ViewCalendar {
+			props["view"] = ViewCalendar
 		}
 	}
 
@@ -133,7 +151,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Redirect(URLFor(models.ByUser)).With("status", lang.Get(r, "Appointment booked."))
+	return web.Redirect(URLFor(models.ByUser, "")).With("status", lang.Get(r, "Appointment booked."))
 }
 
 // PUT /appointments/{id}
@@ -162,7 +180,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Redirect(URLFor(by)).With("status", lang.Get(r, "Appointment rescheduled."))
+	return web.Redirect(URLFor(by, r.URL.Query().Get("view"))).With("status", lang.Get(r, "Appointment rescheduled."))
 }
 
 // DELETE /appointments/{id}
@@ -181,7 +199,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Redirect(URLFor(by)).With("status", lang.Get(r, "Appointment cancelled."))
+	return web.Redirect(URLFor(by, r.URL.Query().Get("view"))).With("status", lang.Get(r, "Appointment cancelled."))
 }
 
 // party is models.ByUser for the user who booked the appointment, models.ByVendor

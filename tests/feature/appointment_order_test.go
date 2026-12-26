@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"net/url"
 	"testing"
 	"time"
 
@@ -98,4 +99,39 @@ func TestNotificationsOpenTheTabTheyAreAbout(t *testing.T) {
 	browser := client.ActingAs(&user)
 	browser.Put(readURL(asVendor), nil).AssertRedirect("/appointments?tab=with-me")
 	browser.Put(readURL(asCustomer), nil).AssertRedirect("/appointments?tab=by-me")
+}
+
+func TestVendorsChooseTheListOrTheCalendar(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	customer := client.Create(factories.User)
+
+	browser := client.ActingAs(&owner)
+	browser.Get("/appointments").AssertProp("view", "list")
+	browser.Get("/appointments?view=calendar").AssertProp("view", "calendar")
+	browser.Get("/appointments?view=nonsense").AssertProp("view", "list")
+
+	// Users without an active vendor only ever have the list.
+	client.ActingAs(&customer).Get("/appointments?view=calendar").AssertProp("view", "list")
+}
+
+func TestVendorsStayOnTheCalendarAfterMovingOrCancelling(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	customer := client.Create(factories.User)
+	moved := bookedFor(t, client, vendor, customer, slotA)
+	cancelled := bookedFor(t, client, vendor, customer, "2027-03-08T08:00:00Z")
+
+	browser := client.ActingAs(&owner)
+	browser.Put(appointmentURL(moved)+"?view=calendar", url.Values{"starts_at": {slotB}}).
+		AssertRedirect("/appointments?tab=with-me&view=calendar")
+	browser.Delete(appointmentURL(cancelled) + "?view=calendar").
+		AssertRedirect("/appointments?tab=with-me&view=calendar")
+
+	// Customers have no calendar, so the view is ignored for them.
+	again := bookedFor(t, client, vendor, customer, "2027-03-08T08:30:00Z")
+	client.ActingAs(&customer).Delete(appointmentURL(again) + "?view=calendar").
+		AssertRedirect("/appointments?tab=by-me")
 }

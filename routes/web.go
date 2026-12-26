@@ -28,6 +28,7 @@ import (
 	"app/handlers/terms"
 	"app/handlers/vendors"
 	"app/handlers/vendors/availability"
+	"app/handlers/vendors/calendar"
 	"app/handlers/vendors/daysoff"
 	"app/handlers/vendors/settings"
 	"app/handlers/vendors/verification"
@@ -104,6 +105,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
 			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
+			route.Get("/vendor/calendar", calendar.Index).Name("vendor.calendar.index")
+
 			route.Post("/vendor/days-off", daysoff.Store).Name("vendor.days-off.store")
 			route.Delete("/vendor/days-off/{id}", daysoff.Destroy).Name("vendor.days-off.destroy")
 		})

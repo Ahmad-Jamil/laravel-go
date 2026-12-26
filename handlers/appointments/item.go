@@ -65,10 +65,11 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 	// The limit keeps the latest ones, which are then listed earliest first like the upcoming list.
 	slices.Reverse(gone)
 
-	return items(coming, label), items(gone, label), nil
+	return Items(coming, label), Items(gone, label), nil
 }
 
-func items(appointments []models.Appointment, label func(models.Appointment) string) []Item {
+// Items turns appointments, loaded with their vendor, into list items. label names the other party.
+func Items(appointments []models.Appointment, label func(models.Appointment) string) []Item {
 	list := make([]Item, len(appointments))
 	for i, appointment := range appointments {
 		list[i] = Item{

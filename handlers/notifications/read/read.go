@@ -45,5 +45,5 @@ func Update(r *web.Request) *web.Response {
 		by = models.ByVendor
 	}
 
-	return web.Redirect(appointments.URLFor(by))
+	return web.Redirect(appointments.URLFor(by, ""))
 }
