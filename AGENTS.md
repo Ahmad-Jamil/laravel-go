@@ -25,6 +25,8 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Browser and accessibility tests: `npm run e2e` (builds, then runs Playwright against a `dalil_e2e` database that it resets; run `npm run e2e:install` once, and create the database with `create database dalil_e2e`). `npm run e2e:run` skips the build. `E2E_DATABASE_URL` must name a database ending in `_e2e`.
+- CI: `.github/workflows/ci.yml` runs the Go checks, the frontend checks and the browser tests on every push to `main` and every pull request.
 
 ## Conventions
 

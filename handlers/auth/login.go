@@ -24,6 +24,7 @@ func ShowLogin(r *web.Request) *web.Response {
 type LoginForm struct {
 	Email    string `json:"email" transform:"lowercase"`
 	Password string `json:"password"`
+	Remember bool   `json:"remember"`
 }
 
 func (f *LoginForm) Rules() validation.Rules {
@@ -46,7 +47,7 @@ func StoreLogin(r *web.Request) *web.Response {
 		r,
 		form.Email,
 		form.Password,
-		false,
+		form.Remember,
 		rate.PerMinute(5),
 	)
 	if err != nil {

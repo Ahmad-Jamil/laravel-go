@@ -282,3 +282,45 @@ func TestNavigationAccountIsSharedOnlyWithSignedInUsers(t *testing.T) {
 		})
 	})
 }
+
+func TestUsersCanRemoveTheirPicture(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+
+	client.ActingAs(&user).
+		Upload("/profile", profileForm(user, country.ID), webtest.FakeImage("picture", "me.png", 64, 64))
+	path := storedPicture(t, client, user.ID)
+
+	client.ActingAs(&user).DeleteJSON("/profile/picture").AssertRedirect("/profile")
+
+	client.AssertDatabaseHas("profiles", db.Values{"user_id": user.ID, "picture_path": nil})
+	client.Disk("public").AssertMissing(path)
+}
+
+func TestRemovingAPictureKeepsTheRestOfTheProfile(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+
+	form := profileForm(user, country.ID)
+	form.Set("city", "Nicosia")
+	client.ActingAs(&user).Upload("/profile", form, webtest.FakeImage("picture", "me.png", 64, 64))
+
+	client.ActingAs(&user).DeleteJSON("/profile/picture")
+
+	client.AssertDatabaseHas("profiles", db.Values{"user_id": user.ID, "city": "Nicosia"})
+}
+
+func TestRemovingAPictureWithoutOneIsHarmless(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.ActingAs(&user).DeleteJSON("/profile/picture").AssertRedirect("/profile")
+}
+
+func TestGuestsCannotRemoveAPicture(t *testing.T) {
+	client := tests.New(t)
+
+	client.DeleteJSON("/profile/picture").AssertUnauthorized()
+}

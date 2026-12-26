@@ -3,6 +3,7 @@ import type { SyntheticEvent } from 'react';
 
 import { Button, Field, inputClass, TextLink } from '../../components/ui';
 import AuthLayout from '../../layouts/AuthLayout';
+import { useTranslate } from '../../lib/i18n';
 
 type Country = {
     id: number;
@@ -16,6 +17,7 @@ type RegisterProps = {
 };
 
 export default function Register({ countries }: RegisterProps) {
+    const t = useTranslate();
     const { data, setData, post, processing, errors } = useForm({
         name: '',
         email: '',
@@ -31,15 +33,15 @@ export default function Register({ countries }: RegisterProps) {
 
     return (
         <AuthLayout
-            title="Create account"
+            title={t('Create account')}
             wide
-            intro="Join us today. It only takes a minute."
-            note={<>By creating an account, you agree to our Terms of Service and Privacy Policy.</>}
+            intro={t('Join us today. It only takes a minute.')}
+            note={t('By creating an account, you agree to our Terms of Service and Privacy Policy.')}
         >
-            <Head title="Create Account" />
+            <Head title={t('Create account')} />
 
             <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
-                <Field label="Full name" htmlFor="name" error={errors.name}>
+                <Field label={t('Full name')} htmlFor="name" error={errors.name}>
                     <input
                         id="name"
                         type="text"
@@ -52,10 +54,11 @@ export default function Register({ countries }: RegisterProps) {
                     />
                 </Field>
 
-                <Field label="Email address" htmlFor="email" error={errors.email}>
+                <Field label={t('Email address')} htmlFor="email" error={errors.email}>
                     <input
                         id="email"
                         type="email"
+                        dir="ltr"
                         autoComplete="email"
                         value={data.email}
                         onChange={(e) => setData('email', e.target.value)}
@@ -65,7 +68,7 @@ export default function Register({ countries }: RegisterProps) {
                     />
                 </Field>
 
-                <Field label="Country" htmlFor="country_id" error={errors.country_id} wide>
+                <Field label={t('Country')} htmlFor="country_id" error={errors.country_id} wide>
                     <select
                         id="country_id"
                         value={data.country_id}
@@ -73,7 +76,7 @@ export default function Register({ countries }: RegisterProps) {
                         className={inputClass}
                         required
                     >
-                        <option value="">Select your country</option>
+                        <option value="">{t('Select your country')}</option>
 
                         {countries.map((country) => (
                             <option key={country.id} value={country.id}>
@@ -83,7 +86,7 @@ export default function Register({ countries }: RegisterProps) {
                     </select>
                 </Field>
 
-                <Field label="Password" htmlFor="password" error={errors.password}>
+                <Field label={t('Password')} htmlFor="password" error={errors.password}>
                     <input
                         id="password"
                         type="password"
@@ -91,12 +94,12 @@ export default function Register({ countries }: RegisterProps) {
                         value={data.password}
                         onChange={(e) => setData('password', e.target.value)}
                         className={inputClass}
-                        placeholder="Create a password"
+                        placeholder={t('Create a password')}
                         required
                     />
                 </Field>
 
-                <Field label="Confirm password" htmlFor="password_confirmation">
+                <Field label={t('Confirm password')} htmlFor="password_confirmation">
                     <input
                         id="password_confirmation"
                         type="password"
@@ -104,20 +107,20 @@ export default function Register({ countries }: RegisterProps) {
                         value={data.password_confirmation}
                         onChange={(e) => setData('password_confirmation', e.target.value)}
                         className={inputClass}
-                        placeholder="Confirm your password"
+                        placeholder={t('Confirm your password')}
                         required
                     />
                 </Field>
 
                 <div className="sm:col-span-2">
                     <Button type="submit" block disabled={processing}>
-                        {processing ? 'Creating account...' : 'Create account'}
+                        {processing ? t('Creating account...') : t('Create account')}
                     </Button>
                 </div>
             </form>
 
             <p className="mt-6 border-t border-line pt-6 text-base">
-                Already have an account? <TextLink href="/login">Log in</TextLink>
+                {t('Already have an account?')} <TextLink href="/login">{t('Log in')}</TextLink>
             </p>
         </AuthLayout>
     );

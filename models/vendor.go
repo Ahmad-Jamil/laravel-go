@@ -38,12 +38,27 @@ type Vendor struct {
 	PostalCode      *string                  `json:"postal_code"`
 	SIN             *crypt.Encrypted[string] `json:"-" db:"sin"`
 	LogoPath        *string                  `json:"-"`
+	Description     *string                  `json:"description"`
+	ShowContact     bool                     `json:"show_contact"`
+	BookingEnabled  bool                     `json:"booking_enabled"`
+	SlotMinutes     int                      `json:"slot_minutes" db:",default"`
+	Timezone        *string                  `json:"timezone"`
 	CreatedAt       time.Time                `json:"created_at"`
 	UpdatedAt       time.Time                `json:"updated_at"`
 
-	Category  *Category  `json:"category,omitzero" model:"belongs_to"`
-	Country   *Country   `json:"country,omitzero" model:"belongs_to"`
-	Languages []Language `json:"languages,omitzero" model:"belongs_to_many,table=vendor_language,parent_column=vendor_id,related_column=language_id"`
+	Category  *Category       `json:"category,omitzero" model:"belongs_to"`
+	Country   *Country        `json:"country,omitzero" model:"belongs_to"`
+	Languages []Language      `json:"languages,omitzero" model:"belongs_to_many,table=vendor_language,parent_column=vendor_id,related_column=language_id"`
+	Services  []VendorService `json:"services,omitzero" model:"has_many"`
+}
+
+// VendorService is one service a vendor offers, such as "Boiler repair".
+type VendorService struct {
+	ID        int64     `json:"id"`
+	VendorID  int64     `json:"vendor_id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // HasVerifiedEmail reports whether the business email has been verified.
@@ -78,7 +93,7 @@ func (v Vendor) MailAddress() mail.Address {
 func VendorFor(ctx context.Context, userID int64) (*Vendor, error) {
 	vendor, err := model.Query[Vendor]().
 		WhereEq("user_id", userID).
-		With("category", "country", "languages").
+		With("category", "country", "languages", "services").
 		First(ctx)
 	if db.IsNotFound(err) {
 		return nil, nil
@@ -88,4 +103,27 @@ func VendorFor(ctx context.Context, userID int64) (*Vendor, error) {
 	}
 
 	return &vendor, nil
+}
+
+// SetServices replaces the services the vendor offers with exactly names.
+func (v *Vendor) SetServices(ctx context.Context, names []string) error {
+	if _, err := db.Table("vendor_services").WhereEq("vendor_id", v.ID).Delete(ctx); err != nil {
+		return err
+	}
+
+	services := make([]VendorService, len(names))
+	for i, name := range names {
+		services[i] = VendorService{VendorID: v.ID, Name: name}
+	}
+
+	if len(services) == 0 {
+		return nil
+	}
+
+	return model.CreateMany(ctx, services)
+}
+
+// ActiveVendors is the query for vendors the public may see.
+func ActiveVendors() *model.Builder[Vendor] {
+	return model.Query[Vendor]().WhereEq("status", VendorStatusActive)
 }

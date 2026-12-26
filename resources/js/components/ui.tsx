@@ -1,7 +1,10 @@
 import { Link } from '@inertiajs/react';
+import { useEffect, useRef } from 'react';
+
+import { useTranslate } from '../lib/i18n';
 import type { ComponentProps, ReactNode } from 'react';
 
-type Variant = 'primary' | 'secondary';
+type Variant = 'primary' | 'secondary' | 'danger';
 type Size = 'md' | 'sm';
 
 export const inputClass =
@@ -12,10 +15,11 @@ export function buttonClass(variant: Variant = 'primary', size: Size = 'md', blo
     const base =
         'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60';
     const sizes = size === 'sm' ? 'min-h-10 px-4 text-sm' : 'min-h-12 px-6 text-base';
-    const looks =
-        variant === 'primary'
-            ? 'bg-lapis text-white hover:bg-lapis-dark'
-            : 'border border-edge bg-white text-ink hover:bg-paper';
+    const looks = {
+        primary: 'bg-lapis text-white hover:bg-lapis-dark',
+        secondary: 'border border-edge bg-white text-ink hover:bg-paper',
+        danger: 'bg-danger text-white hover:opacity-90',
+    }[variant];
 
     return `${base} ${sizes} ${looks} ${block ? 'w-full' : ''}`;
 }
@@ -49,7 +53,14 @@ export function PinMark({ className = 'size-7' }: { className?: string }) {
                 d="M12 1.5C7.3 1.5 3.5 5.2 3.5 9.8c0 5.9 6.7 11.9 7.6 12.6.5.4 1.3.4 1.8 0 .9-.7 7.6-6.7 7.6-12.6 0-4.6-3.8-8.3-8.5-8.3Z"
                 fill="var(--color-lapis)"
             />
-            <path d="m8 10 2.9 2.9L16.2 7.6" fill="none" stroke="white" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            <path
+                d="m8 10 2.9 2.9L16.2 7.6"
+                fill="none"
+                stroke="white"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
         </svg>
     );
 }
@@ -176,5 +187,70 @@ export function FormSection({
             </div>
             <div className="grid content-start gap-5 sm:grid-cols-2">{children}</div>
         </section>
+    );
+}
+
+/** A modal that asks the user to confirm a destructive action. Built on the native dialog, so focus and Escape work. */
+export function ConfirmDialog({
+    open,
+    title,
+    description,
+    confirmLabel,
+    processing = false,
+    onConfirm,
+    onCancel,
+}: {
+    open: boolean;
+    title: string;
+    description: string;
+    confirmLabel: string;
+    processing?: boolean;
+    onConfirm: () => void;
+    onCancel: () => void;
+}) {
+    const t = useTranslate();
+    const dialog = useRef<HTMLDialogElement>(null);
+
+    useEffect(() => {
+        const element = dialog.current;
+        if (!element) {
+            return;
+        }
+
+        if (open && !element.open) {
+            element.showModal();
+        } else if (!open && element.open) {
+            element.close();
+        }
+    }, [open]);
+
+    return (
+        <dialog
+            ref={dialog}
+            aria-labelledby="confirm-title"
+            aria-describedby="confirm-description"
+            onCancel={(e) => {
+                e.preventDefault();
+                onCancel();
+            }}
+            onClick={(e) => e.target === dialog.current && onCancel()}
+            className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-white p-6 text-ink shadow-xl backdrop:bg-ink/40 sm:p-8"
+        >
+            <h2 id="confirm-title" className="font-display text-xl font-bold">
+                {title}
+            </h2>
+            <p id="confirm-description" className="mt-2 text-base text-muted">
+                {description}
+            </p>
+
+            <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                <Button variant="secondary" onClick={onCancel} disabled={processing}>
+                    {t('Cancel')}
+                </Button>
+                <Button variant="danger" onClick={onConfirm} disabled={processing}>
+                    {confirmLabel}
+                </Button>
+            </div>
+        </dialog>
     );
 }

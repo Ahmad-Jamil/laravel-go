@@ -10,17 +10,36 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/account"
+	"app/handlers/admin"
+	"app/handlers/admin/categories"
+	"app/handlers/admin/disabledvendors"
+	"app/handlers/admin/platformvendors"
+	"app/handlers/appointments"
 	"app/handlers/auth"
 	"app/handlers/home"
+	"app/handlers/privacy"
 	"app/handlers/profile"
 	"app/handlers/profile/password"
+	"app/handlers/profile/picture"
+	"app/handlers/publicvendors"
+	"app/handlers/terms"
 	"app/handlers/vendors"
+	"app/handlers/vendors/availability"
+	"app/handlers/vendors/daysoff"
+	"app/handlers/vendors/settings"
 	"app/handlers/vendors/verification"
+	"app/handlers/vendorslots"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	// Public routes
 	route.Get("/", home.Show).Name("home")
+	route.Get("/vendors", publicvendors.Index).Name("vendors.index")
+	route.Get("/vendors/{id}", publicvendors.Show).Name("vendors.show")
+	route.Get("/vendors/{id}/slots", vendorslots.Index).Name("vendors.slots.index")
+	route.Get("/terms", terms.Show).Name("terms.show")
+	route.Get("/privacy", privacy.Show).Name("privacy.show")
 
 	route.Get("/register", auth.Register).Name("register")
 	route.Post("/register", auth.Store).Name("register.store").Middleware(
@@ -34,6 +53,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	// Authenticated routes
 	route.Middleware(laravelauth.Authenticate{}).Group(func(route *routing.Router) {
+
+		route.Delete("/account", account.Destroy).Name("account.destroy")
 
 		route.Get("/email/verify", auth.Notice).Name("verification.notice")
 
@@ -58,12 +79,28 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/profile", profile.Edit).Name("profile.edit")
 		route.Post("/profile", profile.Update).Name("profile.update")
 		route.Put("/profile/password", password.Update).Name("profile.password.update")
+		route.Delete("/profile/picture", picture.Destroy).Name("profile.picture.destroy")
+
+		route.Post("/vendors/{id}/appointments", appointments.Store).Name("appointments.store")
+		route.Get("/appointments", appointments.Index).Name("appointments.index")
+		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
+		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
 
 		route.Get("/vendor", vendors.Show).Name("vendor.show")
 		route.Get("/vendor/create", vendors.Create).Name("vendor.create")
 		route.Post("/vendor", vendors.Store).Name("vendor.store")
 		route.Get("/vendor/edit", vendors.Edit).Name("vendor.edit")
 		route.Post("/vendor/update", vendors.Update).Name("vendor.update")
+
+		route.Middleware(web.MiddlewareFunc(vendors.RequireActive)).Group(func(route *routing.Router) {
+			route.Get("/vendor/settings", settings.Edit).Name("vendor.settings.edit")
+			route.Put("/vendor/settings", settings.Update).Name("vendor.settings.update")
+
+			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
+			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
+			route.Post("/vendor/days-off", daysoff.Store).Name("vendor.days-off.store")
+			route.Delete("/vendor/days-off/{id}", daysoff.Destroy).Name("vendor.days-off.destroy")
+		})
 
 		route.Post("/vendor/verification-notification", verification.Resend).Name("vendor.verification.send").Middleware(
 			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "vendor-verification-resend"},
@@ -72,6 +109,18 @@ func Web(route *routing.Router, cfg *config.Config) {
 			middleware.ValidateSignature{},
 			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "vendor-verification-verify"},
 		)
+	})
+
+	// Platform admin routes
+	route.Middleware(laravelauth.Authenticate{}, laravelauth.RequireVerifiedEmail{}, web.MiddlewareFunc(admin.Only)).Group(func(route *routing.Router) {
+		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index")
+		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store")
+		route.Delete("/admin/vendors/{vendor}/disabled", disabledvendors.Destroy).Name("admin.vendors.disabled.destroy")
+
+		route.Get("/admin/categories", categories.Index).Name("admin.categories.index")
+		route.Post("/admin/categories", categories.Store).Name("admin.categories.store")
+		route.Put("/admin/categories/{category}", categories.Update).Name("admin.categories.update")
+		route.Delete("/admin/categories/{category}", categories.Destroy).Name("admin.categories.destroy")
 	})
 
 	// Guest-only password reset routes

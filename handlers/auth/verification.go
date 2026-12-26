@@ -3,6 +3,7 @@ package auth
 import (
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -41,5 +42,5 @@ func ResendVerification(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.Back().With("status", "We've sent you a new verification link.")
+	return web.Back().With("status", lang.Get(r, "We've sent you a new verification link."))
 }

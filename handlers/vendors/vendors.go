@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
@@ -116,6 +117,8 @@ type VendorForm struct {
 	SIN         *string     `json:"sin"`
 	ClearSIN    bool        `json:"clear_sin"`
 	LanguageIDs []int64     `json:"language_ids"`
+	Description *string     `json:"description"`
+	Services    []string    `json:"services"`
 	Logo        *web.Upload `json:"logo"`
 }
 
@@ -144,6 +147,8 @@ func (f *VendorForm) Rules(r *web.Request) (validation.Rules, error) {
 		rule.Field(&f.PostalCode, rule.Max(20)),
 		rule.Field(&f.SIN, rule.Max(20)),
 		rule.Field(&f.LanguageIDs, rule.Required, rule.Max(20), rule.Each(model.Exists[models.Language]())),
+		rule.Field(&f.Description, rule.Max(2000)),
+		rule.Field(&f.Services, rule.Max(20), rule.Each(rule.Required, rule.Max(100))),
 		rule.Field(&f.Logo, rule.Image, rule.Max(2048)),
 	), nil
 }
@@ -171,18 +176,19 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	vendor := models.Vendor{
-		UserID:     user.ID,
-		CategoryID: form.CategoryID,
-		CountryID:  form.CountryID,
-		Name:       form.Name,
-		Type:       form.Type,
-		Email:      form.Email,
-		Phone:      form.Phone,
-		Street:     form.Street,
-		Area:       form.Area,
-		City:       form.City,
-		PostalCode: form.PostalCode,
-		LogoPath:   logoPath,
+		UserID:      user.ID,
+		CategoryID:  form.CategoryID,
+		CountryID:   form.CountryID,
+		Name:        form.Name,
+		Type:        form.Type,
+		Email:       form.Email,
+		Phone:       form.Phone,
+		Street:      form.Street,
+		Area:        form.Area,
+		City:        form.City,
+		PostalCode:  form.PostalCode,
+		Description: form.Description,
+		LogoPath:    logoPath,
 	}
 	if form.SIN != nil && !form.ClearSIN {
 		vendor.SIN = new(crypt.NewEncrypted(*form.SIN))
@@ -193,8 +199,11 @@ func Store(r *web.Request) *web.Response {
 			return err
 		}
 
-		_, err := model.Sync(ctx, &vendor, "languages", form.LanguageIDs)
-		return err
+		if _, err := model.Sync(ctx, &vendor, "languages", form.LanguageIDs); err != nil {
+			return err
+		}
+
+		return vendor.SetServices(ctx, form.Services)
 	})
 	if err != nil {
 		deleteFile(r, logoPath)
@@ -206,7 +215,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	return web.RedirectRoute("vendor.show").
-		With("status", "Vendor registered. Verify "+vendor.Email+" to activate it.")
+		With("status", lang.Get(r, "Vendor registered. Verify :email to activate it.", "email", vendor.Email))
 }
 
 // POST /vendor/update
@@ -235,6 +244,7 @@ func Update(r *web.Request) *web.Response {
 		"area":        form.Area,
 		"city":        form.City,
 		"postal_code": form.PostalCode,
+		"description": form.Description,
 	}
 
 	// An empty SIN input keeps the stored value.
@@ -268,8 +278,11 @@ func Update(r *web.Request) *web.Response {
 			return err
 		}
 
-		_, err := model.Sync(ctx, vendor, "languages", form.LanguageIDs)
-		return err
+		if _, err := model.Sync(ctx, vendor, "languages", form.LanguageIDs); err != nil {
+			return err
+		}
+
+		return vendor.SetServices(ctx, form.Services)
 	})
 	if err != nil {
 		deleteFile(r, newLogo)
@@ -286,10 +299,10 @@ func Update(r *web.Request) *web.Response {
 		}
 
 		return web.RedirectRoute("vendor.show").
-			With("status", "Vendor updated. Verify "+vendor.Email+" to activate it again.")
+			With("status", lang.Get(r, "Vendor updated. Verify :email to activate it again.", "email", vendor.Email))
 	}
 
-	return web.RedirectRoute("vendor.show").With("status", "Vendor updated.")
+	return web.RedirectRoute("vendor.show").With("status", lang.Get(r, "Vendor updated."))
 }
 
 func storeLogo(r *web.Request, logo *web.Upload) (*string, error) {

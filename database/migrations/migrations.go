@@ -16,4 +16,11 @@ var All = []db.Migration{
 	{Name: "2026_12_26_100000_create_categories_table", Run: createCategoriesTable},
 	{Name: "2026_12_26_100100_create_vendors_table", Run: createVendorsTable},
 	{Name: "2026_12_26_100200_create_vendor_language_table", Run: createVendorLanguageTable},
+	{Name: "2026_12_26_120000_add_is_admin_to_users_table", Run: addIsAdminToUsersTable},
+	{Name: "2026_12_26_120100_add_profile_and_settings_to_vendors_table", Run: addProfileAndSettingsToVendorsTable},
+	{Name: "2026_12_26_120200_create_vendor_services_table", Run: createVendorServicesTable},
+	{Name: "2026_12_26_130000_add_availability_to_vendors_table", Run: addAvailabilityToVendorsTable},
+	{Name: "2026_12_26_130100_create_vendor_working_hours_table", Run: createVendorWorkingHoursTable},
+	{Name: "2026_12_26_130200_create_vendor_days_off_table", Run: createVendorDaysOffTable},
+	{Name: "2026_12_26_130300_create_appointments_table", Run: createAppointmentsTable},
 }

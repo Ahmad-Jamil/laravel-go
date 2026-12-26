@@ -1,6 +1,7 @@
 import { Link, useForm } from '@inertiajs/react';
 import type { ChangeEvent, SyntheticEvent } from 'react';
 
+import { useTranslate } from '../lib/i18n';
 import { Avatar, Button, buttonClass, Field, FormSection, inputClass, Sheet, Wide } from './ui';
 
 import type { Category, Country, Language, Vendor } from '../types/vendor';
@@ -15,6 +16,7 @@ type Props = {
 };
 
 export default function VendorForm({ vendor, logoUrl, sinMasked, categories, countries, languages }: Props) {
+    const t = useTranslate();
     const editing = vendor !== null;
 
     const form = useForm<{
@@ -31,6 +33,8 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
         sin: string;
         clear_sin: boolean;
         language_ids: number[];
+        description: string;
+        services: string[];
         logo: File | null;
     }>({
         name: vendor?.name ?? '',
@@ -46,6 +50,8 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
         sin: '',
         clear_sin: false,
         language_ids: vendor?.languages?.map((language) => language.id) ?? [],
+        description: vendor?.description ?? '',
+        services: vendor?.services?.map((service) => service.name) ?? [],
         logo: null,
     });
 
@@ -62,21 +68,32 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
         );
     };
 
+    const setService = (index: number, name: string) => {
+        setData(
+            'services',
+            data.services.map((current, i) => (i === index ? name : current)),
+        );
+    };
+
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
+        form.transform((values) => ({
+            ...values,
+            services: values.services.map((name) => name.trim()).filter(Boolean),
+        }));
         form.post(editing ? '/vendor/update' : '/vendor', { forceFormData: true, preserveScroll: true });
     };
 
     return (
         <Sheet>
             <form onSubmit={submit}>
-                <FormSection title="Business" description="How customers will see you.">
+                <FormSection title={t('Business')} description={t('How customers will see you.')}>
                     <Wide>
                         <div className="flex items-center gap-4">
                             <Avatar src={logoUrl} name={data.name || '?'} size="lg" shape="square" />
 
                             <div className="min-w-0 flex-1">
-                                <Field label="Logo" htmlFor="logo" error={errors.logo}>
+                                <Field label={t('Logo')} htmlFor="logo" error={errors.logo}>
                                     <input
                                         id="logo"
                                         type="file"
@@ -91,7 +108,7 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         </div>
                     </Wide>
 
-                    <Field label="Business name" htmlFor="name" error={errors.name}>
+                    <Field label={t('Business name')} htmlFor="name" error={errors.name}>
                         <input
                             id="name"
                             type="text"
@@ -102,36 +119,36 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         />
                     </Field>
 
-                    <Field label="Type" htmlFor="type" error={errors.type}>
-                            <select
-                                id="type"
-                                value={data.type}
-                                onChange={(e) => setData('type', e.target.value)}
-                                className={inputClass}
-                            >
-                                <option value="company">Company</option>
-                                <option value="individual">Individual</option>
-                            </select>
-                        </Field>
+                    <Field label={t('Type')} htmlFor="type" error={errors.type}>
+                        <select
+                            id="type"
+                            value={data.type}
+                            onChange={(e) => setData('type', e.target.value)}
+                            className={inputClass}
+                        >
+                            <option value="company">{t('Company')}</option>
+                            <option value="individual">{t('Individual')}</option>
+                        </select>
+                    </Field>
 
-                        <Field label="Category" htmlFor="category_id" error={errors.category_id}>
-                            <select
-                                id="category_id"
-                                value={data.category_id}
-                                onChange={(e) => setData('category_id', e.target.value)}
-                                className={inputClass}
-                                required
-                            >
-                                <option value="">Select a category</option>
-                                {categories.map((category) => (
-                                    <option key={category.id} value={category.id}>
-                                        {category.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                    <Field label={t('Category')} htmlFor="category_id" error={errors.category_id}>
+                        <select
+                            id="category_id"
+                            value={data.category_id}
+                            onChange={(e) => setData('category_id', e.target.value)}
+                            className={inputClass}
+                            required
+                        >
+                            <option value="">{t('Select a category')}</option>
+                            {categories.map((category) => (
+                                <option key={category.id} value={category.id}>
+                                    {t(category.name)}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
 
-                    <Field label="Working country" htmlFor="country_id" error={errors.country_id}>
+                    <Field label={t('Working country')} htmlFor="country_id" error={errors.country_id}>
                         <select
                             id="country_id"
                             value={data.country_id}
@@ -139,7 +156,7 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                             className={inputClass}
                             required
                         >
-                            <option value="">Select a country</option>
+                            <option value="">{t('Select a country')}</option>
                             {countries.map((country) => (
                                 <option key={country.id} value={country.id}>
                                     {country.country_name} ({country.country_code})
@@ -149,7 +166,7 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                     </Field>
 
                     <fieldset className="sm:col-span-2">
-                        <legend className="mb-1.5 text-base font-semibold">Spoken languages</legend>
+                        <legend className="mb-1.5 text-base font-semibold">{t('Spoken languages')}</legend>
                         <div className="flex flex-wrap gap-x-6 gap-y-2">
                             {languages.map((language) => (
                                 <label key={language.id} className="flex min-h-10 items-center gap-2 text-base">
@@ -171,23 +188,86 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                     </fieldset>
                 </FormSection>
 
-                <FormSection title="Contact">
+                <FormSection title={t('About')} description={t('What you do and the services you offer.')}>
+                    <Field label={t('Description')} htmlFor="description" error={errors.description} wide>
+                        <textarea
+                            id="description"
+                            rows={4}
+                            value={data.description}
+                            onChange={(e) => setData('description', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
+
+                    <fieldset className="sm:col-span-2">
+                        <legend className="mb-1.5 text-base font-semibold">{t('Services offered')}</legend>
+
+                        <ul className="space-y-2">
+                            {data.services.map((name, index) => (
+                                <li key={index} className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        aria-label={t('Service')}
+                                        value={name}
+                                        onChange={(e) => setService(index, e.target.value)}
+                                        className={inputClass}
+                                    />
+                                    <Button
+                                        variant="secondary"
+                                        onClick={() =>
+                                            setData(
+                                                'services',
+                                                data.services.filter((_, i) => i !== index),
+                                            )
+                                        }
+                                    >
+                                        {t('Remove')}
+                                    </Button>
+                                </li>
+                            ))}
+                        </ul>
+
+                        {Object.entries(errors)
+                            .filter(([key]) => key === 'services' || key.startsWith('services.'))
+                            .map(([key, message]) => (
+                                <p key={key} role="alert" className="mt-1.5 text-sm font-semibold text-danger">
+                                    {message}
+                                </p>
+                            ))}
+
+                        {data.services.length < 20 && (
+                            <Button
+                                size="sm"
+                                variant="secondary"
+                                className="mt-3"
+                                onClick={() => setData('services', [...data.services, ''])}
+                            >
+                                {t('Add a service')}
+                            </Button>
+                        )}
+                    </fieldset>
+                </FormSection>
+
+                <FormSection title={t('Contact')}>
                     <Field
-                        label="Business email"
+                        label={t('Business email')}
                         htmlFor="email"
                         error={errors.email}
                         wide
                         hint={
                             emailChanged
-                                ? 'Changing the business email deactivates the vendor until the new address is verified.'
+                                ? t(
+                                      'Changing the business email deactivates the vendor until the new address is verified.',
+                                  )
                                 : !editing
-                                  ? "We'll send a link to verify it. The vendor stays pending until you do."
+                                  ? t("We'll send a link to verify it. The vendor stays pending until you do.")
                                   : undefined
                         }
                     >
                         <input
                             id="email"
                             type="email"
+                            dir="ltr"
                             value={data.email}
                             onChange={(e) => setData('email', e.target.value)}
                             className={inputClass}
@@ -195,27 +275,28 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         />
                     </Field>
 
-                    <Field label="Business phone" htmlFor="phone" error={errors.phone}>
-                        <div className="flex">
+                    <Field label={t('Business phone')} htmlFor="phone" error={errors.phone}>
+                        <div dir="ltr" className="flex">
                             <span className="inline-flex min-w-14 items-center justify-center rounded-s-lg border border-e-0 border-edge bg-paper px-3 font-semibold">
                                 {prefix ?? '+'}
                             </span>
                             <input
                                 id="phone"
                                 type="tel"
+                                dir="ltr"
                                 inputMode="numeric"
                                 value={data.phone}
                                 onChange={(e) => setData('phone', e.target.value)}
                                 className={`${inputClass} rounded-s-none`}
-                                placeholder="Without the country prefix"
+                                placeholder={t('Without the country prefix')}
                                 required
                             />
                         </div>
                     </Field>
                 </FormSection>
 
-                <FormSection title="Address" description="Optional.">
-                    <Field label="Street & number" htmlFor="street" error={errors.street} wide>
+                <FormSection title={t('Address')} description={t('Optional.')}>
+                    <Field label={t('Street & number')} htmlFor="street" error={errors.street} wide>
                         <input
                             id="street"
                             type="text"
@@ -225,39 +306,39 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         />
                     </Field>
 
-                    <Field label="Area" htmlFor="area" error={errors.area}>
-                            <input
-                                id="area"
-                                type="text"
-                                value={data.area}
-                                onChange={(e) => setData('area', e.target.value)}
-                                className={inputClass}
-                            />
-                        </Field>
+                    <Field label={t('Area')} htmlFor="area" error={errors.area}>
+                        <input
+                            id="area"
+                            type="text"
+                            value={data.area}
+                            onChange={(e) => setData('area', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
 
-                        <Field label="City" htmlFor="city" error={errors.city}>
-                            <input
-                                id="city"
-                                type="text"
-                                value={data.city}
-                                onChange={(e) => setData('city', e.target.value)}
-                                className={inputClass}
-                            />
-                        </Field>
+                    <Field label={t('City')} htmlFor="city" error={errors.city}>
+                        <input
+                            id="city"
+                            type="text"
+                            value={data.city}
+                            onChange={(e) => setData('city', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
 
-                        <Field label="Postal code" htmlFor="postal_code" error={errors.postal_code}>
-                            <input
-                                id="postal_code"
-                                type="text"
-                                value={data.postal_code}
-                                onChange={(e) => setData('postal_code', e.target.value)}
-                                className={inputClass}
-                            />
-                        </Field>
+                    <Field label={t('Postal code')} htmlFor="postal_code" error={errors.postal_code}>
+                        <input
+                            id="postal_code"
+                            type="text"
+                            value={data.postal_code}
+                            onChange={(e) => setData('postal_code', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
                 </FormSection>
 
-                <FormSection title="Tax details" description="Optional. Stored encrypted.">
-                    <Field label="SIN" htmlFor="sin" error={errors.sin}>
+                <FormSection title={t('Tax details')} description={t('Optional. Stored encrypted.')}>
+                    <Field label={t('SIN')} htmlFor="sin" error={errors.sin}>
                         <input
                             id="sin"
                             type="text"
@@ -266,7 +347,7 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                             onChange={(e) => setData('sin', e.target.value)}
                             className={inputClass}
                             disabled={data.clear_sin}
-                            placeholder={sinMasked ? `${sinMasked} (leave empty to keep)` : ''}
+                            placeholder={sinMasked ? t(':sin (leave empty to keep)', { sin: sinMasked }) : ''}
                         />
                     </Field>
 
@@ -278,18 +359,18 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                                 onChange={(e) => setData('clear_sin', e.target.checked)}
                                 className="size-5 accent-lapis"
                             />
-                            Remove the stored SIN
+                            {t('Remove the stored SIN')}
                         </label>
                     )}
                 </FormSection>
 
                 <div className="flex flex-wrap gap-3 border-t border-line pt-8">
                     <Button type="submit" disabled={form.processing} className="flex-1">
-                        {form.processing ? 'Saving...' : editing ? 'Save vendor' : 'Create vendor'}
+                        {form.processing ? t('Saving...') : editing ? t('Save vendor') : t('Create vendor')}
                     </Button>
 
                     <Link href="/vendor" className={buttonClass('secondary')}>
-                        Cancel
+                        {t('Cancel')}
                     </Link>
                 </div>
             </form>

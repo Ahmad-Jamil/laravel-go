@@ -10,8 +10,7 @@
     --font-sans:
         'IBM Plex Sans', 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
         'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
-    --font-display:
-        'Source Serif 4', 'IBM Plex Sans Arabic', 'Noto Serif', Georgia, ui-serif, serif;
+    --font-display: 'Source Serif 4', 'IBM Plex Sans Arabic', 'Noto Serif', Georgia, ui-serif, serif;
 
     --color-paper: #f4f6f9;
     --color-ink: #0f1b2d;

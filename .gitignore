@@ -20,3 +20,6 @@
 /storage/framework/air-queue
 Thumbs.db
 /Docs
+/test-results
+/playwright-report
+/e2e/.auth
