@@ -49,7 +49,9 @@ export default function ForgotPassword() {
 
                 {submitted && (
                     <Notice>
-                        {t("If that email has an account, we've sent it a password reset link. Please check your inbox.")}
+                        {t(
+                            "If that email has an account, we've sent it a password reset link. Please check your inbox.",
+                        )}
                     </Notice>
                 )}
 

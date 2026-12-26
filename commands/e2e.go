@@ -1,0 +1,138 @@
+package commands
+
+import (
+	"context"
+	"errors"
+	"os"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/console"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/hash"
+	"go.laravel.com/model"
+
+	"app/database/factories"
+	"app/models"
+)
+
+// E2EPassword is the password of every user that e2e:seed creates.
+const E2EPassword = "Passw0rd-e2e"
+
+// E2ESeed fills an empty, freshly migrated database with the users and the
+// vendor the browser tests sign in with. It needs the countries, languages and
+// categories seeders to have run.
+type E2ESeed struct{}
+
+func (*E2ESeed) Name() string        { return "e2e:seed" }
+func (*E2ESeed) Description() string { return "Create the users and vendor the browser tests use" }
+
+func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
+	if os.Getenv("APP_ENV") == "production" {
+		return errors.New("e2e:seed never runs in production")
+	}
+
+	hashed, err := hash.Make(ctx, E2EPassword)
+	if err != nil {
+		return err
+	}
+
+	create := func(name, email string) (models.User, error) {
+		return factories.User.Create(ctx, func(user *models.User) {
+			user.Name = name
+			user.Email = email
+			user.Password = hashed
+		})
+	}
+
+	if _, err := create("Customer Carla", "customer@example.test"); err != nil {
+		return err
+	}
+
+	arabic, err := create("Arabic Amal", "arabic@example.test")
+	if err != nil {
+		return err
+	}
+	if err := preferArabic(ctx, arabic); err != nil {
+		return err
+	}
+
+	owner, err := create("Vendor Vasilis", "vendor@example.test")
+	if err != nil {
+		return err
+	}
+	if err := createVendor(ctx, owner); err != nil {
+		return err
+	}
+
+	c.Successf("Created customer@example.test, arabic@example.test and vendor@example.test, all with the password %s.", E2EPassword)
+
+	return nil
+}
+
+func preferArabic(ctx context.Context, user models.User) error {
+	language, err := model.Query[models.Language]().WhereEq("code", "ar").First(ctx)
+	if err != nil {
+		return err
+	}
+
+	return model.Create(ctx, &models.Profile{UserID: user.ID, LanguageID: &language.ID})
+}
+
+func createVendor(ctx context.Context, owner models.User) error {
+	category, err := model.Query[models.Category]().WhereEq("name", "Plumbing").First(ctx)
+	if err != nil {
+		return err
+	}
+	country, err := model.Query[models.Country]().WhereEq("country_code", "GR").First(ctx)
+	if err != nil {
+		return err
+	}
+	language, err := model.Query[models.Language]().WhereEq("code", "en").First(ctx)
+	if err != nil {
+		return err
+	}
+
+	now := date.Now(ctx)
+	timezone := "Europe/Athens"
+	description := "Boilers, taps and pipes, fixed the same day."
+	vendor := models.Vendor{
+		UserID:          owner.ID,
+		CategoryID:      category.ID,
+		CountryID:       country.ID,
+		Name:            "Athens Plumbing Co",
+		Type:            models.VendorTypeCompany,
+		Email:           "bookings@athens-plumbing.example.test",
+		EmailVerifiedAt: &now,
+		Status:          models.VendorStatusActive,
+		Phone:           "2101234567",
+		City:            new("Athens"),
+		Description:     &description,
+		ShowContact:     true,
+		BookingEnabled:  true,
+		SlotMinutes:     30,
+		Timezone:        &timezone,
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		if err := model.Create(ctx, &vendor); err != nil {
+			return err
+		}
+		if _, err := model.Sync(ctx, &vendor, "languages", []int64{language.ID}); err != nil {
+			return err
+		}
+		if err := vendor.SetServices(ctx, []string{"Boiler repair", "Leak detection"}); err != nil {
+			return err
+		}
+
+		// Open all day, every day, so a slot exists whenever the tests run.
+		hours := make([]models.VendorWorkingHours, 7)
+		for weekday := range hours {
+			hours[weekday] = models.VendorWorkingHours{VendorID: vendor.ID, Weekday: weekday, OpensAt: "00:00", ClosesAt: "23:59"}
+		}
+
+		return model.CreateMany(ctx, hours)
+	})
+}
+
+var _ laravel.Command = (*E2ESeed)(nil)

@@ -22,7 +22,9 @@ export default function Create({ vendor, logo_url, sin_masked, categories, count
             <Head title={t('Create vendor')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Create vendor')}</h1>
-            <p className="mt-3 max-w-[48ch] text-base text-muted">{t('Register your business or service to appear in search.')}</p>
+            <p className="mt-3 max-w-[48ch] text-base text-muted">
+                {t('Register your business or service to appear in search.')}
+            </p>
 
             <div className="mt-8">
                 <VendorForm

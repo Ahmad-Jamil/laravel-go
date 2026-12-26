@@ -46,7 +46,10 @@ export default function Vendors({ vendors }: VendorsProps) {
                                 </div>
 
                                 <span className="inline-flex items-center gap-1.5 text-base font-semibold">
-                                    <span aria-hidden="true" className={`size-2.5 rounded-full ${dots[vendor.status]}`} />
+                                    <span
+                                        aria-hidden="true"
+                                        className={`size-2.5 rounded-full ${dots[vendor.status]}`}
+                                    />
                                     {t(labels[vendor.status])}
                                 </span>
 
@@ -55,7 +58,9 @@ export default function Vendors({ vendors }: VendorsProps) {
                                         size="sm"
                                         variant="secondary"
                                         onClick={() =>
-                                            router.delete(`/admin/vendors/${vendor.id}/disabled`, { preserveScroll: true })
+                                            router.delete(`/admin/vendors/${vendor.id}/disabled`, {
+                                                preserveScroll: true,
+                                            })
                                         }
                                     >
                                         {t('Enable')}
@@ -65,7 +70,11 @@ export default function Vendors({ vendors }: VendorsProps) {
                                         size="sm"
                                         variant="danger"
                                         onClick={() =>
-                                            router.post(`/admin/vendors/${vendor.id}/disabled`, {}, { preserveScroll: true })
+                                            router.post(
+                                                `/admin/vendors/${vendor.id}/disabled`,
+                                                {},
+                                                { preserveScroll: true },
+                                            )
                                         }
                                     >
                                         {t('Disable')}

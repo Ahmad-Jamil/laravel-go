@@ -11,8 +11,7 @@ export type Account = {
     is_admin: boolean;
 };
 
-const itemClass =
-    'flex min-h-11 w-full items-center rounded-lg px-3 text-start text-base font-medium hover:bg-paper';
+const itemClass = 'flex min-h-11 w-full items-center rounded-lg px-3 text-start text-base font-medium hover:bg-paper';
 
 /** The signed-in user's picture, opening a list of the places they can go. */
 export default function AccountMenu({ account }: { account: Account }) {
@@ -55,8 +54,19 @@ export default function AccountMenu({ account }: { account: Account }) {
                 className="flex items-center gap-1.5 rounded-full p-0.5 pe-2 hover:bg-paper"
             >
                 <Avatar src={account.picture_url} name={account.name} size="sm" />
-                <svg viewBox="0 0 20 20" aria-hidden="true" className={`size-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`}>
-                    <path d="m5 7.5 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <svg
+                    viewBox="0 0 20 20"
+                    aria-hidden="true"
+                    className={`size-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`}
+                >
+                    <path
+                        d="m5 7.5 5 5 5-5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    />
                 </svg>
             </button>
 

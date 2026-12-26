@@ -2,7 +2,17 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, SyntheticEvent } from 'react';
 
-import { Avatar, Button, ConfirmDialog, Field, FormSection, inputClass, Notice, Sheet, Wide } from '../../components/ui';
+import {
+    Avatar,
+    Button,
+    ConfirmDialog,
+    Field,
+    FormSection,
+    inputClass,
+    Notice,
+    Sheet,
+    Wide,
+} from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { useTranslate } from '../../lib/i18n';
 
@@ -276,36 +286,36 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                         </Field>
 
                         <Field label={t('Area')} htmlFor="area" error={errors.area}>
-                                <input
-                                    id="area"
-                                    type="text"
-                                    value={form.data.area}
-                                    onChange={(e) => form.setData('area', e.target.value)}
-                                    className={inputClass}
-                                />
-                            </Field>
+                            <input
+                                id="area"
+                                type="text"
+                                value={form.data.area}
+                                onChange={(e) => form.setData('area', e.target.value)}
+                                className={inputClass}
+                            />
+                        </Field>
 
-                            <Field label={t('City')} htmlFor="city" error={errors.city}>
-                                <input
-                                    id="city"
-                                    type="text"
-                                    autoComplete="address-level2"
-                                    value={form.data.city}
-                                    onChange={(e) => form.setData('city', e.target.value)}
-                                    className={inputClass}
-                                />
-                            </Field>
+                        <Field label={t('City')} htmlFor="city" error={errors.city}>
+                            <input
+                                id="city"
+                                type="text"
+                                autoComplete="address-level2"
+                                value={form.data.city}
+                                onChange={(e) => form.setData('city', e.target.value)}
+                                className={inputClass}
+                            />
+                        </Field>
 
-                            <Field label={t('Postal code')} htmlFor="postal_code" error={errors.postal_code}>
-                                <input
-                                    id="postal_code"
-                                    type="text"
-                                    autoComplete="postal-code"
-                                    value={form.data.postal_code}
-                                    onChange={(e) => form.setData('postal_code', e.target.value)}
-                                    className={inputClass}
-                                />
-                            </Field>
+                        <Field label={t('Postal code')} htmlFor="postal_code" error={errors.postal_code}>
+                            <input
+                                id="postal_code"
+                                type="text"
+                                autoComplete="postal-code"
+                                value={form.data.postal_code}
+                                onChange={(e) => form.setData('postal_code', e.target.value)}
+                                className={inputClass}
+                            />
+                        </Field>
                     </FormSection>
 
                     <div className="border-t border-line pt-8">

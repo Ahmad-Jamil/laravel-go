@@ -28,10 +28,10 @@ export default function Home({ user, categories, my_area }: HomeProps) {
             <Head title={t('Home')} />
 
             <section className="grid items-center gap-10 py-4 md:grid-cols-2 md:gap-14 md:py-12">
-                <div>
+                <div className="min-w-0">
                     {user ? (
                         <>
-                            <h1 className="font-display text-5xl font-bold leading-[1.05] sm:text-6xl">
+                            <h1 className="font-display wrap-break-word text-4xl font-bold leading-[1.05] min-[26rem]:text-5xl sm:text-6xl">
                                 {t('Welcome, :name.', { name: user.name })}
                             </h1>
                             <p className="mt-5 max-w-[44ch] text-lg text-muted">
@@ -48,7 +48,7 @@ export default function Home({ user, categories, my_area }: HomeProps) {
                         </>
                     ) : (
                         <>
-                            <h1 className="font-display text-5xl font-bold leading-[1.05] sm:text-6xl">
+                            <h1 className="font-display wrap-break-word text-4xl font-bold leading-[1.05] min-[26rem]:text-5xl sm:text-6xl">
                                 {t('Find a local professional. Book your appointment.')}
                             </h1>
                             <p className="mt-5 max-w-[44ch] text-lg text-muted">

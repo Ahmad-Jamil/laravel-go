@@ -25,7 +25,6 @@ import (
 	"app/handlers/publicvendors"
 	"app/handlers/terms"
 	"app/handlers/vendors"
-	vendorappointments "app/handlers/vendors/appointments"
 	"app/handlers/vendors/availability"
 	"app/handlers/vendors/daysoff"
 	"app/handlers/vendors/settings"
@@ -97,7 +96,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Get("/vendor/settings", settings.Edit).Name("vendor.settings.edit")
 			route.Put("/vendor/settings", settings.Update).Name("vendor.settings.update")
 
-			route.Get("/vendor/appointments", vendorappointments.Index).Name("vendor.appointments.index")
 			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
 			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
 			route.Post("/vendor/days-off", daysoff.Store).Name("vendor.days-off.store")

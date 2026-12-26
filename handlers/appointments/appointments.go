@@ -41,11 +41,17 @@ func slotTaken() *web.Response {
 	return web.InvalidErrors(invalid)
 }
 
+// Section is a list of appointments split into what is coming and what is over.
+type Section struct {
+	Upcoming []Item `json:"upcoming"`
+	Past     []Item `json:"past"`
+}
+
 // GET /appointments
 func Index(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 
-	upcoming, past, err := Lists(r,
+	bookedByMe, err := section(r,
 		func() *model.Builder[models.Appointment] {
 			return model.Query[models.Appointment]().WhereEq("user_id", user.ID)
 		},
@@ -55,7 +61,26 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("appointments/Index", inertia.Props{"upcoming": upcoming, "past": past})
+	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil}
+
+	vendor, err := models.VendorFor(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if vendor != nil && vendor.Status == models.VendorStatusActive {
+		props["booked_with_me"], err = section(r,
+			func() *model.Builder[models.Appointment] {
+				return model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID)
+			},
+			func(a models.Appointment) string { return a.User.Name },
+		)
+		if err != nil {
+			return web.Fail(err)
+		}
+	}
+
+	return inertia.Render("appointments/Index", props)
 }
 
 // POST /vendors/{id}/appointments
@@ -125,20 +150,20 @@ func Destroy(r *web.Request) *web.Response {
 
 	user := r.User[models.User]()
 
-	cancelledBy, route := models.CancelledByUser, "appointments.index"
+	cancelledBy := models.CancelledByUser
 	if appointment.UserID != user.ID {
 		if appointment.Vendor.UserID != user.ID {
 			return web.Abort(http.StatusNotFound)
 		}
 
-		cancelledBy, route = models.CancelledByVendor, "vendor.appointments.index"
+		cancelledBy = models.CancelledByVendor
 	}
 
 	if err := actions.CancelAppointment(r, &appointment, cancelledBy); err != nil {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute(route).With("status", lang.Get(r, "Appointment cancelled."))
+	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment cancelled."))
 }
 
 // upcomingAppointment finds a booked appointment that has not started yet.

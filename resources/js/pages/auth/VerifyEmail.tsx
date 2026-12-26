@@ -17,7 +17,9 @@ export default function VerifyEmail({ email }: Props) {
         <AuthLayout title={t('Verify email')} intro={t("We've sent a verification link to:")}>
             <Head title={t('Verify email')} />
 
-            <p className="break-all rounded-lg border border-dashed border-edge bg-paper px-3 py-2.5 text-lg font-semibold">{email}</p>
+            <p className="break-all rounded-lg border border-dashed border-edge bg-paper px-3 py-2.5 text-lg font-semibold">
+                {email}
+            </p>
 
             <p className="mt-5 text-base text-muted">
                 {t('Please check your inbox and click the link to activate your account.')}

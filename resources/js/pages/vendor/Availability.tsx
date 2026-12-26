@@ -94,7 +94,10 @@ export default function Availability({ availability, days_off }: AvailabilityPro
                         </Field>
                     </FormSection>
 
-                    <FormSection title={t('Working hours')} description={t('Days left unticked are days off every week.')}>
+                    <FormSection
+                        title={t('Working hours')}
+                        description={t('Days left unticked are days off every week.')}
+                    >
                         <Wide>
                             <ul className="space-y-3">
                                 {weekOrder.map((weekday) => {

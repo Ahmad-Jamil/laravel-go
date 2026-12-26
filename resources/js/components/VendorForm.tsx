@@ -120,33 +120,33 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                     </Field>
 
                     <Field label={t('Type')} htmlFor="type" error={errors.type}>
-                            <select
-                                id="type"
-                                value={data.type}
-                                onChange={(e) => setData('type', e.target.value)}
-                                className={inputClass}
-                            >
-                                <option value="company">{t('Company')}</option>
-                                <option value="individual">{t('Individual')}</option>
-                            </select>
-                        </Field>
+                        <select
+                            id="type"
+                            value={data.type}
+                            onChange={(e) => setData('type', e.target.value)}
+                            className={inputClass}
+                        >
+                            <option value="company">{t('Company')}</option>
+                            <option value="individual">{t('Individual')}</option>
+                        </select>
+                    </Field>
 
-                        <Field label={t('Category')} htmlFor="category_id" error={errors.category_id}>
-                            <select
-                                id="category_id"
-                                value={data.category_id}
-                                onChange={(e) => setData('category_id', e.target.value)}
-                                className={inputClass}
-                                required
-                            >
-                                <option value="">{t('Select a category')}</option>
-                                {categories.map((category) => (
-                                    <option key={category.id} value={category.id}>
-                                        {t(category.name)}
-                                    </option>
-                                ))}
-                            </select>
-                        </Field>
+                    <Field label={t('Category')} htmlFor="category_id" error={errors.category_id}>
+                        <select
+                            id="category_id"
+                            value={data.category_id}
+                            onChange={(e) => setData('category_id', e.target.value)}
+                            className={inputClass}
+                            required
+                        >
+                            <option value="">{t('Select a category')}</option>
+                            {categories.map((category) => (
+                                <option key={category.id} value={category.id}>
+                                    {t(category.name)}
+                                </option>
+                            ))}
+                        </select>
+                    </Field>
 
                     <Field label={t('Working country')} htmlFor="country_id" error={errors.country_id}>
                         <select
@@ -256,7 +256,9 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         wide
                         hint={
                             emailChanged
-                                ? t('Changing the business email deactivates the vendor until the new address is verified.')
+                                ? t(
+                                      'Changing the business email deactivates the vendor until the new address is verified.',
+                                  )
                                 : !editing
                                   ? t("We'll send a link to verify it. The vendor stays pending until you do.")
                                   : undefined
@@ -305,34 +307,34 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                     </Field>
 
                     <Field label={t('Area')} htmlFor="area" error={errors.area}>
-                            <input
-                                id="area"
-                                type="text"
-                                value={data.area}
-                                onChange={(e) => setData('area', e.target.value)}
-                                className={inputClass}
-                            />
-                        </Field>
+                        <input
+                            id="area"
+                            type="text"
+                            value={data.area}
+                            onChange={(e) => setData('area', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
 
-                        <Field label={t('City')} htmlFor="city" error={errors.city}>
-                            <input
-                                id="city"
-                                type="text"
-                                value={data.city}
-                                onChange={(e) => setData('city', e.target.value)}
-                                className={inputClass}
-                            />
-                        </Field>
+                    <Field label={t('City')} htmlFor="city" error={errors.city}>
+                        <input
+                            id="city"
+                            type="text"
+                            value={data.city}
+                            onChange={(e) => setData('city', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
 
-                        <Field label={t('Postal code')} htmlFor="postal_code" error={errors.postal_code}>
-                            <input
-                                id="postal_code"
-                                type="text"
-                                value={data.postal_code}
-                                onChange={(e) => setData('postal_code', e.target.value)}
-                                className={inputClass}
-                            />
-                        </Field>
+                    <Field label={t('Postal code')} htmlFor="postal_code" error={errors.postal_code}>
+                        <input
+                            id="postal_code"
+                            type="text"
+                            value={data.postal_code}
+                            onChange={(e) => setData('postal_code', e.target.value)}
+                            className={inputClass}
+                        />
+                    </Field>
                 </FormSection>
 
                 <FormSection title={t('Tax details')} description={t('Optional. Stored encrypted.')}>

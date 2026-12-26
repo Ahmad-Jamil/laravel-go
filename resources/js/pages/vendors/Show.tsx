@@ -113,7 +113,10 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                         <h2 className="font-display text-xl font-bold">{t('Services offered')}</h2>
                         <ul className="mt-3 flex flex-wrap gap-2">
                             {vendor.services.map((service) => (
-                                <li key={service} className="rounded-full border border-line bg-paper px-3 py-1 text-base">
+                                <li
+                                    key={service}
+                                    className="rounded-full border border-line bg-paper px-3 py-1 text-base"
+                                >
                                     {service}
                                 </li>
                             ))}

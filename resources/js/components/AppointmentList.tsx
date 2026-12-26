@@ -44,15 +44,7 @@ function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => voi
     );
 }
 
-function Row({
-    item,
-    canReschedule,
-    upcoming,
-}: {
-    item: AppointmentItem;
-    canReschedule: boolean;
-    upcoming: boolean;
-}) {
+function Row({ item, canReschedule, upcoming }: { item: AppointmentItem; canReschedule: boolean; upcoming: boolean }) {
     const t = useTranslate();
     const { locale } = usePage<{ locale: string }>().props;
     const [moving, setMoving] = useState(false);
@@ -73,7 +65,9 @@ function Row({
                     <p className="text-lg font-semibold">{item.name}</p>
                     <p className="text-base">{formatMoment(item.starts_at, item.timezone, locale)}</p>
                     {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
-                    {item.status === 'cancelled' && <p className="mt-1 text-base font-semibold text-danger">{cancelledLabel}</p>}
+                    {item.status === 'cancelled' && (
+                        <p className="mt-1 text-base font-semibold text-danger">{cancelledLabel}</p>
+                    )}
                 </div>
 
                 {upcoming && (
@@ -119,17 +113,21 @@ export default function AppointmentList({
     upcoming,
     past,
     canReschedule,
+    nested = false,
 }: {
     upcoming: AppointmentItem[];
     past: AppointmentItem[];
     canReschedule: boolean;
+    /** Headings sit one level lower when the list is inside a titled section. */
+    nested?: boolean;
 }) {
     const t = useTranslate();
+    const Heading = nested ? 'h3' : 'h2';
 
     return (
         <div className="space-y-10">
             <section>
-                <h2 className="font-display text-2xl font-bold">{t('Upcoming')}</h2>
+                <Heading className="font-display text-2xl font-bold">{t('Upcoming')}</Heading>
                 {upcoming.length === 0 ? (
                     <Sheet className="mt-4 !p-6">
                         <p className="text-base text-muted">{t('No upcoming appointments.')}</p>
@@ -145,7 +143,7 @@ export default function AppointmentList({
 
             {past.length > 0 && (
                 <section>
-                    <h2 className="font-display text-2xl font-bold">{t('Past and cancelled')}</h2>
+                    <Heading className="font-display text-2xl font-bold">{t('Past and cancelled')}</Heading>
                     <ul className="mt-4 space-y-3">
                         {past.map((item) => (
                             <Row key={item.id} item={item} canReschedule={false} upcoming={false} />

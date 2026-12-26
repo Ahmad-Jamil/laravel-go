@@ -136,8 +136,8 @@ export default function Show({ vendor, logo_url }: ShowProps) {
                                     <Link href="/vendor/availability" className={buttonClass('secondary')}>
                                         {t('Availability')}
                                     </Link>
-                                    <Link href="/vendor/appointments" className={buttonClass('secondary')}>
-                                        {t('Vendor appointments')}
+                                    <Link href="/appointments" className={buttonClass('secondary')}>
+                                        {t('Appointments')}
                                     </Link>
                                 </>
                             )}

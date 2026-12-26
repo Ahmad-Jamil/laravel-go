@@ -26,6 +26,12 @@ type Item struct {
 	Note        *string   `json:"note"`
 }
 
+func section(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (Section, error) {
+	upcoming, past, err := Lists(ctx, query, label)
+
+	return Section{Upcoming: upcoming, Past: past}, err
+}
+
 // Lists splits the appointments of query into upcoming booked ones and past or
 // cancelled ones. label names the other party of each appointment.
 func Lists(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (upcoming, past []Item, err error) {

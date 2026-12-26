@@ -26,7 +26,14 @@ export default function HeroArt({ className = '' }: { className?: string }) {
                     return (
                         <g key={index} className="slot-confirm">
                             <rect x={x} y={y} width="32" height="32" rx="8" fill="#f2a900" />
-                            <path d={`m${x + 9} ${y + 16} 5 5 9-10`} fill="none" stroke="#0f1b2d" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                            <path
+                                d={`m${x + 9} ${y + 16} 5 5 9-10`}
+                                fill="none"
+                                stroke="#0f1b2d"
+                                strokeWidth="3"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                            />
                         </g>
                     );
                 }
@@ -53,7 +60,14 @@ export default function HeroArt({ className = '' }: { className?: string }) {
                         stroke="#ffffff"
                         strokeWidth="0.9"
                     />
-                    <path d="m8 10 2.9 2.9L16.2 7.6" fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                    <path
+                        d="m8 10 2.9 2.9L16.2 7.6"
+                        fill="none"
+                        stroke="#ffffff"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                    />
                 </g>
             </g>
         </svg>

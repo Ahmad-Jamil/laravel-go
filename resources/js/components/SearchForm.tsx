@@ -33,7 +33,10 @@ export default function SearchForm({ filters = {}, categories = [], myArea = nul
     };
 
     return (
-        <form onSubmit={submit} className={`grid gap-4 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'}`}>
+        <form
+            onSubmit={submit}
+            className={`grid gap-4 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-4'}`}
+        >
             <Field label={t('Name')} htmlFor="q">
                 <input
                     id="q"

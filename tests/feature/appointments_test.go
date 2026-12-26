@@ -258,7 +258,7 @@ func TestUsersAndVendorsCancelAppointments(t *testing.T) {
 
 	client.ActingAs(&stranger).Delete(appointmentURL(byUser)).AssertNotFound()
 	client.ActingAs(&customer).Delete(appointmentURL(byUser)).AssertRedirect("/appointments")
-	client.ActingAs(&owner).Delete(appointmentURL(byVendor)).AssertRedirect("/vendor/appointments")
+	client.ActingAs(&owner).Delete(appointmentURL(byVendor)).AssertRedirect("/appointments")
 
 	if got := reload(t, client, byUser); got.Status != models.AppointmentCancelled || got.CancelledBy == nil || *got.CancelledBy != "user" || got.BookedStartsAt != nil {
 		t.Fatalf("cancelled by the user: %+v", got)
@@ -300,11 +300,12 @@ func TestUsersSeeTheirAppointments(t *testing.T) {
 
 	client.ActingAs(&customer).Get("/appointments").
 		AssertOK().
-		AssertPropCount("upcoming", 1).
-		AssertPropCount("past", 2)
+		AssertPropCount("booked_by_me.upcoming", 1).
+		AssertPropCount("booked_by_me.past", 2).
+		AssertProp("booked_with_me", nil)
 }
 
-func TestVendorsSeeTheirAppointments(t *testing.T) {
+func TestVendorsSeeBothTheirOwnBookingsAndTheOnesMadeWithThem(t *testing.T) {
 	client := tests.New(t)
 	vendor := availableVendor(t, client)
 	owner, err := model.Query[models.User]().WhereEq("id", vendor.UserID).First(client.Context())
@@ -318,11 +319,23 @@ func TestVendorsSeeTheirAppointments(t *testing.T) {
 	rival := client.Create(factories.User)
 	rivalVendor := vendorWithStatus2(t, client, rival)
 	bookedFor(t, client, rivalVendor, client.Create(factories.User), slotA)
+	bookedFor(t, client, rivalVendor, owner, slotB)
 
-	client.ActingAs(&owner).Get("/vendor/appointments").
+	client.ActingAs(&owner).Get("/appointments").
 		AssertOK().
-		AssertPropCount("upcoming", 2).
-		AssertPropCount("past", 0)
+		AssertPropCount("booked_with_me.upcoming", 2).
+		AssertPropCount("booked_with_me.past", 0).
+		AssertPropCount("booked_by_me.upcoming", 1)
 
-	client.Get("/vendor/appointments").AssertRedirect("/login")
+	client.Get("/appointments").AssertRedirect("/login")
+}
+
+func TestOnlyActiveVendorsHaveAppointmentsBookedWithThem(t *testing.T) {
+	client := tests.New(t)
+	customer := client.Create(factories.User)
+	pending := client.Create(factories.User)
+	vendorWithStatus(t, client, pending, models.VendorStatusPending)
+
+	client.ActingAs(&customer).Get("/appointments").AssertProp("booked_with_me", nil)
+	client.ActingAs(&pending).Get("/appointments").AssertProp("booked_with_me", nil)
 }
