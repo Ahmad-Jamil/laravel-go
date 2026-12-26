@@ -9,7 +9,8 @@ test('a guest finds a vendor from the home page and reads its public page', asyn
     await vendorPage(page);
 
     await expect(page.getByText('Boiler repair')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'bookings@athens-plumbing.example.test' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'bookings@athens-plumbing.example.test' })).toHaveCount(0);
+    await expect(page.getByText('to see the contact details.')).toBeVisible();
 });
 
 test('searching by name and category narrows the results', async ({ page }) => {

@@ -239,9 +239,21 @@ func TestContactDetailsAreHiddenUnlessTheVendorAllowsThem(t *testing.T) {
 		AssertProp("vendor.contact", nil).
 		AssertDontSee(hidden.Email)
 
-	client.Get(fmt.Sprintf("/vendors/%d", shared.ID)).
+	user := client.Create(factories.User)
+	client.ActingAs(&user).Get(fmt.Sprintf("/vendors/%d", shared.ID)).
 		AssertProp("vendor.contact.email", shared.Email).
 		AssertProp("vendor.contact.phone", "5551234567")
+}
+
+func TestGuestsDoNotSeeContactDetails(t *testing.T) {
+	client := tests.New(t)
+	fx := newVendorFixtures(client)
+	shared := listed(t, client, fx, models.VendorStatusActive, func(v *models.Vendor) { v.ShowContact = true })
+
+	client.Get(fmt.Sprintf("/vendors/%d", shared.ID)).
+		AssertProp("vendor.contact", nil).
+		AssertProp("vendor.has_contact", true).
+		AssertDontSee(shared.Email)
 }
 
 func TestSearchResultsNeverCarryContactDetails(t *testing.T) {

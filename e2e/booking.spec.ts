@@ -91,7 +91,9 @@ test('a vendor sees two sections: appointments I booked, and appointments booked
     await expect(mine).toBeVisible();
     await expect(withMe.getByText('Water heater')).toBeVisible();
     await expect(mine.getByText('Water heater')).toHaveCount(0);
-    await expect(withMe.getByRole('button', { name: 'Change time' })).toHaveCount(0);
+    await expect(
+        withMe.getByRole('listitem').filter({ hasText: 'Water heater' }).getByRole('button', { name: 'Change time' }),
+    ).toBeVisible();
 
     await customer.goto('/appointments');
     await expect(customer.getByRole('region', { name: 'Appointments booked with me' })).toHaveCount(0);

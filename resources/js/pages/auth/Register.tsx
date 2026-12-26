@@ -34,13 +34,12 @@ export default function Register({ countries }: RegisterProps) {
     return (
         <AuthLayout
             title={t('Create account')}
-            wide
             intro={t('Join us today. It only takes a minute.')}
             note={t('By creating an account, you agree to our Terms of Service and Privacy Policy.')}
         >
             <Head title={t('Create account')} />
 
-            <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+            <form onSubmit={submit} className="space-y-5">
                 <Field label={t('Full name')} htmlFor="name" error={errors.name}>
                     <input
                         id="name"
@@ -68,7 +67,7 @@ export default function Register({ countries }: RegisterProps) {
                     />
                 </Field>
 
-                <Field label={t('Country')} htmlFor="country_id" error={errors.country_id} wide>
+                <Field label={t('Country')} htmlFor="country_id" error={errors.country_id}>
                     <select
                         id="country_id"
                         value={data.country_id}
@@ -112,7 +111,7 @@ export default function Register({ countries }: RegisterProps) {
                     />
                 </Field>
 
-                <div className="sm:col-span-2">
+                <div>
                     <Button type="submit" block disabled={processing}>
                         {processing ? t('Creating account...') : t('Create account')}
                     </Button>

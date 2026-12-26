@@ -17,6 +17,28 @@ Laravel for Go is a full-stack web framework built for ambitious applications. W
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Demo
+
+Run `./demo.sh` to drop every table, migrate fresh, seed demo data and start the app at http://localhost:8000. Use `./demo.sh --no-start` to only reset and seed the database. The script wipes the database named by `DATABASE_URL`.
+
+### Demo accounts
+
+The password for every account is `Passw0rd-demo`.
+
+| Email | Role |
+| --- | --- |
+| `admin@example.test` | Platform admin (vendors and categories) |
+| `carla@example.test` | Customer, English, has appointments |
+| `amal@example.test` | Customer, Arabic (right-to-left) |
+| `giorgos@example.test` | Customer, Greek |
+| `uri@example.test` | Unverified account |
+| `nikos@example.test` | Owner of Papadakis Plumbing (active, has bookings) |
+| `mona@example.test` | Owner of Mona's Barber Studio (active) |
+| `costas@example.test` | Owner of Ioannou Electrical (active) |
+| `layla@example.test` | Owner of Layla Quick Cuts (active) |
+| `yiannis@example.test` | Owner of a pending vendor |
+| `sara@example.test` | Owner of a disabled vendor |
+
 ## Learning Laravel
 
 Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).

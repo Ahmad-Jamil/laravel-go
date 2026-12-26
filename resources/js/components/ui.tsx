@@ -74,7 +74,46 @@ export function Wordmark({ name }: { name: string }) {
     );
 }
 
-/** A picture, or the person's or business's initial when there is none. */
+/** Background and figure colors for a default picture, picked from the name so each person keeps theirs. */
+const placeholderTones = [
+    { bg: '#dbe4fb', fg: '#1e3a8a' },
+    { bg: '#fdeec2', fg: '#8a5a00' },
+    { bg: '#d6f0de', fg: '#15673a' },
+    { bg: '#f3dcec', fg: '#7a2a63' },
+    { bg: '#d9edf3', fg: '#1f5f75' },
+];
+
+function toneFor(name: string) {
+    let hash = 0;
+    for (const char of name) {
+        hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    }
+
+    return placeholderTones[hash % placeholderTones.length];
+}
+
+/** A person's silhouette for people, a shop front for businesses. */
+function Placeholder({ name, shape, className }: { name: string; shape: 'circle' | 'square'; className: string }) {
+    const { bg, fg } = toneFor(name);
+
+    return (
+        <svg viewBox="0 0 64 64" aria-hidden="true" className={`${className} shrink-0`} style={{ backgroundColor: bg }}>
+            {shape === 'circle' ? (
+                <g fill={fg}>
+                    <circle cx="32" cy="24" r="11" />
+                    <path d="M10 64c0-13 9.8-23 22-23s22 10 22 23Z" />
+                </g>
+            ) : (
+                <g fill={fg}>
+                    <path d="M10 22 15 12h34l5 10c0 3.3-2.5 6-5.5 6s-5.5-2.7-5.5-6c0 3.3-2.5 6-5.5 6s-5.5-2.7-5.5-6c0 3.3-2.5 6-5.5 6s-5.5-2.7-5.5-6c0 3.3-2.5 6-5.5 6s-5.5-2.7-5.5-6Z" />
+                    <path d="M16 31h32v21H38V40H26v12H16Z" />
+                </g>
+            )}
+        </svg>
+    );
+}
+
+/** A picture, or a default one in a color taken from the name when there is none. */
 export function Avatar({
     src,
     name,
@@ -86,18 +125,13 @@ export function Avatar({
     size?: 'sm' | 'md' | 'lg';
     shape?: 'circle' | 'square';
 }) {
-    const box = { sm: 'size-10 text-base', md: 'size-14 text-xl', lg: 'size-20 text-3xl' }[size];
+    const box = { sm: 'size-10', md: 'size-14', lg: 'size-20' }[size];
     const round = shape === 'circle' ? 'rounded-full' : 'rounded-xl';
 
     return src ? (
         <img src={src} alt="" className={`${box} ${round} shrink-0 border border-line object-cover`} />
     ) : (
-        <span
-            aria-hidden="true"
-            className={`${box} ${round} flex shrink-0 items-center justify-center bg-lapis/10 font-display font-bold text-lapis`}
-        >
-            {name.charAt(0).toUpperCase()}
-        </span>
+        <Placeholder name={name} shape={shape} className={`${box} ${round} overflow-hidden`} />
     );
 }
 

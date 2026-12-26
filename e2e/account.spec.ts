@@ -38,7 +38,7 @@ test('a verified user logs in, sees the account menu and logs out', async ({ pag
     await logIn(page, users.customer);
 
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText('Welcome, Customer Carla.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you need today?' })).toBeVisible();
 
     await logOut(page);
 });
@@ -56,12 +56,23 @@ test('a wrong password is refused', async ({ page }) => {
 test('the profile page saves a changed name', async ({ customer: page }) => {
     await page.goto('/profile');
 
-    await page.getByLabel('Full name').fill('Customer Carla Jr');
-    await page.getByRole('button', { name: /^Save/ }).first().click();
-    await expect(page.getByLabel('Full name')).toHaveValue('Customer Carla Jr');
+    // The seeded customer has no country yet, and the server requires one to save.
+    await page.getByRole('tab', { name: 'Contact' }).click();
+    await page.getByLabel('Country').selectOption({ label: 'Greece (GR)' });
+    await page.getByRole('tab', { name: 'Personal information' }).click();
 
-    await page.getByLabel('Full name').fill('Customer Carla');
-    await page.getByRole('button', { name: /^Save/ }).first().click();
+    const save = async (name: string) => {
+        await page.getByLabel('Full name').fill(name);
+        await Promise.all([
+            page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/profile'),
+            page.getByRole('button', { name: 'Save profile' }).click(),
+        ]);
+        await expect(page.getByLabel('Full name')).toHaveValue(name);
+        await expect(page.getByText('Profile updated.')).toBeVisible();
+    };
+
+    await save('Customer Carla Jr');
+    await save('Customer Carla');
 });
 
 test('the Arabic interface is right to left', async ({ arabic: page }) => {

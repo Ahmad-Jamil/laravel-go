@@ -12,10 +12,18 @@ type Props = {
     myArea?: string | null;
     /** Only the name and the area, for the home page. */
     compact?: boolean;
+    /** One joined search bar for the home page hero. */
+    bar?: boolean;
 };
 
 /** The vendor search. It is a plain GET, so every result page has a shareable address. */
-export default function SearchForm({ filters = {}, categories = [], myArea = null, compact = false }: Props) {
+export default function SearchForm({
+    filters = {},
+    categories = [],
+    myArea = null,
+    compact = false,
+    bar = false,
+}: Props) {
     const t = useTranslate();
     const [q, setQ] = useState(filters.q ?? '');
     const [category, setCategory] = useState(filters.category ? String(filters.category) : '');
@@ -31,6 +39,41 @@ export default function SearchForm({ filters = {}, categories = [], myArea = nul
 
         router.get('/vendors', params);
     };
+
+    if (bar) {
+        return (
+            <form
+                onSubmit={submit}
+                className="flex flex-col gap-2 rounded-2xl border border-line bg-white p-2 shadow-sm focus-within:border-lapis focus-within:ring-2 focus-within:ring-lapis sm:flex-row sm:items-center"
+            >
+                <label htmlFor="q" className="sr-only">
+                    {t('Name')}
+                </label>
+                <input
+                    id="q"
+                    type="search"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={t('Search by name')}
+                    className="min-h-12 min-w-0 flex-1 rounded-lg bg-transparent px-4 text-lg text-ink placeholder:text-muted/70 focus:outline-none"
+                />
+                <span aria-hidden="true" className="hidden h-8 w-px bg-line sm:block" />
+                <label htmlFor="area" className="sr-only">
+                    {t('Area or city')}
+                </label>
+                <input
+                    id="area"
+                    value={area}
+                    onChange={(e) => setArea(e.target.value)}
+                    placeholder={t('Area or city')}
+                    className="min-h-12 min-w-0 rounded-lg bg-transparent px-4 text-lg text-ink placeholder:text-muted/70 focus:outline-none sm:w-56"
+                />
+                <Button type="submit" className="sm:px-8">
+                    {t('Search')}
+                </Button>
+            </form>
+        );
+    }
 
     return (
         <form

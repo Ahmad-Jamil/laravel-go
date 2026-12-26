@@ -18,7 +18,7 @@ export default function Edit({ vendor, logo_url, sin_masked, categories, countri
     const t = useTranslate();
 
     return (
-        <AppLayout width="form">
+        <AppLayout>
             <Head title={t('Edit vendor')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Edit vendor')}</h1>

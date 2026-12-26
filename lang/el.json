@@ -416,9 +416,11 @@
     "We've sent a verification link to:": "Στείλαμε σύνδεσμο επαλήθευσης στο:",
     "We've sent you a new verification link.": "Σας στείλαμε νέο σύνδεσμο επαλήθευσης.",
     "Wednesday": "Τετάρτη",
+    "View public page": "Προβολή δημόσιας σελίδας",
     "Welcome, :name.": "Καλώς ήρθατε, :name.",
     "What :app keeps about you, and why.": "Τι διατηρεί το :app για εσάς και γιατί.",
     "What customers can see on your page.": "Τι βλέπουν οι πελάτες στη σελίδα σας.",
+    "What do you need today?": "Τι χρειάζεστε σήμερα;",
     "What others see": "Τι βλέπουν οι άλλοι",
     "What we collect": "Τι συλλέγουμε",
     "What you do and the services you offer.": "Τι κάνετε και ποιες υπηρεσίες προσφέρετε.",
@@ -457,6 +459,7 @@
     "sin": "SIN",
     "street": "οδός",
     "to book an appointment.": "για να κλείσετε ραντεβού.",
+    "to see the contact details.": "για να δείτε τα στοιχεία επικοινωνίας.",
     "type": "τύπος",
     "© :year :name. All rights reserved.": "© :year :name. Με επιφύλαξη παντός δικαιώματος."
 }
