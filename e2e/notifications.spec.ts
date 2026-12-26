@@ -30,7 +30,7 @@ test('a booking reaches the vendor, who opens it from the bell', async ({ custom
     await expect(item).toBeVisible();
 
     await item.click();
-    await expect(vendor).toHaveURL(/\/appointments$/);
+    await expect(vendor).toHaveURL(/\/appointments\?tab=with-me$/);
 
     await bell(vendor).click();
     await expect(

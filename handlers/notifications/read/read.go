@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/handlers/appointments"
 	"app/models"
 )
 
@@ -38,5 +39,11 @@ func Update(r *web.Request) *web.Response {
 		}
 	}
 
-	return web.RedirectRoute("appointments.index")
+	// A vendor's notification is about their customers' appointments, a customer's about their own.
+	by := models.ByUser
+	if notification.Audience == models.AudienceVendor {
+		by = models.ByVendor
+	}
+
+	return web.Redirect(appointments.URLFor(by))
 }

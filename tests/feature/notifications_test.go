@@ -78,7 +78,7 @@ func TestBookingRaisesAnEvent(t *testing.T) {
 	customer := client.Create(factories.User)
 	dispatched := eventtest.New(client)
 
-	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
 
 	booked, err := model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID).First(client.Context())
 	if err != nil {
@@ -97,8 +97,8 @@ func TestReschedulingRaisesAnEventNamingWhoMovedIt(t *testing.T) {
 	appointment := bookedFor(t, client, vendor, customer, slotA)
 	dispatched := eventtest.New(client)
 
-	client.ActingAs(&customer).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments")
-	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments?tab=by-me")
+	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=with-me")
 
 	dispatched.AssertDispatchedTimes[events.AppointmentRescheduled](2)
 	dispatched.AssertDispatched(func(e events.AppointmentRescheduled) bool {
@@ -118,8 +118,8 @@ func TestCancellingRaisesAnEventNamingWhoCancelled(t *testing.T) {
 	byVendor := bookedFor(t, client, vendor, customer, slotB)
 	dispatched := eventtest.New(client)
 
-	client.ActingAs(&customer).Delete(appointmentURL(byUser)).AssertRedirect("/appointments")
-	client.ActingAs(&owner).Delete(appointmentURL(byVendor)).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Delete(appointmentURL(byUser)).AssertRedirect("/appointments?tab=by-me")
+	client.ActingAs(&owner).Delete(appointmentURL(byVendor)).AssertRedirect("/appointments?tab=with-me")
 
 	dispatched.AssertDispatchedTimes[events.AppointmentCancelled](2)
 	dispatched.AssertDispatched(func(e events.AppointmentCancelled) bool {

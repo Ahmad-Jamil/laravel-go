@@ -55,7 +55,7 @@ func TestBookingNotifiesTheVendor(t *testing.T) {
 
 	client.ActingAs(&customer).
 		Post(bookURL(vendor), url.Values{"starts_at": {slotA}, "note": {"Leaking tap"}}).
-		AssertRedirect("/appointments")
+		AssertRedirect("/appointments?tab=by-me")
 
 	subject := "New appointment: " + customer.Name + ", 2027-03-08 09:00 (Europe/Athens)"
 	notice := wantNotice(t, client, emails, owner, vendor.Email, models.NotificationBooked, models.AudienceVendor, subject)
@@ -94,7 +94,7 @@ func TestUsersReschedulingNotifyTheVendor(t *testing.T) {
 	appointment := bookedFor(t, client, vendor, customer, slotA)
 	emails := mailtest.New(client)
 
-	client.ActingAs(&customer).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments?tab=by-me")
 
 	subject := "Appointment moved: " + customer.Name + ", 2027-03-08 09:30 (Europe/Athens)"
 	notice := wantNotice(t, client, emails, owner, vendor.Email, models.NotificationRescheduled, models.AudienceVendor, subject)
@@ -115,7 +115,7 @@ func TestUsersCancellingNotifyTheVendor(t *testing.T) {
 	appointment := bookedFor(t, client, vendor, customer, slotA)
 	emails := mailtest.New(client)
 
-	client.ActingAs(&customer).Delete(appointmentURL(appointment)).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Delete(appointmentURL(appointment)).AssertRedirect("/appointments?tab=by-me")
 
 	subject := "Appointment cancelled: " + customer.Name + ", 2027-03-08 09:00 (Europe/Athens)"
 	wantNotice(t, client, emails, owner, vendor.Email, models.NotificationCancelled, models.AudienceVendor, subject)
@@ -133,7 +133,7 @@ func TestVendorsCancellingNotifyTheUser(t *testing.T) {
 	appointment := bookedFor(t, client, vendor, customer, slotA)
 	emails := mailtest.New(client)
 
-	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments")
+	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments?tab=with-me")
 
 	subject := "Your appointment with " + vendor.Name + " was cancelled"
 	wantNotice(t, client, emails, customer, customer.Email, models.NotificationCancelled, models.AudienceCustomer, subject)
@@ -151,7 +151,7 @@ func TestVendorsReschedulingNotifyTheUser(t *testing.T) {
 	appointment := bookedFor(t, client, vendor, customer, slotA)
 	emails := mailtest.New(client)
 
-	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments")
+	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments?tab=with-me")
 
 	subject := "Your appointment with " + vendor.Name + " was moved to 2027-03-08 09:30 (Europe/Athens)"
 	wantNotice(t, client, emails, customer, customer.Email, models.NotificationRescheduled, models.AudienceCustomer, subject)
@@ -169,7 +169,7 @@ func TestEmailsAreWrittenInTheRecipientsLanguage(t *testing.T) {
 	owner := vendorOwner(t, client, vendor) // English, and the one acting
 	emails := mailtest.New(client)
 
-	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments")
+	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments?tab=with-me")
 
 	emails.AssertQueued(func(m mails.AppointmentNotice, email mail.QueuedEmail) bool {
 		return email.HasTo(customer.Email) &&

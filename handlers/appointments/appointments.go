@@ -41,6 +41,22 @@ func slotTaken() *web.Response {
 	return web.InvalidErrors(invalid)
 }
 
+// The two lists of the appointments page, shown as tabs to a user with an active vendor.
+const (
+	TabBookedWithMe = "with-me"
+	TabBookedByMe   = "by-me"
+)
+
+// URLFor is the appointments page on the tab where someone acting as by, models.ByUser or
+// models.ByVendor, finds their appointment: the vendor's customers' list, or their own.
+func URLFor(by string) string {
+	if by == models.ByVendor {
+		return "/appointments?tab=" + TabBookedWithMe
+	}
+
+	return "/appointments?tab=" + TabBookedByMe
+}
+
 // Section is a list of appointments split into what is coming and what is over.
 type Section struct {
 	Upcoming []Item `json:"upcoming"`
@@ -61,7 +77,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil}
+	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe}
 
 	vendor, err := models.VendorFor(r, user.ID)
 	if err != nil {
@@ -77,6 +93,12 @@ func Index(r *web.Request) *web.Response {
 		)
 		if err != nil {
 			return web.Fail(err)
+		}
+
+		// Vendors start on their customers' appointments, unless a link asks for the other tab.
+		props["tab"] = TabBookedWithMe
+		if r.URL.Query().Get("tab") == TabBookedByMe {
+			props["tab"] = TabBookedByMe
 		}
 	}
 
@@ -111,7 +133,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment booked."))
+	return web.Redirect(URLFor(models.ByUser)).With("status", lang.Get(r, "Appointment booked."))
 }
 
 // PUT /appointments/{id}
@@ -140,7 +162,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment rescheduled."))
+	return web.Redirect(URLFor(by)).With("status", lang.Get(r, "Appointment rescheduled."))
 }
 
 // DELETE /appointments/{id}
@@ -159,7 +181,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment cancelled."))
+	return web.Redirect(URLFor(by)).With("status", lang.Get(r, "Appointment cancelled."))
 }
 
 // party is models.ByUser for the user who booked the appointment, models.ByVendor

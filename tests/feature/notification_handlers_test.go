@@ -86,7 +86,7 @@ func TestUsersMarkOneNotificationRead(t *testing.T) {
 	notification := notificationFor(client, user)
 	untouched := notificationFor(client, user)
 
-	client.ActingAs(&user).Put(readURL(notification), nil).AssertRedirect("/appointments")
+	client.ActingAs(&user).Put(readURL(notification), nil).AssertRedirect("/appointments?tab=with-me")
 
 	if !isRead(t, client, notification) {
 		t.Error("the notification is still unread")
@@ -95,7 +95,7 @@ func TestUsersMarkOneNotificationRead(t *testing.T) {
 		t.Error("another notification was marked read")
 	}
 
-	client.ActingAs(&user).Put(readURL(notification), nil).AssertRedirect("/appointments")
+	client.ActingAs(&user).Put(readURL(notification), nil).AssertRedirect("/appointments?tab=with-me")
 }
 
 func TestUsersCannotMarkSomeoneElsesNotificationRead(t *testing.T) {

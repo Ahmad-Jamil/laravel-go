@@ -63,3 +63,39 @@ func TestThePastListKeepsTheLatestAppointmentsInOrder(t *testing.T) {
 		AssertProp("booked_by_me.past.0.id", days[2].ID).
 		AssertProp("booked_by_me.past.49.id", days[51].ID)
 }
+
+func TestVendorsStartOnTheirCustomersTab(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+
+	browser := client.ActingAs(&owner)
+	browser.Get("/appointments").AssertProp("tab", "with-me")
+	browser.Get("/appointments?tab=with-me").AssertProp("tab", "with-me")
+	browser.Get("/appointments?tab=by-me").AssertProp("tab", "by-me")
+	browser.Get("/appointments?tab=nonsense").AssertProp("tab", "with-me")
+}
+
+func TestUsersWithoutAnActiveVendorHaveNoCustomerTab(t *testing.T) {
+	client := tests.New(t)
+	customer := client.Create(factories.User)
+	pending := client.Create(factories.User)
+	vendorWithStatus(t, client, pending, models.VendorStatusPending)
+
+	for _, user := range []models.User{customer, pending} {
+		client.ActingAs(&user).Get("/appointments?tab=with-me").
+			AssertProp("tab", "by-me").
+			AssertProp("booked_with_me", nil)
+	}
+}
+
+func TestNotificationsOpenTheTabTheyAreAbout(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	asVendor := notificationFor(client, user)
+	asCustomer := notificationFor(client, user, func(n *models.Notification) { n.Audience = models.AudienceCustomer })
+
+	browser := client.ActingAs(&user)
+	browser.Put(readURL(asVendor), nil).AssertRedirect("/appointments?tab=with-me")
+	browser.Put(readURL(asCustomer), nil).AssertRedirect("/appointments?tab=by-me")
+}

@@ -41,7 +41,7 @@ func aCustomerBooks(t *testing.T, client *laraveltest.Client, vendor models.Vend
 	t.Helper()
 
 	customer := client.Create(factories.User)
-	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments")
+	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
 }
 
 func TestVendorsWhoChoseEmailGetNoText(t *testing.T) {
@@ -149,7 +149,7 @@ func TestCustomersAreNeverTexted(t *testing.T) {
 	chooses(t, client, vendor, models.NotifyByEmailSMS, models.SMSPhoneBusiness)
 	emails, texts := mailtest.New(client), smstest.New(client)
 
-	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments")
+	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments?tab=with-me")
 
 	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
 	texts.AssertNothingSent()
