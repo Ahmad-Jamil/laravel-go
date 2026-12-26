@@ -243,6 +243,27 @@ func TestUsersRescheduleTheirOwnAppointments(t *testing.T) {
 	}
 }
 
+func TestVendorsRescheduleAppointmentsBookedWithThem(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	stranger := client.Create(factories.User)
+	owner, err := model.Query[models.User]().WhereEq("id", vendor.UserID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	appointment := bookedFor(t, client, vendor, customer, slotA)
+
+	client.ActingAs(&stranger).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertNotFound()
+	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments")
+
+	moved := reload(t, client, appointment)
+	if got := moved.StartsAt.UTC().Format(time.RFC3339); got != slotB || moved.UserID != customer.ID {
+		t.Fatalf("appointment = %+v", moved)
+	}
+}
+
 func TestUsersAndVendorsCancelAppointments(t *testing.T) {
 	client := tests.New(t)
 	vendor := availableVendor(t, client)

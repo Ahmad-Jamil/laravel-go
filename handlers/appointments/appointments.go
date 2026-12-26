@@ -121,7 +121,10 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if appointment.UserID != r.User[models.User]().ID || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
+	userID := r.User[models.User]().ID
+	isParty := appointment.UserID == userID || appointment.Vendor.UserID == userID
+
+	if !isParty || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
 		return web.Abort(http.StatusNotFound)
 	}
 

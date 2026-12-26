@@ -46,7 +46,7 @@ export default function Index({ booked_by_me, booked_with_me }: IndexProps) {
                             {t('Appointments customers booked with your vendor.')}
                         </p>
                         <div className="mt-6">
-                            <AppointmentList {...booked_with_me} canReschedule={false} nested />
+                            <AppointmentList {...booked_with_me} canReschedule nested />
                         </div>
                     </section>
                 </div>
