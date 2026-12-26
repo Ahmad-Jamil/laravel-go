@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 80" role="img" aria-label="Dalilak">
+  <g transform="translate(4 6) scale(3)">
+    <path d="M12 1.5C7.3 1.5 3.5 5.2 3.5 9.8c0 5.9 6.7 11.9 7.6 12.6.5.4 1.3.4 1.8 0 .9-.7 7.6-6.7 7.6-12.6 0-4.6-3.8-8.3-8.5-8.3Z" fill="#1e3a8a"/>
+    <path d="M12 4.3 14.9 10H9.1Z" fill="#f2a900"/>
+    <path d="M12 15.7 9.1 10h5.8Z" fill="#ffffff"/>
+    <circle cx="12" cy="10" r="1.05" fill="#1e3a8a"/>
+  </g>
+  <text x="84" y="46" font-family="'Source Serif 4', Georgia, 'Noto Serif', serif" font-size="42" font-weight="700" fill="#0f1b2d">Dalilak</text>
+  <text x="86" y="70" font-family="'IBM Plex Sans Arabic', 'Geeza Pro', 'Noto Sans Arabic', Tahoma, sans-serif" font-size="20" font-weight="600" fill="#f2a900">دليلك</text>
+</svg>

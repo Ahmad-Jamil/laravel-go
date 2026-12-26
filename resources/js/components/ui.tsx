@@ -53,14 +53,9 @@ export function PinMark({ className = 'size-7' }: { className?: string }) {
                 d="M12 1.5C7.3 1.5 3.5 5.2 3.5 9.8c0 5.9 6.7 11.9 7.6 12.6.5.4 1.3.4 1.8 0 .9-.7 7.6-6.7 7.6-12.6 0-4.6-3.8-8.3-8.5-8.3Z"
                 fill="var(--color-lapis)"
             />
-            <path
-                d="m8 10 2.9 2.9L16.2 7.6"
-                fill="none"
-                stroke="white"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-            />
+            <path d="M12 4.3 14.9 10H9.1Z" fill="var(--color-saffron)" />
+            <path d="M12 15.7 9.1 10h5.8Z" fill="white" />
+            <circle cx="12" cy="10" r="1.05" fill="var(--color-lapis)" />
         </svg>
     );
 }
