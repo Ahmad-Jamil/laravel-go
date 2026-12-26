@@ -18,6 +18,8 @@ import (
 	"app/handlers/appointments"
 	"app/handlers/auth"
 	"app/handlers/home"
+	"app/handlers/notifications"
+	"app/handlers/notifications/read"
 	"app/handlers/privacy"
 	"app/handlers/profile"
 	"app/handlers/profile/password"
@@ -85,6 +87,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/appointments", appointments.Index).Name("appointments.index")
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
+
+		route.Get("/notifications", notifications.Index).Name("notifications.index")
+		route.Post("/notifications/read", read.Store).Name("notifications.read.store")
+		route.Put("/notifications/{id}/read", read.Update).Name("notifications.read.update")
 
 		route.Get("/vendor", vendors.Show).Name("vendor.show")
 		route.Get("/vendor/create", vendors.Create).Name("vendor.create")

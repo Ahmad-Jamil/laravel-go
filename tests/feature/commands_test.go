@@ -3,11 +3,13 @@ package feature_test
 import (
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 
 	"app/commands"
 	"app/database/factories"
+	"app/models"
 	"app/tests"
 )
 
@@ -50,4 +52,26 @@ func TestTheE2ESeedCommandCreatesABookableVendor(t *testing.T) {
 
 	client.Post("/login", url.Values{"email": {"customer@example.test"}, "password": {commands.E2EPassword}}).
 		AssertRedirect("/")
+}
+
+func TestThePruneCommandDeletesOnlyOldReadNotifications(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	old := time.Now().AddDate(0, 0, -91)
+
+	oldRead := client.Create(factories.Notification.State(factories.Read), func(n *models.Notification) {
+		n.UserID, n.CreatedAt = user.ID, old
+	})
+	oldUnread := client.Create(factories.Notification, func(n *models.Notification) {
+		n.UserID, n.CreatedAt = user.ID, old
+	})
+	recentRead := client.Create(factories.Notification.State(factories.Read), func(n *models.Notification) {
+		n.UserID, n.CreatedAt = user.ID, time.Now().AddDate(0, 0, -89)
+	})
+
+	client.Command("notifications:prune").AssertSuccessful().AssertErrorOutputContains("Deleted 1 read")
+
+	client.AssertDatabaseMissing("notifications", db.Values{"id": oldRead.ID})
+	client.AssertDatabaseHas("notifications", db.Values{"id": oldUnread.ID})
+	client.AssertDatabaseHas("notifications", db.Values{"id": recentRead.ID})
 }

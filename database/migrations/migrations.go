@@ -23,4 +23,5 @@ var All = []db.Migration{
 	{Name: "2026_12_26_130100_create_vendor_working_hours_table", Run: createVendorWorkingHoursTable},
 	{Name: "2026_12_26_130200_create_vendor_days_off_table", Run: createVendorDaysOffTable},
 	{Name: "2026_12_26_130300_create_appointments_table", Run: createAppointmentsTable},
+	{Name: "2026_12_27_100000_create_notifications_table", Run: createNotificationsTable},
 }

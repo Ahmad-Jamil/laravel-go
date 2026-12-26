@@ -1,0 +1,23 @@
+package events
+
+import "time"
+
+// AppointmentBooked is raised when a user books a slot with a vendor.
+type AppointmentBooked struct {
+	AppointmentID int64
+}
+
+// AppointmentRescheduled is raised when an appointment moves to another slot.
+// By is who moved it: models.ByUser or models.ByVendor.
+type AppointmentRescheduled struct {
+	AppointmentID int64
+	OldStartsAt   time.Time
+	By            string
+}
+
+// AppointmentCancelled is raised when an appointment is cancelled.
+// By is who cancelled it: models.ByUser or models.ByVendor.
+type AppointmentCancelled struct {
+	AppointmentID int64
+	By            string
+}

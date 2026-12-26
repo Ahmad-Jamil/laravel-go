@@ -1,0 +1,84 @@
+package models
+
+import (
+	"context"
+	"time"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+)
+
+const (
+	NotificationBooked      = "appointment.booked"
+	NotificationRescheduled = "appointment.rescheduled"
+	NotificationCancelled   = "appointment.cancelled"
+
+	AudienceVendor   = "vendor"
+	AudienceCustomer = "customer"
+)
+
+// NotificationData is what a notification says, as facts. Times are UTC and
+// Timezone is the vendor's, the zone appointments are shown in.
+type NotificationData struct {
+	CustomerName string     `json:"customer_name"`
+	VendorName   string     `json:"vendor_name"`
+	StartsAt     time.Time  `json:"starts_at"`
+	OldStartsAt  *time.Time `json:"old_starts_at,omitempty"` // rescheduled only
+	Timezone     string     `json:"timezone"`
+	Note         *string    `json:"note,omitempty"` // booked only
+}
+
+// Notification tells a user that an appointment changed. Audience is the side
+// of the appointment the user is on: a vendor owner or a customer.
+type Notification struct {
+	model.Model
+
+	ID            int64                     `json:"id"`
+	UserID        int64                     `json:"user_id"`
+	Type          string                    `json:"type"`
+	Audience      string                    `json:"audience"`
+	AppointmentID *int64                    `json:"appointment_id"`
+	Data          db.JSON[NotificationData] `json:"data"`
+	ReadAt        *time.Time                `json:"read_at"`
+	CreatedAt     time.Time                 `json:"created_at"`
+	UpdatedAt     time.Time                 `json:"updated_at"`
+}
+
+// NotificationItem is a notification as the pages show it.
+type NotificationItem struct {
+	ID        int64            `json:"id"`
+	Type      string           `json:"type"`
+	Audience  string           `json:"audience"`
+	Data      NotificationData `json:"data"`
+	Read      bool             `json:"read"`
+	CreatedAt time.Time        `json:"created_at"`
+}
+
+func (n Notification) Item() NotificationItem {
+	return NotificationItem{
+		ID:        n.ID,
+		Type:      n.Type,
+		Audience:  n.Audience,
+		Data:      n.Data.V,
+		Read:      n.ReadAt != nil,
+		CreatedAt: n.CreatedAt.UTC(),
+	}
+}
+
+// UnreadNotificationCount is how many notifications the user has not read.
+func UnreadNotificationCount(ctx context.Context, userID int64) (int, error) {
+	return model.Query[Notification]().
+		WhereEq("user_id", userID).
+		WhereNull("read_at").
+		Count(ctx)
+}
+
+// LatestNotifications are the user's newest notifications, newest first.
+func LatestNotifications(ctx context.Context, userID int64, limit int) ([]Notification, error) {
+	return model.Query[Notification]().
+		WhereEq("user_id", userID).
+		OrderByDesc("created_at").
+		OrderByDesc("id").
+		Limit(limit).
+		Get(ctx)
+}

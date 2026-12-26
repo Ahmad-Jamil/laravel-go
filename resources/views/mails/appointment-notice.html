@@ -1,0 +1,10 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+<p>{{.Line}}</p>
+{{if .Note}}{{template "mail::panel" (render "note" .)}}{{end}}
+{{template "mail::button" (dict "Label" .Button "URL" (route "appointments.index"))}}
+{{end}}
+
+{{define "note"}}{{.Note}}{{end}}

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import AccountMenu, { type Account } from '../components/AccountMenu';
 import Footer from '../components/Footer';
+import NotificationBell from '../components/NotificationBell';
 import { buttonClass, Wordmark } from '../components/ui';
 import { useDocumentLocale, useTranslate } from '../lib/i18n';
 
@@ -36,7 +37,10 @@ export default function AppLayout({ width = 'wide', children }: Props) {
                         </Link>
 
                         {auth ? (
-                            <AccountMenu account={auth} />
+                            <>
+                                <NotificationBell />
+                                <AccountMenu account={auth} />
+                            </>
                         ) : (
                             <>
                                 <Link href="/login" className={buttonClass('secondary', 'sm')}>

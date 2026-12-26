@@ -121,10 +121,9 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	userID := r.User[models.User]().ID
-	isParty := appointment.UserID == userID || appointment.Vendor.UserID == userID
+	by := party(appointment, r.User[models.User]().ID)
 
-	if !isParty || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
+	if by == "" || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -133,7 +132,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.RescheduleAppointment(r, &appointment, *appointment.Vendor, form.start())
+	err = actions.RescheduleAppointment(r, &appointment, *appointment.Vendor, form.start(), by)
 	if err == actions.ErrSlotTaken {
 		return slotTaken()
 	}
@@ -151,22 +150,29 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	user := r.User[models.User]()
-
-	cancelledBy := models.CancelledByUser
-	if appointment.UserID != user.ID {
-		if appointment.Vendor.UserID != user.ID {
-			return web.Abort(http.StatusNotFound)
-		}
-
-		cancelledBy = models.CancelledByVendor
+	by := party(appointment, r.User[models.User]().ID)
+	if by == "" {
+		return web.Abort(http.StatusNotFound)
 	}
 
-	if err := actions.CancelAppointment(r, &appointment, cancelledBy); err != nil {
+	if err := actions.CancelAppointment(r, &appointment, by); err != nil {
 		return web.Fail(err)
 	}
 
 	return web.RedirectRoute("appointments.index").With("status", lang.Get(r, "Appointment cancelled."))
+}
+
+// party is models.ByUser for the user who booked the appointment, models.ByVendor
+// for the owner of its vendor, and empty for anyone else. The vendor must be loaded.
+func party(appointment models.Appointment, userID int64) string {
+	switch userID {
+	case appointment.UserID:
+		return models.ByUser
+	case appointment.Vendor.UserID:
+		return models.ByVendor
+	}
+
+	return ""
 }
 
 // upcomingAppointment finds a booked appointment that has not started yet.
