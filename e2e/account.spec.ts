@@ -38,7 +38,7 @@ test('a verified user logs in, sees the account menu and logs out', async ({ pag
     await logIn(page, users.customer);
 
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByText('Welcome, Customer Carla.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you need today?' })).toBeVisible();
 
     await logOut(page);
 });

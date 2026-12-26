@@ -13,9 +13,12 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/handlers/appointments"
 	"app/handlers/vendors/verification"
 	"app/models"
 )
+
+const upcomingShown = 5
 
 const (
 	logoDisk = "public"
@@ -34,10 +37,36 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	upcoming, err := upcomingBookings(r, vendor)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("vendor/Show", inertia.Props{
-		"vendor":   vendor,
-		"logo_url": logoURL,
+		"vendor":         vendor,
+		"logo_url":       logoURL,
+		"upcoming":       upcoming[:min(len(upcoming), upcomingShown)],
+		"upcoming_total": len(upcoming),
 	})
+}
+
+// upcomingBookings lists what customers have booked with an active vendor, soonest first.
+func upcomingBookings(r *web.Request, vendor *models.Vendor) ([]appointments.Item, error) {
+	if vendor == nil || vendor.Status != models.VendorStatusActive {
+		return []appointments.Item{}, nil
+	}
+
+	upcoming, _, err := appointments.Lists(r,
+		func() *model.Builder[models.Appointment] {
+			return model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID)
+		},
+		func(a models.Appointment) string { return a.User.Name },
+	)
+	if upcoming == nil {
+		upcoming = []appointments.Item{}
+	}
+
+	return upcoming, err
 }
 
 // GET /vendor/create

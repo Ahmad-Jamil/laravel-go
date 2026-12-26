@@ -28,3 +28,13 @@ export function formatTime(iso: string, timezone: string, locale?: string): stri
         new Date(iso),
     );
 }
+
+/** One part of a moment, such as the day number or the weekday, in the vendor's timezone. */
+export function momentPart(
+    iso: string,
+    timezone: string,
+    options: Intl.DateTimeFormatOptions,
+    locale?: string,
+): string {
+    return new Intl.DateTimeFormat(locale, { ...options, timeZone: timezone }).format(new Date(iso));
+}

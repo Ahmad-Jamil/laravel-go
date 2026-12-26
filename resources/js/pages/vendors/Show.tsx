@@ -2,7 +2,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import type { SyntheticEvent } from 'react';
 
 import SlotPicker from '../../components/SlotPicker';
-import { Avatar, Button, buttonClass, inputClass, Sheet } from '../../components/ui';
+import { Avatar, Button, buttonClass, inputClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { useTranslate } from '../../lib/i18n';
 import type { VendorCard } from '../../types/vendor';
@@ -30,8 +30,8 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
     };
 
     return (
-        <section className="mt-8 border-t border-line pt-8">
-            <h2 className="font-display text-xl font-bold">{t('Book an appointment')}</h2>
+        <section className="rounded-2xl border border-line border-t-4 border-t-saffron bg-white p-5 sm:p-6 lg:sticky lg:top-24">
+            <h2 className="font-display text-2xl font-bold">{t('Book an appointment')}</h2>
 
             {!auth ? (
                 <p className="mt-2 text-base">
@@ -83,88 +83,111 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
 export default function Show({ vendor }: { vendor: PublicVendor }) {
     const t = useTranslate();
     const { auth } = usePage<{ auth: unknown }>().props;
+    const { url } = usePage();
+    const fromOwnPage = vendor.is_own && new URLSearchParams(url.split('?')[1]).get('from') === 'vendor';
     const place = [vendor.area, vendor.city, vendor.country].filter(Boolean).join(', ');
 
+    const bookable = vendor.booking_enabled && vendor.timezone;
+
     return (
-        <AppLayout width="form">
+        <AppLayout>
             <Head title={vendor.name} />
 
-            <Link href="/vendors" className="text-base font-semibold text-lapis underline underline-offset-4">
-                {t('Back to search')}
+            <Link
+                href={fromOwnPage ? '/vendor' : '/vendors'}
+                className="text-base font-semibold text-lapis underline underline-offset-4"
+            >
+                {fromOwnPage ? t('Back to vendor') : t('Back to search')}
             </Link>
 
-            <Sheet className="mt-6">
-                <div className="flex items-center gap-4">
-                    <Avatar src={vendor.logo_url} name={vendor.name} size="lg" shape="square" />
+            <header className="mt-6 flex flex-wrap items-center gap-5 border-b-2 border-ink pb-6">
+                <Avatar src={vendor.logo_url} name={vendor.name} size="lg" shape="square" />
 
-                    <div className="min-w-0 flex-1">
-                        <h1 className="font-display text-3xl font-bold leading-tight sm:text-4xl">{vendor.name}</h1>
-                        <p className="mt-1 text-base text-muted">
-                            {t(vendor.category)} · {t(vendor.type === 'company' ? 'Company' : 'Individual')}
-                        </p>
-                        <p className="text-base text-muted">{place}</p>
-                    </div>
+                <div className="min-w-0 flex-1">
+                    <h1 className="font-display wrap-break-word text-4xl font-bold leading-tight sm:text-5xl">
+                        {vendor.name}
+                    </h1>
+                    <ul className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
+                        <li className="rounded-full bg-lapis/10 px-3 py-1 text-lapis">{t(vendor.category)}</li>
+                        <li className="rounded-full border border-line bg-white px-3 py-1">
+                            {t(vendor.type === 'company' ? 'Company' : 'Individual')}
+                        </li>
+                        {place && <li className="rounded-full border border-line bg-white px-3 py-1">{place}</li>}
+                    </ul>
+                </div>
+            </header>
+
+            <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_22rem]">
+                <div className="min-w-0 space-y-10 lg:order-1">
+                    {vendor.description && (
+                        <p className="max-w-[60ch] whitespace-pre-line text-lg">{vendor.description}</p>
+                    )}
+
+                    {vendor.services.length > 0 && (
+                        <section>
+                            <h2 className="border-b border-line pb-2 font-display text-2xl font-bold">
+                                {t('Services offered')}
+                            </h2>
+                            <ul>
+                                {vendor.services.map((service) => (
+                                    <li key={service} className="border-b border-line py-3 text-lg">
+                                        {service}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+
+                    {vendor.languages.length > 0 && (
+                        <section>
+                            <h2 className="border-b border-line pb-2 font-display text-2xl font-bold">
+                                {t('Spoken languages')}
+                            </h2>
+                            <p className="mt-3 text-lg">{vendor.languages.join(', ')}</p>
+                        </section>
+                    )}
+
+                    <section>
+                        <h2 className="border-b border-line pb-2 font-display text-2xl font-bold">{t('Contact')}</h2>
+
+                        {vendor.contact ? (
+                            <div className="mt-4 flex flex-wrap gap-3">
+                                <a
+                                    href={`mailto:${vendor.contact.email}`}
+                                    className={buttonClass('secondary')}
+                                    dir="ltr"
+                                >
+                                    {vendor.contact.email}
+                                </a>
+                                <a
+                                    href={`tel:${vendor.contact.phone_prefix}${vendor.contact.phone}`}
+                                    className={buttonClass('secondary')}
+                                    dir="ltr"
+                                >
+                                    {vendor.contact.phone_prefix} {vendor.contact.phone}
+                                </a>
+                            </div>
+                        ) : vendor.has_contact && !auth ? (
+                            <p className="mt-3 text-base">
+                                <Link href="/login" className="font-semibold text-lapis underline underline-offset-4">
+                                    {t('Log in')}
+                                </Link>{' '}
+                                {t('to see the contact details.')}
+                            </p>
+                        ) : (
+                            <p className="mt-3 text-base text-muted">
+                                {t('This vendor has not shared public contact details.')}
+                            </p>
+                        )}
+                    </section>
                 </div>
 
-                {vendor.description && (
-                    <p className="mt-6 max-w-[60ch] whitespace-pre-line text-base">{vendor.description}</p>
+                {bookable && (
+                    <div className="lg:order-2">
+                        <Booking vendor={vendor} timezone={vendor.timezone!} />
+                    </div>
                 )}
-
-                {vendor.services.length > 0 && (
-                    <section className="mt-8">
-                        <h2 className="font-display text-xl font-bold">{t('Services offered')}</h2>
-                        <ul className="mt-3 flex flex-wrap gap-2">
-                            {vendor.services.map((service) => (
-                                <li
-                                    key={service}
-                                    className="rounded-full border border-line bg-paper px-3 py-1 text-base"
-                                >
-                                    {service}
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
-                )}
-
-                {vendor.languages.length > 0 && (
-                    <section className="mt-8">
-                        <h2 className="font-display text-xl font-bold">{t('Spoken languages')}</h2>
-                        <p className="mt-2 text-base">{vendor.languages.join(', ')}</p>
-                    </section>
-                )}
-
-                {vendor.booking_enabled && vendor.timezone && <Booking vendor={vendor} timezone={vendor.timezone} />}
-
-                <section className="mt-8 border-t border-line pt-8">
-                    <h2 className="font-display text-xl font-bold">{t('Contact')}</h2>
-
-                    {vendor.contact ? (
-                        <div className="mt-3 flex flex-wrap gap-3">
-                            <a href={`mailto:${vendor.contact.email}`} className={buttonClass('secondary')} dir="ltr">
-                                {vendor.contact.email}
-                            </a>
-                            <a
-                                href={`tel:${vendor.contact.phone_prefix}${vendor.contact.phone}`}
-                                className={buttonClass('secondary')}
-                                dir="ltr"
-                            >
-                                {vendor.contact.phone_prefix} {vendor.contact.phone}
-                            </a>
-                        </div>
-                    ) : vendor.has_contact && !auth ? (
-                        <p className="mt-2 text-base">
-                            <Link href="/login" className="font-semibold text-lapis underline underline-offset-4">
-                                {t('Log in')}
-                            </Link>{' '}
-                            {t('to see the contact details.')}
-                        </p>
-                    ) : (
-                        <p className="mt-2 text-base text-muted">
-                            {t('This vendor has not shared public contact details.')}
-                        </p>
-                    )}
-                </section>
-            </Sheet>
+            </div>
         </AppLayout>
     );
 }

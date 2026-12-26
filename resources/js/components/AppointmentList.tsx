@@ -1,11 +1,11 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { formatMoment } from '../lib/appointments';
+import { momentPart } from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import SlotPicker from './SlotPicker';
-import { Button, ConfirmDialog, Sheet } from './ui';
+import { Button, ConfirmDialog } from './ui';
 
 function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => void }) {
     const t = useTranslate();
@@ -58,33 +58,54 @@ function Row({ item, canReschedule, upcoming }: { item: AppointmentItem; canResc
               ? t('Cancelled by the customer')
               : t('Cancelled');
 
+    const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
+    const cancelled = item.status === 'cancelled';
+
     return (
-        <li className="rounded-xl border border-line bg-white p-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                    <p className="text-lg font-semibold">{item.name}</p>
-                    <p className="text-base">{formatMoment(item.starts_at, item.timezone, locale)}</p>
-                    {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
-                    {item.status === 'cancelled' && (
-                        <p className="mt-1 text-base font-semibold text-danger">{cancelledLabel}</p>
-                    )}
+        <li className="overflow-hidden rounded-2xl border border-line bg-white">
+            <div className="flex items-stretch">
+                <div
+                    className={`flex w-20 shrink-0 flex-col items-center justify-center px-2 py-4 sm:w-24 ${
+                        upcoming ? 'bg-lapis text-white' : 'bg-paper text-muted'
+                    } ${cancelled ? 'line-through' : ''}`}
+                >
+                    <span className="text-sm font-semibold">{part({ month: 'short' })}</span>
+                    <span className="font-display text-4xl font-bold leading-none">{part({ day: 'numeric' })}</span>
+                    <span className="mt-1 text-xs">{part({ year: 'numeric' })}</span>
                 </div>
 
-                {upcoming && (
-                    <div className="flex gap-2">
-                        {canReschedule && (
-                            <Button variant="secondary" size="sm" onClick={() => setMoving(!moving)}>
-                                {t('Change time')}
-                            </Button>
+                <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3 border-s-2 border-dashed border-line px-4 py-4 sm:px-5">
+                    <div className="min-w-0">
+                        <p className="truncate font-display text-xl font-bold">{item.name}</p>
+                        <p className="text-base">
+                            {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
+                        </p>
+                        {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
+                        {cancelled && (
+                            <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
+                                {cancelledLabel}
+                            </p>
                         )}
-                        <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
-                            {t('Cancel appointment')}
-                        </Button>
                     </div>
-                )}
+
+                    {upcoming && (
+                        <div className="flex gap-2">
+                            {canReschedule && (
+                                <Button variant="secondary" size="sm" onClick={() => setMoving(!moving)}>
+                                    {t('Change time')}
+                                </Button>
+                            )}
+                            <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
+                                {t('Cancel appointment')}
+                            </Button>
+                        </div>
+                    )}
+                </div>
             </div>
 
-            {moving && <Reschedule item={item} onDone={() => setMoving(false)} />}
+            <div className={moving ? 'px-5 pb-5' : undefined}>
+                {moving && <Reschedule item={item} onDone={() => setMoving(false)} />}
+            </div>
 
             <ConfirmDialog
                 open={confirming}
@@ -126,20 +147,22 @@ export default function AppointmentList({
 
     return (
         <div className="space-y-10">
-            <section>
-                <Heading className="font-display text-2xl font-bold">{t('Upcoming')}</Heading>
-                {upcoming.length === 0 ? (
-                    <Sheet className="mt-4 !p-6">
-                        <p className="text-base text-muted">{t('No upcoming appointments.')}</p>
-                    </Sheet>
-                ) : (
+            {upcoming.length > 0 && (
+                <section>
+                    <Heading className="font-display text-2xl font-bold">{t('Upcoming')}</Heading>
                     <ul className="mt-4 space-y-3">
                         {upcoming.map((item) => (
                             <Row key={item.id} item={item} canReschedule={canReschedule} upcoming />
                         ))}
                     </ul>
-                )}
-            </section>
+                </section>
+            )}
+
+            {upcoming.length === 0 && past.length === 0 && (
+                <p className="rounded-2xl border border-dashed border-edge px-5 py-6 text-base text-muted">
+                    {t('No upcoming appointments.')}
+                </p>
+            )}
 
             {past.length > 0 && (
                 <section>

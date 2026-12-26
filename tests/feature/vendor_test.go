@@ -444,3 +444,24 @@ func TestVendorDescriptionAndServicesAreValidated(t *testing.T) {
 
 	client.AssertDatabaseCount("vendors", 0)
 }
+
+func TestTheVendorPageListsUpcomingBookings(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+
+	bookedFor(t, client, vendor, customer, slotB)
+	bookedFor(t, client, vendor, customer, slotA)
+
+	vendorOwner, err := model.Query[models.User]().WhereEq("id", vendor.UserID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&vendorOwner).Get("/vendor").
+		AssertOK().
+		AssertPropCount("upcoming", 2).
+		AssertProp("upcoming_total", 2).
+		AssertProp("upcoming.0.starts_at", slotA).
+		AssertProp("upcoming.0.name", customer.Name)
+}
