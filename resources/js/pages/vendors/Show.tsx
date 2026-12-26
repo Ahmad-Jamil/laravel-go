@@ -16,6 +16,7 @@ type PublicVendor = VendorCard & {
     timezone: string | null;
     is_own: boolean;
     contact: { email: string; phone_prefix: string; phone: string } | null;
+    has_contact: boolean;
 };
 
 function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string }) {
@@ -81,6 +82,7 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
 
 export default function Show({ vendor }: { vendor: PublicVendor }) {
     const t = useTranslate();
+    const { auth } = usePage<{ auth: unknown }>().props;
     const place = [vendor.area, vendor.city, vendor.country].filter(Boolean).join(', ');
 
     return (
@@ -149,6 +151,13 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                                 {vendor.contact.phone_prefix} {vendor.contact.phone}
                             </a>
                         </div>
+                    ) : vendor.has_contact && !auth ? (
+                        <p className="mt-2 text-base">
+                            <Link href="/login" className="font-semibold text-lapis underline underline-offset-4">
+                                {t('Log in')}
+                            </Link>{' '}
+                            {t('to see the contact details.')}
+                        </p>
                     ) : (
                         <p className="mt-2 text-base text-muted">
                             {t('This vendor has not shared public contact details.')}

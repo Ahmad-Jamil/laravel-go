@@ -92,7 +92,7 @@ func myArea(r *web.Request) (*string, error) {
 	return models.AreaOf(r, user.ID)
 }
 
-// Contact is shown only for a vendor that chose to share it.
+// Contact is shown only to signed-in users, and only for a vendor that chose to share it.
 type Contact struct {
 	Email       string `json:"email"`
 	PhonePrefix string `json:"phone_prefix"`
@@ -111,6 +111,8 @@ type Page struct {
 	Timezone       *string  `json:"timezone"`
 	IsOwn          bool     `json:"is_own"`
 	Contact        *Contact `json:"contact"`
+	// HasContact tells a guest that signing in would reveal contact details.
+	HasContact bool `json:"has_contact"`
 }
 
 // GET /vendors/{vendor}
@@ -133,6 +135,7 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 		BookingEnabled: vendor.BookingEnabled,
 		Timezone:       vendor.Timezone,
 		IsOwn:          isOwn(r, vendor),
+		HasContact:     vendor.ShowContact,
 		Languages:      []string{},
 		Services:       []string{},
 	}
@@ -147,7 +150,7 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 		page.Services = append(page.Services, service.Name)
 	}
 
-	if vendor.ShowContact {
+	if vendor.ShowContact && r.User[models.User]() != nil {
 		page.Contact = &Contact{Email: vendor.Email, Phone: vendor.Phone}
 		if vendor.Country != nil {
 			page.Contact.PhonePrefix = vendor.Country.PhoneExtension
