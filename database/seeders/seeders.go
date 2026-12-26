@@ -14,6 +14,7 @@ var All = []laravel.Seeder{
 	{Name: "languages", Run: languagesSeeder, WithoutEvents: true},
 	{Name: "categories", Run: categoriesSeeder, WithoutEvents: true},
 	{Name: "database", Run: database, WithoutEvents: true},
+	{Name: "demo", Run: demoSeeder, WithoutEvents: true},
 }
 
 func database(ctx context.Context) error {
