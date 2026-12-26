@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/db/mysql"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
@@ -18,7 +19,9 @@ import (
 	"app/database/schema"
 	"app/database/seeders"
 	"app/jobs"
+	applang "app/lang"
 	"app/listeners"
+	"app/locales"
 	"app/mails"
 	"app/models"
 	"app/resources"
@@ -39,13 +42,16 @@ func Options() laravel.Options {
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(auth.Session[models.User]{})
 
+			m.Web.Append(web.MiddlewareFunc(locales.Set))
+
 			m.Web.Append(inertia.Middleware{
 				Share:          share,
 				ErrorPage:      "Error",
 				EncryptHistory: true,
 			})
 		},
-		Views: resources.Views,
+		Views:        resources.Views,
+		Translations: applang.Files,
 
 		Password: rule.Password.Min(8).Letters().MixedCase().Numbers(),
 
@@ -82,6 +88,10 @@ func share(r *web.Request) (inertia.Props, error) {
 		"name":   config.From(r).App.Name,
 		"status": r.Session().Get("status"),
 		"auth":   account,
+
+		"locale":       lang.Locale(r),
+		"dir":          locales.Direction(r),
+		"translations": locales.Translations(r),
 	}, nil
 }
 

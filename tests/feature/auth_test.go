@@ -93,6 +93,24 @@ func TestUsersCanLogIn(t *testing.T) {
 	client.AssertDatabaseHas("user_last_login", db.Values{"user_id": user.ID})
 }
 
+func TestLoginRemembersUsersOnRequest(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.WithoutRedirects().Post("/login", url.Values{"email": {user.Email}, "password": {"password"}, "remember": {"true"}}).
+		AssertAuthenticatedAs(&user).
+		AssertCookiePresent("remember_web")
+}
+
+func TestLoginDoesNotRememberUsersByDefault(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	client.WithoutRedirects().Post("/login", url.Values{"email": {user.Email}, "password": {"password"}}).
+		AssertAuthenticatedAs(&user).
+		AssertCookieMissing("remember_web")
+}
+
 func TestUnverifiedUsersAreSentToVerification(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User.State(factories.Unverified))

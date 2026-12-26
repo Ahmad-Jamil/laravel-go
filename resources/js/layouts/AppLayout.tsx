@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import AccountMenu, { type Account } from '../components/AccountMenu';
 import { buttonClass, Wordmark } from '../components/ui';
+import { useDocumentLocale, useTranslate } from '../lib/i18n';
 
 type Props = {
     /** `form` pages take at least three quarters of the screen, the rest stay compact. */
@@ -12,6 +13,8 @@ type Props = {
 
 export default function AppLayout({ width = 'wide', children }: Props) {
     const { name, auth } = usePage<{ name: string; auth: Account | null }>().props;
+    const t = useTranslate();
+    useDocumentLocale();
 
     const frame = width === 'form' ? 'w-full lg:w-3/4' : 'w-full max-w-5xl';
 
@@ -19,20 +22,20 @@ export default function AppLayout({ width = 'wide', children }: Props) {
         <div className="flex min-h-screen flex-col">
             <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
                 <div className={`mx-auto flex items-center justify-between gap-4 px-5 py-2.5 ${frame}`}>
-                    <Link href="/" aria-label={`${name} home`}>
+                    <Link href="/" aria-label={t(':name home', { name })}>
                         <Wordmark name={name} />
                     </Link>
 
-                    <nav aria-label="Main" className="flex items-center gap-3">
+                    <nav aria-label={t('Main')} className="flex items-center gap-3">
                         {auth ? (
                             <AccountMenu account={auth} />
                         ) : (
                             <>
                                 <Link href="/login" className={buttonClass('secondary', 'sm')}>
-                                    Log in
+                                    {t('Log in')}
                                 </Link>
                                 <Link href="/register" className={buttonClass('primary', 'sm')}>
-                                    Create account
+                                    {t('Create account')}
                                 </Link>
                             </>
                         )}

@@ -3,6 +3,7 @@ package password
 import (
 	"go.laravel.com/auth"
 	"go.laravel.com/hash"
+	"go.laravel.com/lang"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -32,5 +33,5 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("profile.edit").With("status", "Password updated.")
+	return web.RedirectRoute("profile.edit").With("status", lang.Get(r, "Password updated."))
 }

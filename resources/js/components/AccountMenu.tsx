@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
+import { useTranslate } from '../lib/i18n';
 import { Avatar } from './ui';
 
 export type Account = {
@@ -14,6 +15,7 @@ const itemClass =
 
 /** The signed-in user's picture, opening a list of the places they can go. */
 export default function AccountMenu({ account }: { account: Account }) {
+    const t = useTranslate();
     const [open, setOpen] = useState(false);
     const root = useRef<HTMLDivElement>(null);
     const button = useRef<HTMLButtonElement>(null);
@@ -45,7 +47,7 @@ export default function AccountMenu({ account }: { account: Account }) {
             <button
                 ref={button}
                 type="button"
-                aria-label="Account menu"
+                aria-label={t('Account menu')}
                 aria-expanded={open}
                 aria-controls="account-menu"
                 onClick={() => setOpen((value) => !value)}
@@ -70,19 +72,19 @@ export default function AccountMenu({ account }: { account: Account }) {
                     <ul className="mt-2 space-y-0.5">
                         <li>
                             <Link href="/profile" className={itemClass} onClick={() => setOpen(false)}>
-                                Profile
+                                {t('Profile')}
                             </Link>
                         </li>
                         <li>
                             <Link href="/vendor" className={itemClass} onClick={() => setOpen(false)}>
-                                Vendor
+                                {t('Vendor')}
                             </Link>
                         </li>
                     </ul>
 
                     <div className="mt-2 border-t border-line pt-2">
                         <Link href="/logout" method="post" as="button" className={itemClass}>
-                            Log out
+                            {t('Log out')}
                         </Link>
                     </div>
                 </div>

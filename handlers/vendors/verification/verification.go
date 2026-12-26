@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/lang"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 	"go.laravel.com/urls"
@@ -33,11 +34,11 @@ func Send(r *web.Request, vendor *models.Vendor) error {
 	}
 
 	return mail.To(vendor).Queue(r, mail.Message{
-		Subject: "Verify your business email",
-		Text: "Verify the business email for " + vendor.Name + " to activate your vendor account.\n\n" +
+		Subject: lang.Get(r, "Verify your business email"),
+		Text: lang.Get(r, "Verify the business email for :name to activate your vendor account.", "name", vendor.Name) + "\n\n" +
 			link + "\n\n" +
-			"The link works for " + strconv.Itoa(int(linkLifetime.Minutes())) + " minutes. " +
-			"If you didn't register a vendor, you can ignore this email.",
+			lang.Get(r, "The link works for :minutes minutes. If you didn't register a vendor, you can ignore this email.",
+				"minutes", int(linkLifetime.Minutes())),
 	})
 }
 
@@ -59,7 +60,7 @@ func Resend(r *web.Request) *web.Response {
 		return web.RedirectRoute("vendor.show")
 	}
 
-	return web.RedirectRoute("vendor.show").With("status", "We've sent a new verification link to "+vendor.Email+".")
+	return web.RedirectRoute("vendor.show").With("status", lang.Get(r, "We've sent a new verification link to :email.", "email", vendor.Email))
 }
 
 // GET /vendor/verify/{id}/{hash}
@@ -89,7 +90,7 @@ func Verify(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("vendor.show").With("status", "Your business email is verified.")
+	return web.RedirectRoute("vendor.show").With("status", lang.Get(r, "Your business email is verified."))
 }
 
 func emailHash(email string) string {

@@ -10,10 +10,12 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/account"
 	"app/handlers/auth"
 	"app/handlers/home"
 	"app/handlers/profile"
 	"app/handlers/profile/password"
+	"app/handlers/profile/picture"
 	"app/handlers/vendors"
 	"app/handlers/vendors/verification"
 )
@@ -34,6 +36,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	// Authenticated routes
 	route.Middleware(laravelauth.Authenticate{}).Group(func(route *routing.Router) {
+
+		route.Delete("/account", account.Destroy).Name("account.destroy")
 
 		route.Get("/email/verify", auth.Notice).Name("verification.notice")
 
@@ -58,6 +62,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/profile", profile.Edit).Name("profile.edit")
 		route.Post("/profile", profile.Update).Name("profile.update")
 		route.Put("/profile/password", password.Update).Name("profile.password.update")
+		route.Delete("/profile/picture", picture.Destroy).Name("profile.picture.destroy")
 
 		route.Get("/vendor", vendors.Show).Name("vendor.show")
 		route.Get("/vendor/create", vendors.Create).Name("vendor.create")

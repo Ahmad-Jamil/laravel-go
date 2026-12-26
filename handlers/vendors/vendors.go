@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
@@ -206,7 +207,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	return web.RedirectRoute("vendor.show").
-		With("status", "Vendor registered. Verify "+vendor.Email+" to activate it.")
+		With("status", lang.Get(r, "Vendor registered. Verify :email to activate it.", "email", vendor.Email))
 }
 
 // POST /vendor/update
@@ -286,10 +287,10 @@ func Update(r *web.Request) *web.Response {
 		}
 
 		return web.RedirectRoute("vendor.show").
-			With("status", "Vendor updated. Verify "+vendor.Email+" to activate it again.")
+			With("status", lang.Get(r, "Vendor updated. Verify :email to activate it again.", "email", vendor.Email))
 	}
 
-	return web.RedirectRoute("vendor.show").With("status", "Vendor updated.")
+	return web.RedirectRoute("vendor.show").With("status", lang.Get(r, "Vendor updated."))
 }
 
 func storeLogo(r *web.Request, logo *web.Upload) (*string, error) {

@@ -11,6 +11,7 @@ import (
 
 var All = []laravel.Seeder{
 	{Name: "countries", Run: countriesSeeder, WithoutEvents: true},
+	{Name: "languages", Run: languagesSeeder, WithoutEvents: true},
 	{Name: "database", Run: database, WithoutEvents: true},
 }
 

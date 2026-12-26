@@ -4,12 +4,14 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/locales"
 	"app/models"
 )
 
@@ -161,10 +163,16 @@ func Update(r *web.Request) *web.Response {
 		}
 
 		return web.RedirectRoute("verification.notice").
-			With("status", "Your email changed. We've sent a verification link to the new address.")
+			With("status", lang.Get(r, "Your email changed. We've sent a verification link to the new address."))
 	}
 
-	return web.RedirectRoute("profile.edit").With("status", "Profile updated.")
+	// The page that follows is already in the language that was just chosen...
+	chosen, err := locales.Preferred(r, user.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return web.RedirectRoute("profile.edit").With("status", lang.Get(lang.WithLocale(r, chosen), "Profile updated."))
 }
 
 // findProfile returns nil when the user has not saved a profile yet.

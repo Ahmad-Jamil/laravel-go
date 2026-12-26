@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import { Sheet, Wordmark } from '../components/ui';
+import { useDocumentLocale, useTranslate } from '../lib/i18n';
 
 type Props = {
     title: string;
@@ -16,11 +17,13 @@ type Props = {
 /** One left-aligned column for sign-in style pages: the wordmark, a heading, then the form. */
 export default function AuthLayout({ title, intro, children, note, wide = false }: Props) {
     const { name } = usePage<{ name: string }>().props;
+    const t = useTranslate();
+    useDocumentLocale();
 
     return (
         <div className="min-h-screen px-5 py-8 sm:py-12">
             <div className={`mx-auto w-full ${wide ? 'lg:w-3/4' : 'max-w-md'}`}>
-                <Link href="/" aria-label={`${name} home`} className="inline-block">
+                <Link href="/" aria-label={t(':name home', { name })} className="inline-block">
                     <Wordmark name={name} />
                 </Link>
 
