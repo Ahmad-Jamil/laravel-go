@@ -20,12 +20,15 @@ import (
 type SlotForm struct {
 	StartsAt string  `json:"starts_at"`
 	Note     *string `json:"note"`
+	// ReminderMinutes asks for an email reminder that long before the start. Only booking reads it.
+	ReminderMinutes *int `json:"reminder_minutes"`
 }
 
 func (f *SlotForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.StartsAt, rule.Required, rule.DateFormat(time.RFC3339)),
 		rule.Field(&f.Note, rule.Max(500)),
+		rule.Field(&f.ReminderMinutes, rule.In(models.ReminderChoices...)),
 	)
 }
 
@@ -47,17 +50,20 @@ const (
 	TabBookedByMe   = "by-me"
 )
 
-// ViewCalendar is the calendar view of "Booked with me"; the list is the other and the default.
-const ViewCalendar = "calendar"
+// The two views of "Booked with me" for a vendor. The calendar is the default.
+const (
+	ViewCalendar = "calendar"
+	ViewList     = "list"
+)
 
 // URLFor is the appointments page on the tab where someone acting as by, models.ByUser or
 // models.ByVendor, finds their appointment: the vendor's customers' list, or their own.
-// A vendor who was looking at the calendar stays on it, when view is ViewCalendar.
+// A vendor who was looking at the list stays on it, when view is ViewList.
 func URLFor(by, view string) string {
 	if by == models.ByVendor {
 		url := "/appointments?tab=" + TabBookedWithMe
-		if view == ViewCalendar {
-			url += "&view=" + ViewCalendar
+		if view == ViewList {
+			url += "&view=" + ViewList
 		}
 
 		return url
@@ -86,7 +92,23 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": "list"}
+	if err := showReminders(r, bookedByMe.Upcoming); err != nil {
+		return web.Fail(err)
+	}
+	if err := showReviews(r, *user, bookedByMe.Past); err != nil {
+		return web.Fail(err)
+	}
+
+	summary, err := models.CustomerSummaries(r, []int64{user.ID})
+	if err != nil {
+		return web.Fail(err)
+	}
+	var mine *models.CustomerSummary
+	if found, ok := summary[user.ID]; ok {
+		mine = &found
+	}
+
+	props := inertia.Props{"booked_by_me": bookedByMe, "my_rating": mine, "booked_with_me": nil, "tab": TabBookedByMe, "view": ViewList}
 
 	vendor, err := models.VendorFor(r, user.ID)
 	if err != nil {
@@ -98,7 +120,7 @@ func Index(r *web.Request) *web.Response {
 			func() *model.Builder[models.Appointment] {
 				return model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID)
 			},
-			func(a models.Appointment) string { return a.User.Name },
+			func(a models.Appointment) string { return a.CustomerName() },
 		)
 		if err != nil {
 			return web.Fail(err)
@@ -110,13 +132,21 @@ func Index(r *web.Request) *web.Response {
 		}
 		props["calendar"] = map[string]string{"timezone": zone}
 
+		withMe := props["booked_with_me"].(Section)
+		for _, items := range [][]Item{withMe.Upcoming, withMe.Past} {
+			if err := ShowCustomerRatings(r, *vendor, items); err != nil {
+				return web.Fail(err)
+			}
+		}
+
 		// Vendors start on their customers' appointments, unless a link asks for the other tab.
 		props["tab"] = TabBookedWithMe
 		if r.URL.Query().Get("tab") == TabBookedByMe {
 			props["tab"] = TabBookedByMe
 		}
-		if r.URL.Query().Get("view") == ViewCalendar {
-			props["view"] = ViewCalendar
+		props["view"] = ViewCalendar
+		if r.URL.Query().Get("view") == ViewList {
+			props["view"] = ViewList
 		}
 	}
 
@@ -143,7 +173,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.BookAppointment(r, vendor, user.ID, form.start(), form.Note)
+	err = actions.BookAppointment(r, vendor, user.ID, form.start(), form.Note, form.ReminderMinutes)
 	if err == actions.ErrSlotTaken {
 		return slotTaken()
 	}
@@ -205,10 +235,10 @@ func Destroy(r *web.Request) *web.Response {
 // party is models.ByUser for the user who booked the appointment, models.ByVendor
 // for the owner of its vendor, and empty for anyone else. The vendor must be loaded.
 func party(appointment models.Appointment, userID int64) string {
-	switch userID {
-	case appointment.UserID:
+	if appointment.UserID != nil && *appointment.UserID == userID {
 		return models.ByUser
-	case appointment.Vendor.UserID:
+	}
+	if appointment.Vendor.UserID == userID {
 		return models.ByVendor
 	}
 

@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { AppointmentItem } from '../lib/appointments';
+import { needsOutcome, type AppointmentItem } from '../lib/appointments';
 import {
     clock,
     daysIn,
@@ -17,7 +17,7 @@ import {
     type Mode,
 } from '../lib/calendar';
 import { useTranslate } from '../lib/i18n';
-import { Row } from './AppointmentList';
+import AppointmentPopup from './AppointmentPopup';
 import { Button, inputClass } from './ui';
 
 const modes: Mode[] = ['day', 'week', 'month'];
@@ -34,7 +34,6 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
     const [data, setData] = useState<CalendarData | null>(null);
     const [failed, setFailed] = useState(false);
     const [selectedId, setSelectedId] = useState<number | null>(null);
-    const panel = useRef<HTMLDivElement>(null);
     const opener = useRef<HTMLElement | null>(null);
 
     // Today is worked out in the browser, after the page has loaded, so the server and browser renders agree.
@@ -63,10 +62,6 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
 
     const selected = data?.appointments.find((item) => item.id === selectedId) ?? null;
 
-    useEffect(() => {
-        if (selected) panel.current?.focus();
-    }, [selected?.id]);
-
     if (!date || !range) return <p className="text-base text-muted">{t('Loading...')}</p>;
 
     const open = (item: AppointmentItem, trigger: HTMLElement) => {
@@ -76,7 +71,8 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
 
     const close = () => {
         setSelectedId(null);
-        opener.current?.focus();
+        // Once the dialog has closed, so the focus lands on the booking and not on the page behind the dialog.
+        setTimeout(() => opener.current?.focus());
     };
 
     const heading =
@@ -194,25 +190,7 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
                 {!data && !failed && <p className="text-base text-muted">{t('Loading...')}</p>}
             </div>
 
-            {selected && (
-                <div
-                    ref={panel}
-                    tabIndex={-1}
-                    role="region"
-                    aria-label={t('Selected appointment')}
-                    className="mt-6 rounded-2xl border border-line bg-paper p-4"
-                >
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                        <h3 className="font-display text-xl font-bold">{t('Selected appointment')}</h3>
-                        <Button variant="secondary" size="sm" onClick={close}>
-                            {t('Close')}
-                        </Button>
-                    </div>
-                    <ul>
-                        <Row item={selected} canReschedule upcoming={new Date(selected.starts_at) > new Date()} />
-                    </ul>
-                </div>
-            )}
+            {selected && <AppointmentPopup key={selected.id} item={selected} onClose={close} />}
         </div>
     );
 
@@ -221,6 +199,21 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
         setDate(next);
         setSelectedId(null);
     }
+}
+
+/** Booked ones are filled, ones that need an outcome are outlined, and closed ones are quiet. */
+function bookingClass(item: AppointmentItem): string {
+    if (item.status === 'completed' || item.status === 'no_show') return 'bg-paper text-muted hover:bg-line';
+    if (needsOutcome(item)) return 'border-2 border-lapis bg-white text-lapis hover:bg-paper';
+
+    return 'bg-lapis text-white hover:bg-lapis-dark';
+}
+
+function statusMark(item: AppointmentItem, t: (text: string) => string): string {
+    if (item.status === 'completed') return ` · ${t('Done')}`;
+    if (item.status === 'no_show') return ` · ${t('Not shown up')}`;
+
+    return needsOutcome(item) ? ` · ${t('Needs an outcome')}` : '';
 }
 
 /** Day and week: a table of time rows, with a column for each day. */
@@ -309,7 +302,7 @@ function TimeGrid({
                                 >
                                     {items.map((item) => {
                                         const at = localParts(item.starts_at, data.timezone);
-                                        const label = `${clock(at.minutes)}, ${item.name}`;
+                                        const label = `${clock(at.minutes)}, ${item.name}${statusMark(item, t)}`;
 
                                         return (
                                             <button
@@ -317,9 +310,10 @@ function TimeGrid({
                                                 type="button"
                                                 aria-label={label}
                                                 onClick={(e) => onOpen(item, e.currentTarget)}
-                                                className="block min-h-10 w-full truncate rounded-lg bg-lapis px-2 py-1.5 text-start text-sm font-semibold text-white hover:bg-lapis-dark"
+                                                className={`block min-h-10 w-full truncate rounded-lg px-2 py-1.5 text-start text-sm font-semibold ${bookingClass(item)}`}
                                             >
                                                 {days.length === 1 ? `${clock(at.minutes)} · ${item.name}` : item.name}
+                                                {statusMark(item, t)}
                                             </button>
                                         );
                                     })}

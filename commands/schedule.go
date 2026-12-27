@@ -9,4 +9,7 @@ import (
 func Schedule(ctx context.Context, s *schedule.Schedule) {
 	s.Command("inspire").Hourly()
 	s.Command("notifications:prune").Daily()
+	s.Command("appointments:remind").EveryMinute().WithoutOverlapping()
+	s.Command("reviews:publish").Hourly().WithoutOverlapping()
+	s.Command("reviews:remind").Hourly().WithoutOverlapping()
 }

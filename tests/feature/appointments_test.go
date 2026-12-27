@@ -38,7 +38,7 @@ func bookedFor(t *testing.T, client *laraveltest.Client, vendor models.Vendor, u
 	}
 
 	appointment := models.Appointment{
-		VendorID: vendor.ID, UserID: user.ID,
+		VendorID: vendor.ID, UserID: &user.ID, BookedBy: models.BookedByUser, ConfirmedAt: &start,
 		StartsAt: start, EndsAt: start.Add(30 * time.Minute),
 		Status: models.AppointmentBooked, BookedStartsAt: &start,
 	}
@@ -82,7 +82,7 @@ func TestUsersBookAFreeSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if appointment.UserID != customer.ID || appointment.Status != models.AppointmentBooked {
+	if appointment.UserID == nil || *appointment.UserID != customer.ID || appointment.Status != models.AppointmentBooked {
 		t.Fatalf("appointment = %+v", appointment)
 	}
 	if got := appointment.StartsAt.UTC().Format(time.RFC3339); got != slotA {
@@ -259,7 +259,7 @@ func TestVendorsRescheduleAppointmentsBookedWithThem(t *testing.T) {
 	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertRedirect("/appointments?tab=with-me")
 
 	moved := reload(t, client, appointment)
-	if got := moved.StartsAt.UTC().Format(time.RFC3339); got != slotB || moved.UserID != customer.ID {
+	if got := moved.StartsAt.UTC().Format(time.RFC3339); got != slotB || moved.UserID == nil || *moved.UserID != customer.ID {
 		t.Fatalf("appointment = %+v", moved)
 	}
 }

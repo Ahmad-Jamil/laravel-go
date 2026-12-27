@@ -60,7 +60,7 @@ func upcomingBookings(r *web.Request, vendor *models.Vendor) ([]appointments.Ite
 		func() *model.Builder[models.Appointment] {
 			return model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID)
 		},
-		func(a models.Appointment) string { return a.User.Name },
+		func(a models.Appointment) string { return a.CustomerName() },
 	)
 	if upcoming == nil {
 		upcoming = []appointments.Item{}

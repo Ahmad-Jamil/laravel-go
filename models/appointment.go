@@ -9,6 +9,15 @@ import (
 const (
 	AppointmentBooked    = "booked"
 	AppointmentCancelled = "cancelled"
+	AppointmentCompleted = "completed" // the vendor closed it as "Done"
+	AppointmentNoShow    = "no_show"   // the vendor closed it as "Not shown up"
+
+	// BookedByUser and BookedByVendor say who made an appointment: the customer, or the vendor for a customer who phoned.
+	BookedByUser   = "user"
+	BookedByVendor = "vendor"
+
+	// NoShowLimit is how many "Not shown up" outcomes block a customer's account.
+	NoShowLimit = 3
 
 	// ByUser and ByVendor name the party of an appointment who acted on it.
 	ByUser   = "user"
@@ -18,26 +27,56 @@ const (
 	CancelledByVendor = ByVendor
 )
 
+// ReminderChoices are the minutes before an appointment that a customer can ask for an email reminder.
+var ReminderChoices = []int{15, 30, 45, 60, 120, 1440}
+
 // Appointment is one booked slot. BookedStartsAt mirrors StartsAt while the
 // appointment is booked and is nil once cancelled, so a unique index on it
 // stops double bookings without blocking a rebooking.
 type Appointment struct {
 	model.Model
 
-	ID             int64      `json:"id"`
-	VendorID       int64      `json:"vendor_id"`
-	UserID         int64      `json:"user_id"`
+	ID       int64  `json:"id"`
+	VendorID int64  `json:"vendor_id"`
+	UserID   *int64 `json:"user_id"` // nil for a customer of the vendor who has no account
+
 	StartsAt       time.Time  `json:"starts_at"`
 	EndsAt         time.Time  `json:"ends_at"`
 	Status         string     `json:"status" db:",default"`
 	CancelledBy    *string    `json:"cancelled_by"`
 	Note           *string    `json:"note"`
 	BookedStartsAt *time.Time `json:"-"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	// ReminderMinutes is how long before StartsAt the customer wants an email; nil means no reminder.
+	// RemindedAt is set when that email is queued, or when the reminder time had already passed.
+	ClosedAt *time.Time `json:"-"`
+	// ReviewRemindedAt is when the customer was reminded to review a completed appointment.
+	ReviewRemindedAt *time.Time `json:"-"`
+	VendorCustomerID *int64     `json:"-"`
+	BookedBy         string     `json:"booked_by" db:",default"`
+	// ConfirmedAt is when the customer made or confirmed the appointment. Only confirmed no-shows count toward blocking.
+	ConfirmedAt     *time.Time `json:"-"`
+	ReminderMinutes *int       `json:"-"`
+	RemindedAt      *time.Time `json:"-"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 
 	Vendor *Vendor `json:"vendor,omitzero" model:"belongs_to"`
 	User   *User   `json:"user,omitzero" model:"belongs_to"`
+
+	VendorCustomer *VendorCustomer `json:"vendor_customer,omitzero" model:"belongs_to"`
+}
+
+// CustomerName is who the appointment is with: the user, or the vendor's own customer when
+// they have no account. The user and the vendor customer must be loaded.
+func (a Appointment) CustomerName() string {
+	switch {
+	case a.User != nil:
+		return a.User.Name
+	case a.VendorCustomer != nil:
+		return a.VendorCustomer.Name
+	}
+
+	return ""
 }
 
 // VendorWorkingHours is the interval a vendor works on one weekday (0 is

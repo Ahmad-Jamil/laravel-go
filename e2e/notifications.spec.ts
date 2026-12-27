@@ -43,7 +43,7 @@ test('a booking reaches the vendor, who opens it from the bell', async ({ custom
 test('the customer is told when the vendor cancels, and can mark everything read', async ({ customer, vendor }) => {
     await book(customer, 7, 'Radiator');
 
-    await vendor.goto('/appointments');
+    await vendor.goto('/appointments?tab=with-me&view=list');
     const row = vendor
         .getByRole('region', { name: 'Appointments booked with me' })
         .getByRole('listitem')

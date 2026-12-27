@@ -25,4 +25,9 @@ var All = []db.Migration{
 	{Name: "2026_12_26_130300_create_appointments_table", Run: createAppointmentsTable},
 	{Name: "2026_12_27_100000_create_notifications_table", Run: createNotificationsTable},
 	{Name: "2026_12_27_120000_add_notification_settings_to_vendors_table", Run: addNotificationSettingsToVendorsTable},
+	{Name: "2026_12_27_140000_add_reminders_to_appointments_table", Run: addRemindersToAppointmentsTable},
+	{Name: "2026_12_27_150000_add_outcomes_to_appointments_table", Run: addOutcomesToAppointmentsTable},
+	{Name: "2026_12_28_100000_create_vendor_customers_table", Run: createVendorCustomersTable},
+	{Name: "2026_12_29_100000_create_reviews_table", Run: createReviewsTable},
+	{Name: "2026_12_30_100000_add_review_moderation_and_ratings", Run: addReviewModerationAndRatings},
 }

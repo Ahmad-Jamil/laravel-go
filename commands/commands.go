@@ -7,4 +7,7 @@ var All = []laravel.Command{
 	&Admin{},
 	&E2ESeed{},
 	&PruneNotifications{},
+	&RemindAppointments{},
+	&PublishReviews{},
+	&RemindReviews{},
 }

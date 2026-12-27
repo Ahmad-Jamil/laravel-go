@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 
 import { useTranslate } from '../lib/i18n';
 import type { VendorCard as Card } from '../types/vendor';
+import { Rating } from './Stars';
 import { Avatar } from './ui';
 
 /** A vendor in a list, linking to its public page. */
@@ -22,6 +23,9 @@ export default function VendorCard({ vendor }: { vendor: Card }) {
                     {t(vendor.category)} · {t(vendor.type === 'company' ? 'Company' : 'Individual')}
                 </span>
                 {place && <span className="block truncate text-sm text-muted">{place}</span>}
+                <span className="mt-1 block">
+                    <Rating rating={vendor.rating} count={vendor.review_count} />
+                </span>
             </span>
         </Link>
     );

@@ -36,7 +36,11 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	free, err := models.FreeSlots(r, vendor, day.Date)
+	return slotsOf(r, vendor, day.Date)
+}
+
+func slotsOf(r *web.Request, vendor models.Vendor, date string) *web.Response {
+	free, err := models.FreeSlots(r, vendor, date)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -47,4 +51,21 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	return web.JSON(map[string]any{"slots": slots})
+}
+
+// GET /vendor/slots
+//
+// The vendor's own free slots, which they can book for a customer even when online booking is switched off.
+func Own(r *web.Request) *web.Response {
+	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	day, err := r.Query[Day]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	return slotsOf(r, *vendor, day.Date)
 }

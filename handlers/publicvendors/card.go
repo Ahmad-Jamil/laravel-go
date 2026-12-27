@@ -20,6 +20,9 @@ type Card struct {
 	Area     *string `json:"area"`
 	City     *string `json:"city"`
 	LogoURL  *string `json:"logo_url"`
+	// Rating is the average of the vendor's verified reviews, 0 without any.
+	Rating      float64 `json:"rating"`
+	ReviewCount int     `json:"review_count"`
 }
 
 // CardOf summarizes a vendor loaded with its category.
@@ -31,6 +34,9 @@ func CardOf(ctx context.Context, vendor models.Vendor) Card {
 		Area:    vendor.Area,
 		City:    vendor.City,
 		LogoURL: logoURL(ctx, vendor.LogoPath),
+
+		Rating:      vendor.Rating(),
+		ReviewCount: vendor.ReviewCount,
 	}
 	if vendor.Category != nil {
 		card.Category = vendor.Category.Name

@@ -1,6 +1,8 @@
 package read
 
 import (
+	"fmt"
+
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -37,6 +39,17 @@ func Update(r *web.Request) *web.Response {
 		if err := model.Update(r, &notification, db.Values{"read_at": date.Now(r)}); err != nil {
 			return web.Fail(err)
 		}
+	}
+
+	// A finished appointment, and its reminder, ask for a review, written on its own page.
+	if (notification.Type == models.NotificationCompleted || notification.Type == models.NotificationReviewReminder) && notification.AppointmentID != nil {
+		return web.Redirect(fmt.Sprintf("/appointments/%d/review", *notification.AppointmentID))
+	}
+	if notification.Type == models.NotificationReviewReceived {
+		return web.Redirect("/vendor/reviews")
+	}
+	if notification.Type == models.NotificationReviewReplied {
+		return web.Redirect(fmt.Sprintf("/vendors/%d", notification.Data.V.VendorID))
 	}
 
 	// A vendor's notification is about their customers' appointments, a customer's about their own.

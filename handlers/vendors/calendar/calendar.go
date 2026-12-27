@@ -66,10 +66,10 @@ func Index(r *web.Request) *web.Response {
 
 	booked, err := model.Query[models.Appointment]().
 		WhereEq("vendor_id", vendor.ID).
-		WhereEq("status", models.AppointmentBooked).
+		WhereIn("status", []string{models.AppointmentBooked, models.AppointmentCompleted, models.AppointmentNoShow}).
 		WhereGe("starts_at", first.UTC()).
 		WhereLt("starts_at", after.UTC()).
-		With("vendor", "user").
+		With("vendor", "user", "vendor_customer").
 		OrderBy("starts_at").
 		OrderBy("id").
 		Get(r)
@@ -102,11 +102,16 @@ func Index(r *web.Request) *web.Response {
 		daysOff[i] = day.Date
 	}
 
+	items := appointments.Items(booked, func(a models.Appointment) string { return a.CustomerName() })
+	if err := appointments.ShowCustomerRatings(r, *vendor, items); err != nil {
+		return web.Fail(err)
+	}
+
 	return web.JSON(map[string]any{
 		"timezone":     zone,
 		"slot_minutes": vendor.SlotMinutes,
 		"hours":        hours,
 		"days_off":     daysOff,
-		"appointments": appointments.Items(booked, func(a models.Appointment) string { return a.User.Name }),
+		"appointments": items,
 	})
 }

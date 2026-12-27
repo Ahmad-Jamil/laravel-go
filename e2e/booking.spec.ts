@@ -1,9 +1,10 @@
-import type { Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { athensDate, vendorPage } from './helpers';
 
-async function book(page: Page, daysAhead: number, note: string) {
+async function book(page: Page, daysAhead: number, note: string, reminder?: string) {
     await vendorPage(page);
 
     await page.getByLabel('Day').fill(athensDate(daysAhead));
@@ -12,6 +13,7 @@ async function book(page: Page, daysAhead: number, note: string) {
 
     await slots.first().click();
     await page.getByLabel('Note (optional)').fill(note);
+    if (reminder) await page.getByLabel('Email reminder (optional)').selectOption({ label: reminder });
     await page.getByRole('button', { name: 'Book appointment' }).click();
 
     await expect(page).toHaveURL(/\/appointments\?tab=by-me$/);
@@ -38,10 +40,24 @@ test('a customer books, changes the time and cancels an appointment', async ({ c
     await expect(customer.getByText('Past and cancelled')).toBeVisible();
 });
 
+test('a customer may ask for an email reminder when booking, and may leave it out', async ({ customer }) => {
+    await vendorPage(customer);
+    await expect(customer.getByLabel('Email reminder (optional)')).toHaveValue('');
+    await expect(customer.getByRole('option', { name: 'No reminder' })).toBeAttached();
+
+    await book(customer, 5, 'Reminder please', '30 minutes before');
+    const asked = customer.getByRole('listitem').filter({ hasText: 'Reminder please' });
+    await expect(asked.getByText('Reminder: 30 minutes before')).toBeVisible();
+
+    await book(customer, 6, 'No reminder wanted');
+    const none = customer.getByRole('listitem').filter({ hasText: 'No reminder wanted' });
+    await expect(none.getByText(/Reminder:/)).toHaveCount(0);
+});
+
 test('a booked slot is taken, and the vendor sees and cancels the appointment', async ({ customer, vendor }) => {
     await book(customer, 4, 'Boiler service');
 
-    await vendor.goto('/appointments');
+    await vendor.goto('/appointments?tab=with-me&view=list');
     const withMe = vendor.getByRole('region', { name: 'Appointments booked with me' });
     const row = withMe.getByRole('listitem').filter({ hasText: 'Boiler service' });
     await expect(row.getByText('Customer Carla')).toBeVisible();
@@ -79,10 +95,10 @@ test('a vendor cannot book its own page', async ({ vendor }) => {
 test('a vendor has two tabs: appointments booked with me, and appointments I booked', async ({ customer, vendor }) => {
     await book(customer, 10, 'Water heater');
 
-    await vendor.goto('/appointments');
+    await vendor.goto('/appointments?tab=with-me&view=list');
     await vendor.waitForLoadState('networkidle');
 
-    const withMeTab = vendor.getByRole('tab', { name: /^Booked with me \(\d+\)$/ });
+    const withMeTab = vendor.getByRole('tab', { name: /^Booked with me \(\d+\)/ });
     const byMeTab = vendor.getByRole('tab', { name: /^I booked \(\d+\)$/ });
     await expect(withMeTab).toHaveAttribute('aria-selected', 'true');
 
@@ -112,7 +128,7 @@ test('a vendor has two tabs: appointments booked with me, and appointments I boo
 });
 
 test('the appointment tabs work with the arrow keys', async ({ vendor }) => {
-    await vendor.goto('/appointments');
+    await vendor.goto('/appointments?tab=with-me&view=list');
     await vendor.waitForLoadState('networkidle');
 
     await vendor.getByRole('tab', { name: /^Booked with me/ }).focus();
@@ -133,11 +149,8 @@ test('a vendor can see appointments as a calendar by day, week and month, and ac
     await vendor.waitForLoadState('networkidle');
     await vendor.evaluate(() => localStorage.removeItem('appointments-view'));
 
-    // The list stays the default.
-    await expect(vendor.getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
-
-    await vendor.getByRole('button', { name: 'Calendar', exact: true }).click();
-    await expect(vendor).toHaveURL(/tab=with-me&view=calendar$/);
+    // The calendar is the default, and it comes first in the switch.
+    await expect(vendor.getByRole('button', { name: 'Calendar', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
     // Day view starts on today, in the vendor's timezone.
     const today = vendor.getByRole('heading', { level: 3 }).first();
@@ -148,14 +161,36 @@ test('a vendor can see appointments as a calendar by day, week and month, and ac
     const booking = vendor.getByRole('button', { name: /Customer Carla$/ });
     await expect(booking.first()).toBeVisible();
 
-    // Opening a booking shows the same actions as the list.
-    const selected = vendor.getByRole('region', { name: 'Selected appointment' });
+    // Opening a booking shows a popup with the same actions as the list.
+    const selected = vendor.getByRole('dialog', { name: 'Appointment' });
+    let opened: Locator | null = null;
     for (const candidate of await booking.all()) {
         await candidate.click();
-        if (await selected.getByText('Calendar boiler check').isVisible()) break;
+        if (await selected.getByText('Calendar boiler check').isVisible()) {
+            opened = candidate;
+            break;
+        }
+        await vendor.keyboard.press('Escape');
     }
+    expect(opened).not.toBeNull();
     await expect(selected.getByText('Calendar boiler check')).toBeVisible();
     await expect(selected.getByRole('button', { name: 'Change time' })).toBeVisible();
+
+    // Escape closes it and puts focus back on the booking.
+    await vendor.keyboard.press('Escape');
+    await expect(selected).toHaveCount(0);
+    await expect(opened as Locator).toBeFocused();
+    await (opened as Locator).click();
+    await expect(selected).toBeVisible();
+
+    // The open popup has no accessibility violations.
+    const { violations } = await new AxeBuilder({ page: vendor })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+    expect(violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+
+    await selected.getByRole('button', { name: 'Close' }).click();
+    await expect(selected).toHaveCount(0);
 
     // The week and month views show the same booking, and a month day opens its day.
     await vendor.getByRole('button', { name: 'Week', exact: true }).click();
@@ -175,24 +210,30 @@ test('a vendor can see appointments as a calendar by day, week and month, and ac
     await month.getByRole('button', { name: new RegExp(`^${dayName}, \\d+ booked$`) }).click();
     await expect(vendor.getByRole('table', { name: 'Appointments by time' })).toBeVisible();
 
-    // Cancelling from the calendar returns to the calendar, and the booking leaves it.
+    // Cancelling asks in the same popup, and the booking then leaves the calendar.
     await vendor
         .getByRole('button', { name: /Customer Carla$/ })
         .first()
         .click();
     await expect(selected.getByText('Calendar boiler check')).toBeVisible();
     await selected.getByRole('button', { name: 'Cancel appointment' }).click();
+    await expect(vendor.getByRole('dialog')).toHaveCount(1);
+    await vendor.getByRole('dialog').getByRole('button', { name: 'Keep it' }).click();
+    await expect(selected.getByText('Calendar boiler check')).toBeVisible();
+    await selected.getByRole('button', { name: 'Cancel appointment' }).click();
     await vendor.getByRole('dialog').getByRole('button', { name: 'Cancel appointment' }).click();
     await expect(vendor.getByText('Appointment cancelled.')).toBeVisible();
-    await expect(vendor).toHaveURL(/view=calendar/);
-    await expect(selected).toHaveCount(0);
-
-    // The choice is remembered for the next visit.
-    await vendor.goto('/appointments');
+    await expect(vendor.getByRole('dialog')).toHaveCount(0);
     await expect(vendor.getByRole('button', { name: 'Calendar', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+    // A vendor who picks the list gets the list on the next visit.
     await vendor.getByRole('button', { name: 'List', exact: true }).click();
+    await expect(vendor).toHaveURL(/tab=with-me&view=list$/);
     await vendor.goto('/appointments');
     await expect(vendor.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await vendor.getByRole('button', { name: 'Calendar', exact: true }).click();
+    await vendor.goto('/appointments');
+    await expect(vendor.getByRole('button', { name: 'Calendar', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the calendar moves between days, weeks and months', async ({ vendor }) => {

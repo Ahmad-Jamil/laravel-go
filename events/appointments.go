@@ -21,3 +21,37 @@ type AppointmentCancelled struct {
 	AppointmentID int64
 	By            string
 }
+
+// AppointmentReminderDue is raised when the time has come to remind the customer of an appointment.
+type AppointmentReminderDue struct {
+	AppointmentID int64
+}
+
+// AppointmentClosed is raised when the vendor records what happened at a started appointment.
+// Outcome is models.AppointmentCompleted or models.AppointmentNoShow. Blocked is true when
+// this no-show was the one that blocked the customer's account.
+type AppointmentClosed struct {
+	AppointmentID int64
+	Outcome       string
+	Blocked       bool
+}
+
+// AppointmentBookedByVendor is raised when a vendor books an appointment for a customer who phoned.
+type AppointmentBookedByVendor struct {
+	AppointmentID int64
+}
+
+// ReviewPublished is raised when a review becomes visible on the vendor's page: the vendor is told.
+type ReviewPublished struct {
+	ReviewID int64
+}
+
+// ReviewReplied is raised when a vendor answers a review: the customer is told.
+type ReviewReplied struct {
+	ReviewID int64
+}
+
+// ReviewReminderDue is raised once for a completed appointment that still has no review, a few days after it was closed.
+type ReviewReminderDue struct {
+	AppointmentID int64
+}
