@@ -12,10 +12,12 @@ import (
 
 	"app/handlers/account"
 	"app/handlers/admin"
+	"app/handlers/admin/blockedusers"
 	"app/handlers/admin/categories"
 	"app/handlers/admin/disabledvendors"
 	"app/handlers/admin/platformvendors"
 	"app/handlers/appointments"
+	"app/handlers/appointments/outcome"
 	"app/handlers/auth"
 	"app/handlers/home"
 	"app/handlers/notifications"
@@ -88,6 +90,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/appointments", appointments.Index).Name("appointments.index")
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
+		route.Put("/appointments/{id}/outcome", outcome.Update).Name("appointments.outcome.update")
 
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
 		route.Post("/notifications/read", read.Store).Name("notifications.read.store")
@@ -125,6 +128,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index")
 		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store")
 		route.Delete("/admin/vendors/{vendor}/disabled", disabledvendors.Destroy).Name("admin.vendors.disabled.destroy")
+
+		route.Get("/admin/blocked-users", blockedusers.Index).Name("admin.blocked-users.index")
+		route.Delete("/admin/blocked-users/{user}", blockedusers.Destroy).Name("admin.blocked-users.destroy")
 
 		route.Get("/admin/categories", categories.Index).Name("admin.categories.index")
 		route.Post("/admin/categories", categories.Store).Name("admin.categories.store")

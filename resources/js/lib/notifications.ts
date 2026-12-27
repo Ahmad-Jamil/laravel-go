@@ -1,17 +1,25 @@
-import { formatMoment } from './appointments';
+import { formatMoment, NO_SHOW_LIMIT } from './appointments';
 
 export type NotificationItem = {
     id: number;
-    type: 'appointment.booked' | 'appointment.rescheduled' | 'appointment.cancelled';
+    type:
+        | 'appointment.booked'
+        | 'appointment.rescheduled'
+        | 'appointment.cancelled'
+        | 'appointment.completed'
+        | 'appointment.no_show';
     /** The side of the appointment the reader is on. */
     audience: 'vendor' | 'customer';
     data: {
         customer_name: string;
         vendor_name: string;
+        vendor_id?: number;
         starts_at: string;
         old_starts_at?: string;
         timezone: string;
         note?: string;
+        no_shows?: number;
+        blocked?: boolean;
     };
     read: boolean;
     created_at: string;
@@ -44,5 +52,23 @@ export function describe(item: NotificationItem, t: Translate, locale: string): 
                 asVendor ? ':name cancelled their appointment on :when.' : ':name cancelled your appointment on :when.',
                 { name, when },
             );
+        case 'appointment.completed':
+            return t(
+                'Your appointment with :name on :when is done. Please submit a review about the service you got.',
+                {
+                    name,
+                    when,
+                },
+            );
+        case 'appointment.no_show':
+            return data.blocked
+                ? t(
+                      'Your appointment with :name on :when was closed because you did not show up. You have not shown up to :limit appointments, so your account has been blocked.',
+                      { name, when, limit: NO_SHOW_LIMIT },
+                  )
+                : t(
+                      'Your appointment with :name on :when was closed because you did not show up. That is :count of :limit, and your account is blocked after :limit.',
+                      { name, when, count: data.no_shows ?? 1, limit: NO_SHOW_LIMIT },
+                  );
     }
 }

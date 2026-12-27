@@ -14,6 +14,8 @@ type AppointmentNotice struct {
 	Line    string
 	Note    string // the customer's note, when there is one
 	Button  string
+	// ReviewVendorID, when set, makes the button open that vendor's page, where the customer reviews them.
+	ReviewVendorID int64
 }
 
 func (m AppointmentNotice) Build(ctx context.Context) mail.Message {

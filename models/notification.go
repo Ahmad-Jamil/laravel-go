@@ -12,6 +12,8 @@ const (
 	NotificationBooked      = "appointment.booked"
 	NotificationRescheduled = "appointment.rescheduled"
 	NotificationCancelled   = "appointment.cancelled"
+	NotificationCompleted   = "appointment.completed" // the vendor closed it as done: asks for a review
+	NotificationNoShow      = "appointment.no_show"   // the vendor closed it as not shown up
 
 	AudienceVendor   = "vendor"
 	AudienceCustomer = "customer"
@@ -22,10 +24,13 @@ const (
 type NotificationData struct {
 	CustomerName string     `json:"customer_name"`
 	VendorName   string     `json:"vendor_name"`
+	VendorID     int64      `json:"vendor_id,omitempty"`
 	StartsAt     time.Time  `json:"starts_at"`
 	OldStartsAt  *time.Time `json:"old_starts_at,omitempty"` // rescheduled only
 	Timezone     string     `json:"timezone"`
-	Note         *string    `json:"note,omitempty"` // booked only
+	Note         *string    `json:"note,omitempty"`     // booked only
+	NoShows      int        `json:"no_shows,omitempty"` // no_show only: the customer's no-shows so far
+	Blocked      bool       `json:"blocked,omitempty"`  // no_show only: this one blocked the customer's account
 }
 
 // Notification tells a user that an appointment changed. Audience is the side

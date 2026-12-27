@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/console"
@@ -45,7 +46,8 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 		})
 	}
 
-	if _, err := create("Customer Carla", "customer@example.test"); err != nil {
+	customer, err := create("Customer Carla", "customer@example.test")
+	if err != nil {
 		return err
 	}
 
@@ -61,7 +63,11 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 	if err != nil {
 		return err
 	}
-	if err := createVendor(ctx, owner); err != nil {
+	vendor, err := createVendor(ctx, owner)
+	if err != nil {
+		return err
+	}
+	if err := startedAppointments(ctx, vendor, customer); err != nil {
 		return err
 	}
 
@@ -79,18 +85,18 @@ func preferArabic(ctx context.Context, user models.User) error {
 	return model.Create(ctx, &models.Profile{UserID: user.ID, LanguageID: &language.ID})
 }
 
-func createVendor(ctx context.Context, owner models.User) error {
+func createVendor(ctx context.Context, owner models.User) (models.Vendor, error) {
 	category, err := model.Query[models.Category]().WhereEq("name", "Plumbing").First(ctx)
 	if err != nil {
-		return err
+		return models.Vendor{}, err
 	}
 	country, err := model.Query[models.Country]().WhereEq("country_code", "GR").First(ctx)
 	if err != nil {
-		return err
+		return models.Vendor{}, err
 	}
 	language, err := model.Query[models.Language]().WhereEq("code", "en").First(ctx)
 	if err != nil {
-		return err
+		return models.Vendor{}, err
 	}
 
 	now := date.Now(ctx)
@@ -114,7 +120,7 @@ func createVendor(ctx context.Context, owner models.User) error {
 		Timezone:        &timezone,
 	}
 
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		if err := model.Create(ctx, &vendor); err != nil {
 			return err
 		}
@@ -133,6 +139,26 @@ func createVendor(ctx context.Context, owner models.User) error {
 
 		return model.CreateMany(ctx, hours)
 	})
+
+	return vendor, err
+}
+
+// startedAppointments books the customer with the vendor at times that have already come, so the
+// browser tests can close them as done or not shown up. They are 2, 3 and 4 hours before now.
+func startedAppointments(ctx context.Context, vendor models.Vendor, customer models.User) error {
+	now := date.Now(ctx).UTC().Truncate(time.Hour)
+
+	var started []models.Appointment
+	for _, hours := range []int{2, 3, 4} {
+		start := now.Add(-time.Duration(hours) * time.Hour)
+		started = append(started, models.Appointment{
+			VendorID: vendor.ID, UserID: customer.ID,
+			StartsAt: start, EndsAt: start.Add(30 * time.Minute),
+			Status: models.AppointmentBooked, BookedStartsAt: &start,
+		})
+	}
+
+	return model.CreateMany(ctx, started)
 }
 
 var _ laravel.Command = (*E2ESeed)(nil)

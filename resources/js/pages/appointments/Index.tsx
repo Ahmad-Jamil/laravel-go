@@ -6,7 +6,7 @@ import AppointmentList from '../../components/AppointmentList';
 import { TabList, TabPanel } from '../../components/Tabs';
 import { Notice } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import type { AppointmentItem } from '../../lib/appointments';
+import { needsOutcome, type AppointmentItem } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
 
 type Section = { upcoming: AppointmentItem[]; past: AppointmentItem[] };
@@ -74,6 +74,8 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
               .join()
         : '';
 
+    const toClose = booked_with_me ? booked_with_me.past.filter(needsOutcome).length : 0;
+
     return (
         <AppLayout width="form">
             <Head title={t('My appointments')} />
@@ -89,7 +91,10 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
                         active={active}
                         onChange={choose}
                         tabs={[
-                            { id: 'with-me', label: `${t('Booked with me')} (${booked_with_me.upcoming.length})` },
+                            {
+                                id: 'with-me',
+                                label: `${t('Booked with me')} (${booked_with_me.upcoming.length})${toClose > 0 ? ` · ${t(':count to close', { count: toClose })}` : ''}`,
+                            },
                             { id: 'by-me', label: `${t('I booked')} (${booked_by_me.upcoming.length})` },
                         ]}
                     />
@@ -131,7 +136,7 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
                                     {shown === 'calendar' && calendar ? (
                                         <AppointmentCalendar timezone={calendar.timezone} refreshKey={refreshKey} />
                                     ) : (
-                                        <AppointmentList {...booked_with_me} canReschedule nested />
+                                        <AppointmentList {...booked_with_me} canReschedule canClose nested />
                                     )}
                                 </div>
                             </section>

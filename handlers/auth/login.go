@@ -6,6 +6,7 @@ import (
 
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/validation"
@@ -56,6 +57,14 @@ func StoreLogin(r *web.Request) *web.Response {
 
 	// 3. Retrieve authenticated user
 	user := r.User[models.User]()
+
+	if user.BlockedAt != nil {
+		if err := laravelauth.Logout(r); err != nil {
+			return web.Fail(err)
+		}
+
+		return web.Invalid("email", lang.Get(r, blockedMessage))
+	}
 
 	// 4. Record login history
 	recordLogin(r, user.ID)

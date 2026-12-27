@@ -1,3 +1,5 @@
+import { router } from '@inertiajs/react';
+
 export type AppointmentItem = {
     id: number;
     vendor_id: number;
@@ -5,7 +7,7 @@ export type AppointmentItem = {
     starts_at: string;
     ends_at: string;
     timezone: string;
-    status: 'booked' | 'cancelled';
+    status: 'booked' | 'cancelled' | 'completed' | 'no_show';
     cancelled_by: 'user' | 'vendor' | null;
     note: string | null;
     /** The customer's own reminder, in minutes before the start. Only on the appointments they booked. */
@@ -60,4 +62,35 @@ export function momentPart(
     locale?: string,
 ): string {
     return new Intl.DateTimeFormat(locale, { ...options, timeZone: timezone }).format(new Date(iso));
+}
+
+/** How many "Not shown up" outcomes block a customer's account. Keep in step with models.NoShowLimit. */
+export const NO_SHOW_LIMIT = 3;
+
+export const NO_SHOW_WARNING =
+    'The customer is told on the website and by email. After :count of these their account is blocked.';
+
+export type Outcome = 'completed' | 'no_show';
+
+/** A booked appointment whose time has come, so the vendor can say what happened. */
+export function needsOutcome(item: AppointmentItem): boolean {
+    return item.status === 'booked' && new Date(item.starts_at) <= new Date();
+}
+
+/** The vendor closes an appointment as done or not shown up. */
+export function closeAppointment(
+    item: AppointmentItem,
+    outcome: Outcome,
+    pageUrl: string,
+    options: { onSuccess?: () => void; onFinish?: () => void } = {},
+) {
+    router.put(
+        keepView(`/appointments/${item.id}/outcome`, pageUrl),
+        { outcome },
+        {
+            preserveScroll: true,
+            preserveState: true,
+            ...options,
+        },
+    );
 }

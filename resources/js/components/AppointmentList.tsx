@@ -1,8 +1,9 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { keepView, momentPart, reminderLabel } from '../lib/appointments';
+import { closeAppointment, keepView, momentPart, needsOutcome, reminderLabel } from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
+import { NO_SHOW_LIMIT, NO_SHOW_WARNING } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import SlotPicker from './SlotPicker';
 import { Button, ConfirmDialog } from './ui';
@@ -84,6 +85,15 @@ export function Details({ item }: { item: AppointmentItem }) {
                     {t('Reminder')}: {reminderLabel(t, item.reminder_minutes)}
                 </p>
             )}
+            {(item.status === 'completed' || item.status === 'no_show') && (
+                <p
+                    className={`mt-2 inline-block rounded-full px-3 py-1 text-sm font-semibold ${
+                        item.status === 'completed' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
+                    }`}
+                >
+                    {item.status === 'completed' ? t('Done') : t('Not shown up')}
+                </p>
+            )}
             {item.status === 'cancelled' && (
                 <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
                     {cancelledLabel}
@@ -97,10 +107,13 @@ export function Details({ item }: { item: AppointmentItem }) {
 export function Row({
     item,
     canReschedule,
+    canClose = false,
     upcoming,
 }: {
     item: AppointmentItem;
     canReschedule: boolean;
+    /** The vendor may say what happened at an appointment whose time has come. */
+    canClose?: boolean;
     upcoming: boolean;
 }) {
     const t = useTranslate();
@@ -110,6 +123,7 @@ export function Row({
     const [moving, setMoving] = useState(false);
     const [confirming, setConfirming] = useState(false);
     const [processing, setProcessing] = useState(false);
+    const [absent, setAbsent] = useState(false);
 
     const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
     const cancelled = item.status === 'cancelled';
@@ -130,6 +144,21 @@ export function Row({
                 <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3 border-s-2 border-dashed border-line px-4 py-4 sm:px-5">
                     <Details item={item} />
 
+                    {canClose && needsOutcome(item) && (
+                        <div className="flex gap-2">
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => closeAppointment(item, 'completed', url)}
+                            >
+                                {t('Done')}
+                            </Button>
+                            <Button variant="danger" size="sm" onClick={() => setAbsent(true)}>
+                                {t('Not shown up')}
+                            </Button>
+                        </div>
+                    )}
+
                     {upcoming && (
                         <div className="flex gap-2">
                             {canReschedule && (
@@ -148,6 +177,24 @@ export function Row({
             <div className={moving ? 'px-5 pb-5' : undefined}>
                 {moving && <Reschedule item={item} onDone={() => setMoving(false)} />}
             </div>
+
+            <ConfirmDialog
+                open={absent}
+                title={t('Mark as not shown up?')}
+                description={t(NO_SHOW_WARNING, { count: NO_SHOW_LIMIT })}
+                confirmLabel={t('Not shown up')}
+                processing={processing}
+                onCancel={() => setAbsent(false)}
+                onConfirm={() => {
+                    setProcessing(true);
+                    closeAppointment(item, 'no_show', url, {
+                        onFinish: () => {
+                            setProcessing(false);
+                            setAbsent(false);
+                        },
+                    });
+                }}
+            />
 
             <ConfirmDialog
                 open={confirming}
@@ -177,19 +224,35 @@ export default function AppointmentList({
     upcoming,
     past,
     canReschedule,
+    canClose = false,
     nested = false,
 }: {
     upcoming: AppointmentItem[];
     past: AppointmentItem[];
     canReschedule: boolean;
+    /** Show the vendor's "Needs an outcome" appointments, with their Done and Not shown up buttons. */
+    canClose?: boolean;
     /** Headings sit one level lower when the list is inside a titled section. */
     nested?: boolean;
 }) {
     const t = useTranslate();
     const Heading = nested ? 'h3' : 'h2';
+    const open = canClose ? past.filter(needsOutcome) : [];
+    const closed = canClose ? past.filter((item) => !needsOutcome(item)) : past;
 
     return (
         <div className="space-y-10">
+            {open.length > 0 && (
+                <section>
+                    <Heading className="font-display text-2xl font-bold">{t('Needs an outcome')}</Heading>
+                    <ul className="mt-4 space-y-3">
+                        {open.map((item) => (
+                            <Row key={item.id} item={item} canReschedule={false} canClose upcoming={false} />
+                        ))}
+                    </ul>
+                </section>
+            )}
+
             {upcoming.length > 0 && (
                 <section>
                     <Heading className="font-display text-2xl font-bold">{t('Upcoming')}</Heading>
@@ -207,11 +270,11 @@ export default function AppointmentList({
                 </p>
             )}
 
-            {past.length > 0 && (
+            {closed.length > 0 && (
                 <section>
                     <Heading className="font-display text-2xl font-bold">{t('Past and cancelled')}</Heading>
                     <ul className="mt-4 space-y-3">
-                        {past.map((item) => (
+                        {closed.map((item) => (
                             <Row key={item.id} item={item} canReschedule={false} upcoming={false} />
                         ))}
                     </ul>

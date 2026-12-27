@@ -18,6 +18,7 @@ import (
 	"app/database/migrations"
 	"app/database/schema"
 	"app/database/seeders"
+	authhandlers "app/handlers/auth"
 	"app/jobs"
 	applang "app/lang"
 	"app/listeners"
@@ -41,6 +42,8 @@ func Options() laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(auth.Session[models.User]{})
+
+			m.Web.Append(web.MiddlewareFunc(authhandlers.RejectBlocked))
 
 			m.Web.Append(web.MiddlewareFunc(locales.Set))
 

@@ -1,6 +1,8 @@
 package read
 
 import (
+	"fmt"
+
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -37,6 +39,11 @@ func Update(r *web.Request) *web.Response {
 		if err := model.Update(r, &notification, db.Values{"read_at": date.Now(r)}); err != nil {
 			return web.Fail(err)
 		}
+	}
+
+	// A finished appointment asks for a review, which is written on the vendor's page.
+	if notification.Type == models.NotificationCompleted {
+		return web.Redirect(fmt.Sprintf("/vendors/%d", notification.Data.V.VendorID))
 	}
 
 	// A vendor's notification is about their customers' appointments, a customer's about their own.

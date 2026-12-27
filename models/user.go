@@ -20,6 +20,8 @@ type User struct {
 	UpdatedAt       time.Time  `json:"updated_at"`
 	CountryID       *int64     `json:"country_id"`
 	IsAdmin         bool       `json:"is_admin"`
+	// BlockedAt is set when the user reached models.NoShowLimit no-shows. A blocked user cannot log in.
+	BlockedAt *time.Time `json:"blocked_at"`
 }
 
 var _ auth.Authenticatable = User{}

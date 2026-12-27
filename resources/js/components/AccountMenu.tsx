@@ -106,6 +106,11 @@ export default function AccountMenu({ account }: { account: Account }) {
                                 </Link>
                             </li>
                             <li>
+                                <Link href="/admin/blocked-users" className={itemClass} onClick={() => setOpen(false)}>
+                                    {t('Blocked users')}
+                                </Link>
+                            </li>
+                            <li>
                                 <Link href="/admin/categories" className={itemClass} onClick={() => setOpen(false)}>
                                     {t('Manage categories')}
                                 </Link>

@@ -9,6 +9,11 @@ import (
 const (
 	AppointmentBooked    = "booked"
 	AppointmentCancelled = "cancelled"
+	AppointmentCompleted = "completed" // the vendor closed it as "Done"
+	AppointmentNoShow    = "no_show"   // the vendor closed it as "Not shown up"
+
+	// NoShowLimit is how many "Not shown up" outcomes block a customer's account.
+	NoShowLimit = 3
 
 	// ByUser and ByVendor name the party of an appointment who acted on it.
 	ByUser   = "user"
@@ -38,6 +43,7 @@ type Appointment struct {
 	BookedStartsAt *time.Time `json:"-"`
 	// ReminderMinutes is how long before StartsAt the customer wants an email; nil means no reminder.
 	// RemindedAt is set when that email is queued, or when the reminder time had already passed.
+	ClosedAt        *time.Time `json:"-"`
 	ReminderMinutes *int       `json:"-"`
 	RemindedAt      *time.Time `json:"-"`
 	CreatedAt       time.Time  `json:"created_at"`

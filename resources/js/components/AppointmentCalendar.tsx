@@ -1,7 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { AppointmentItem } from '../lib/appointments';
+import { needsOutcome, type AppointmentItem } from '../lib/appointments';
 import {
     clock,
     daysIn,
@@ -201,6 +201,21 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
     }
 }
 
+/** Booked ones are filled, ones that need an outcome are outlined, and closed ones are quiet. */
+function bookingClass(item: AppointmentItem): string {
+    if (item.status === 'completed' || item.status === 'no_show') return 'bg-paper text-muted hover:bg-line';
+    if (needsOutcome(item)) return 'border-2 border-lapis bg-white text-lapis hover:bg-paper';
+
+    return 'bg-lapis text-white hover:bg-lapis-dark';
+}
+
+function statusMark(item: AppointmentItem, t: (text: string) => string): string {
+    if (item.status === 'completed') return ` · ${t('Done')}`;
+    if (item.status === 'no_show') return ` · ${t('Not shown up')}`;
+
+    return needsOutcome(item) ? ` · ${t('Needs an outcome')}` : '';
+}
+
 /** Day and week: a table of time rows, with a column for each day. */
 function TimeGrid({
     data,
@@ -287,7 +302,7 @@ function TimeGrid({
                                 >
                                     {items.map((item) => {
                                         const at = localParts(item.starts_at, data.timezone);
-                                        const label = `${clock(at.minutes)}, ${item.name}`;
+                                        const label = `${clock(at.minutes)}, ${item.name}${statusMark(item, t)}`;
 
                                         return (
                                             <button
@@ -295,9 +310,10 @@ function TimeGrid({
                                                 type="button"
                                                 aria-label={label}
                                                 onClick={(e) => onOpen(item, e.currentTarget)}
-                                                className="block min-h-10 w-full truncate rounded-lg bg-lapis px-2 py-1.5 text-start text-sm font-semibold text-white hover:bg-lapis-dark"
+                                                className={`block min-h-10 w-full truncate rounded-lg px-2 py-1.5 text-start text-sm font-semibold ${bookingClass(item)}`}
                                             >
                                                 {days.length === 1 ? `${clock(at.minutes)} · ${item.name}` : item.name}
+                                                {statusMark(item, t)}
                                             </button>
                                         );
                                     })}

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/event"
 	"go.laravel.com/model"
@@ -93,6 +94,54 @@ func CancelAppointment(ctx context.Context, appointment *models.Appointment, can
 	announce(ctx, events.AppointmentCancelled{AppointmentID: appointment.ID, By: cancelledBy})
 
 	return nil
+}
+
+// ErrNotClosable means the appointment cannot be closed: it is not booked, or has not started.
+var ErrNotClosable = errors.New("the appointment cannot be closed")
+
+// CloseAppointment records what happened at a booked appointment that has started: outcome is
+// models.AppointmentCompleted or models.AppointmentNoShow. The outcome is final. A customer whose
+// no-shows reach models.NoShowLimit is blocked from logging in.
+func CloseAppointment(ctx context.Context, appointment *models.Appointment, outcome string) error {
+	now := date.Now(ctx)
+	if appointment.Status != models.AppointmentBooked || appointment.StartsAt.After(now) {
+		return ErrNotClosable
+	}
+
+	err := model.Update(ctx, appointment, db.Values{"status": outcome, "closed_at": now})
+	if err != nil {
+		return err
+	}
+
+	blocked := false
+	if outcome == models.AppointmentNoShow {
+		blocked, err = blockAfterNoShows(ctx, appointment.UserID, now)
+		if err != nil {
+			slog.ErrorContext(ctx, "customer not blocked after no-show", "user", appointment.UserID, "error", err)
+		}
+	}
+
+	announce(ctx, events.AppointmentClosed{AppointmentID: appointment.ID, Outcome: outcome, Blocked: blocked})
+
+	return nil
+}
+
+// blockAfterNoShows blocks the user when their no-shows reach the limit, and says whether this call did.
+func blockAfterNoShows(ctx context.Context, userID int64, now time.Time) (bool, error) {
+	count, err := model.Query[models.Appointment]().
+		WhereEq("user_id", userID).
+		WhereEq("status", models.AppointmentNoShow).
+		Count(ctx)
+	if err != nil || count < models.NoShowLimit {
+		return false, err
+	}
+
+	changed, err := model.Query[models.User]().
+		WhereEq("id", userID).
+		WhereNull("blocked_at").
+		Update(ctx, db.Values{"blocked_at": now})
+
+	return changed > 0, err
 }
 
 // announce tells the listeners what happened. The change is already saved, so a

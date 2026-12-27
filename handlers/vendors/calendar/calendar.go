@@ -66,7 +66,7 @@ func Index(r *web.Request) *web.Response {
 
 	booked, err := model.Query[models.Appointment]().
 		WhereEq("vendor_id", vendor.ID).
-		WhereEq("status", models.AppointmentBooked).
+		WhereIn("status", []string{models.AppointmentBooked, models.AppointmentCompleted, models.AppointmentNoShow}).
 		WhereGe("starts_at", first.UTC()).
 		WhereLt("starts_at", after.UTC()).
 		With("vendor", "user").

@@ -98,7 +98,7 @@ test('a vendor has two tabs: appointments booked with me, and appointments I boo
     await vendor.goto('/appointments?tab=with-me&view=list');
     await vendor.waitForLoadState('networkidle');
 
-    const withMeTab = vendor.getByRole('tab', { name: /^Booked with me \(\d+\)$/ });
+    const withMeTab = vendor.getByRole('tab', { name: /^Booked with me \(\d+\)/ });
     const byMeTab = vendor.getByRole('tab', { name: /^I booked \(\d+\)$/ });
     await expect(withMeTab).toHaveAttribute('aria-selected', 'true');
 

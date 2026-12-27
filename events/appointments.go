@@ -26,3 +26,12 @@ type AppointmentCancelled struct {
 type AppointmentReminderDue struct {
 	AppointmentID int64
 }
+
+// AppointmentClosed is raised when the vendor records what happened at a started appointment.
+// Outcome is models.AppointmentCompleted or models.AppointmentNoShow. Blocked is true when
+// this no-show was the one that blocked the customer's account.
+type AppointmentClosed struct {
+	AppointmentID int64
+	Outcome       string
+	Blocked       bool
+}
