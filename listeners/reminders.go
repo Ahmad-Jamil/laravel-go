@@ -26,9 +26,13 @@ func RemindCustomer(ctx context.Context, e events.AppointmentReminderDue) error 
 		return nil
 	}
 
-	code, err := locales.Preferred(ctx, appointment.UserID)
+	if appointment.User == nil {
+		return nil
+	}
+
+	code, err := locales.Preferred(ctx, appointment.User.ID)
 	if err != nil {
-		slog.ErrorContext(ctx, "customer language not found", "user", appointment.UserID, "error", err)
+		slog.ErrorContext(ctx, "customer language not found", "user", appointment.User.ID, "error", err)
 	}
 	ctx = lang.WithLocale(ctx, code)
 

@@ -51,6 +51,10 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
+	if err := giveCustomerAPhone(ctx, customer); err != nil {
+		return err
+	}
+
 	arabic, err := create("Arabic Amal", "arabic@example.test")
 	if err != nil {
 		return err
@@ -74,6 +78,23 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 	c.Successf("Created customer@example.test, arabic@example.test and vendor@example.test, all with the password %s.", E2EPassword)
 
 	return nil
+}
+
+// CustomerPhone is the phone on the seeded customer's profile, in Greece, which a vendor can find them by.
+const CustomerPhone = "6900000001"
+
+func giveCustomerAPhone(ctx context.Context, customer models.User) error {
+	country, err := model.Query[models.Country]().WhereEq("country_code", "GR").First(ctx)
+	if err != nil {
+		return err
+	}
+
+	phone := CustomerPhone
+	if err := model.Update(ctx, &customer, db.Values{"country_id": country.ID}); err != nil {
+		return err
+	}
+
+	return model.Create(ctx, &models.Profile{UserID: customer.ID, Phone: &phone})
 }
 
 func preferArabic(ctx context.Context, user models.User) error {
@@ -152,7 +173,7 @@ func startedAppointments(ctx context.Context, vendor models.Vendor, customer mod
 	for _, hours := range []int{2, 3, 4} {
 		start := now.Add(-time.Duration(hours) * time.Hour)
 		started = append(started, models.Appointment{
-			VendorID: vendor.ID, UserID: customer.ID,
+			VendorID: vendor.ID, UserID: &customer.ID, BookedBy: models.BookedByUser, ConfirmedAt: &start,
 			StartsAt: start, EndsAt: start.Add(30 * time.Minute),
 			Status: models.AppointmentBooked, BookedStartsAt: &start,
 		})

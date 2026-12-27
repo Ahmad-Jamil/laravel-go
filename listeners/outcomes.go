@@ -28,6 +28,11 @@ func NotifyClosed(ctx context.Context, e events.AppointmentClosed) error {
 		return nil
 	}
 
+	// A customer of the vendor who has no account has no one to tell.
+	if appointment.User == nil {
+		return nil
+	}
+
 	data := models.NotificationData{
 		CustomerName: appointment.User.Name,
 		VendorName:   appointment.Vendor.Name,
@@ -42,16 +47,16 @@ func NotifyClosed(ctx context.Context, e events.AppointmentClosed) error {
 		kind = models.NotificationNoShow
 
 		data.NoShows, err = model.Query[models.Appointment]().
-			WhereEq("user_id", appointment.UserID).
+			WhereEq("user_id", appointment.User.ID).
 			WhereEq("status", models.AppointmentNoShow).
 			Count(ctx)
 		if err != nil {
-			slog.ErrorContext(ctx, "no-show count failed", "user", appointment.UserID, "error", err)
+			slog.ErrorContext(ctx, "no-show count failed", "user", appointment.User.ID, "error", err)
 		}
 	}
 
 	err = model.Create(ctx, &models.Notification{
-		UserID:        appointment.UserID,
+		UserID:        appointment.User.ID,
 		Type:          kind,
 		Audience:      models.AudienceCustomer,
 		AppointmentID: &appointment.ID,
@@ -61,9 +66,9 @@ func NotifyClosed(ctx context.Context, e events.AppointmentClosed) error {
 		slog.ErrorContext(ctx, "closing notification not saved", "appointment", appointment.ID, "error", err)
 	}
 
-	code, err := locales.Preferred(ctx, appointment.UserID)
+	code, err := locales.Preferred(ctx, appointment.User.ID)
 	if err != nil {
-		slog.ErrorContext(ctx, "customer language not found", "user", appointment.UserID, "error", err)
+		slog.ErrorContext(ctx, "customer language not found", "user", appointment.User.ID, "error", err)
 	}
 	ctx = lang.WithLocale(ctx, code)
 

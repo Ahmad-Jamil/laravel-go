@@ -45,7 +45,7 @@ func NotifyCancelled(ctx context.Context, e events.AppointmentCancelled) error {
 func notify(ctx context.Context, appointmentID int64, kind, by string, oldStartsAt *time.Time) {
 	appointment, err := model.Query[models.Appointment]().
 		WhereEq("id", appointmentID).
-		With("vendor", "user").
+		With("vendor", "user", "vendor_customer").
 		First(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "notification skipped: appointment not found", "appointment", appointmentID, "error", err)
@@ -53,7 +53,7 @@ func notify(ctx context.Context, appointmentID int64, kind, by string, oldStarts
 	}
 
 	data := models.NotificationData{
-		CustomerName: appointment.User.Name,
+		CustomerName: appointment.CustomerName(),
 		VendorName:   appointment.Vendor.Name,
 		StartsAt:     appointment.StartsAt.UTC(),
 		Timezone:     zoneOf(*appointment.Vendor),
@@ -67,7 +67,12 @@ func notify(ctx context.Context, appointmentID int64, kind, by string, oldStarts
 	// The vendor's side is told about what the user did, the user's side about what the vendor did.
 	audience, recipientID, to := models.AudienceVendor, appointment.Vendor.UserID, mail.To(*appointment.Vendor)
 	if by == models.ByVendor {
-		audience, recipientID, to = models.AudienceCustomer, appointment.UserID, mail.To(*appointment.User)
+		// A customer of the vendor who has no account has no one to tell.
+		if appointment.User == nil {
+			return
+		}
+
+		audience, recipientID, to = models.AudienceCustomer, appointment.User.ID, mail.To(*appointment.User)
 	}
 
 	err = model.Create(ctx, &models.Notification{

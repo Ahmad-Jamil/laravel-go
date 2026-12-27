@@ -25,6 +25,10 @@ type Item struct {
 	Status      string    `json:"status"`
 	CancelledBy *string   `json:"cancelled_by"`
 	Note        *string   `json:"note"`
+	// BookedBy is models.BookedByUser, or models.BookedByVendor for a customer who phoned. Confirmed is
+	// whether the customer made or confirmed it.
+	BookedBy  string `json:"booked_by"`
+	Confirmed bool   `json:"confirmed"`
 	// ReminderMinutes is the customer's own reminder, and is left out of what vendors see.
 	ReminderMinutes *int `json:"reminder_minutes,omitempty"`
 }
@@ -43,7 +47,7 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 	coming, err := query().
 		WhereEq("status", models.AppointmentBooked).
 		WhereGt("starts_at", now).
-		With("vendor", "user").
+		With("vendor", "user", "vendor_customer").
 		OrderBy("starts_at").
 		OrderBy("id").
 		Get(ctx)
@@ -55,7 +59,7 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 		WhereGroup(func(q *model.Builder[models.Appointment]) *model.Builder[models.Appointment] {
 			return q.WhereLe("starts_at", now).OrWhereEq("status", models.AppointmentCancelled)
 		}).
-		With("vendor", "user").
+		With("vendor", "user", "vendor_customer").
 		OrderByDesc("starts_at").
 		OrderByDesc("id").
 		Limit(pastLimit).
@@ -84,6 +88,8 @@ func Items(appointments []models.Appointment, label func(models.Appointment) str
 			Status:      appointment.Status,
 			CancelledBy: appointment.CancelledBy,
 			Note:        appointment.Note,
+			BookedBy:    appointment.BookedBy,
+			Confirmed:   appointment.ConfirmedAt != nil,
 		}
 	}
 

@@ -28,9 +28,10 @@ type NotificationData struct {
 	StartsAt     time.Time  `json:"starts_at"`
 	OldStartsAt  *time.Time `json:"old_starts_at,omitempty"` // rescheduled only
 	Timezone     string     `json:"timezone"`
-	Note         *string    `json:"note,omitempty"`     // booked only
-	NoShows      int        `json:"no_shows,omitempty"` // no_show only: the customer's no-shows so far
-	Blocked      bool       `json:"blocked,omitempty"`  // no_show only: this one blocked the customer's account
+	Note         *string    `json:"note,omitempty"`      // booked only
+	ByVendor     bool       `json:"by_vendor,omitempty"` // booked: the vendor booked it for the customer
+	NoShows      int        `json:"no_shows,omitempty"`  // no_show only: the customer's no-shows so far
+	Blocked      bool       `json:"blocked,omitempty"`   // no_show only: this one blocked the customer's account
 }
 
 // Notification tells a user that an appointment changed. Audience is the side

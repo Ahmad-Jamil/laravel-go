@@ -20,6 +20,7 @@ export type NotificationItem = {
         note?: string;
         no_shows?: number;
         blocked?: boolean;
+        by_vendor?: boolean;
     };
     read: boolean;
     created_at: string;
@@ -39,7 +40,12 @@ export function describe(item: NotificationItem, t: Translate, locale: string): 
 
     switch (item.type) {
         case 'appointment.booked':
-            return t(':name booked :when.', { name, when });
+            return data.by_vendor && !asVendor
+                ? t(':name booked an appointment for you on :when. If it is not yours, you can cancel it.', {
+                      name,
+                      when,
+                  })
+                : t(':name booked :when.', { name, when });
         case 'appointment.rescheduled':
             return t(
                 asVendor

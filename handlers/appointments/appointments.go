@@ -108,7 +108,7 @@ func Index(r *web.Request) *web.Response {
 			func() *model.Builder[models.Appointment] {
 				return model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID)
 			},
-			func(a models.Appointment) string { return a.User.Name },
+			func(a models.Appointment) string { return a.CustomerName() },
 		)
 		if err != nil {
 			return web.Fail(err)
@@ -216,10 +216,10 @@ func Destroy(r *web.Request) *web.Response {
 // party is models.ByUser for the user who booked the appointment, models.ByVendor
 // for the owner of its vendor, and empty for anyone else. The vendor must be loaded.
 func party(appointment models.Appointment, userID int64) string {
-	switch userID {
-	case appointment.UserID:
+	if appointment.UserID != nil && *appointment.UserID == userID {
 		return models.ByUser
-	case appointment.Vendor.UserID:
+	}
+	if appointment.Vendor.UserID == userID {
 		return models.ByVendor
 	}
 

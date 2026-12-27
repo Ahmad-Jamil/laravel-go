@@ -16,11 +16,14 @@ function localDate(offsetDays: number, timezone: string): string {
 /** Picks a day, lists the vendor's free slots for it and reports the chosen start time. */
 export default function SlotPicker({
     vendorId,
+    slotsUrl = `/vendors/${vendorId}/slots`,
     timezone,
     value,
     onChange,
 }: {
     vendorId: number;
+    /** Where the free slots of a day come from. A vendor books its own slots from a different address. */
+    slotsUrl?: string;
     timezone: string;
     value: string;
     onChange: (startsAt: string) => void;
@@ -37,7 +40,7 @@ export default function SlotPicker({
 
         const controller = new AbortController();
 
-        fetch(`/vendors/${vendorId}/slots?date=${day}`, {
+        fetch(`${slotsUrl}?date=${day}`, {
             headers: { Accept: 'application/json' },
             signal: controller.signal,
         })
@@ -46,7 +49,7 @@ export default function SlotPicker({
             .catch(() => undefined);
 
         return () => controller.abort();
-    }, [day, vendorId]);
+    }, [day, slotsUrl]);
 
     const pickDay = (next: string) => {
         setSlots(null);

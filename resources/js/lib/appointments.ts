@@ -12,6 +12,10 @@ export type AppointmentItem = {
     note: string | null;
     /** The customer's own reminder, in minutes before the start. Only on the appointments they booked. */
     reminder_minutes?: number | null;
+    /** 'vendor' when the vendor booked it for a customer who phoned. */
+    booked_by: 'user' | 'vendor';
+    /** Whether the customer made or confirmed it. */
+    confirmed: boolean;
 };
 
 /** The minutes before an appointment that a customer can ask for an email reminder. Keep in step with models.ReminderChoices. */

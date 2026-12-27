@@ -69,7 +69,7 @@ func Index(r *web.Request) *web.Response {
 		WhereIn("status", []string{models.AppointmentBooked, models.AppointmentCompleted, models.AppointmentNoShow}).
 		WhereGe("starts_at", first.UTC()).
 		WhereLt("starts_at", after.UTC()).
-		With("vendor", "user").
+		With("vendor", "user", "vendor_customer").
 		OrderBy("starts_at").
 		OrderBy("id").
 		Get(r)
@@ -107,6 +107,6 @@ func Index(r *web.Request) *web.Response {
 		"slot_minutes": vendor.SlotMinutes,
 		"hours":        hours,
 		"days_off":     daysOff,
-		"appointments": appointments.Items(booked, func(a models.Appointment) string { return a.User.Name }),
+		"appointments": appointments.Items(booked, func(a models.Appointment) string { return a.CustomerName() }),
 	})
 }

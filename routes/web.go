@@ -17,6 +17,7 @@ import (
 	"app/handlers/admin/disabledvendors"
 	"app/handlers/admin/platformvendors"
 	"app/handlers/appointments"
+	"app/handlers/appointments/confirmation"
 	"app/handlers/appointments/outcome"
 	"app/handlers/auth"
 	"app/handlers/home"
@@ -29,8 +30,10 @@ import (
 	"app/handlers/publicvendors"
 	"app/handlers/terms"
 	"app/handlers/vendors"
+	vendorappointments "app/handlers/vendors/appointments"
 	"app/handlers/vendors/availability"
 	"app/handlers/vendors/calendar"
+	"app/handlers/vendors/customers"
 	"app/handlers/vendors/daysoff"
 	"app/handlers/vendors/settings"
 	"app/handlers/vendors/verification"
@@ -90,6 +93,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Get("/appointments", appointments.Index).Name("appointments.index")
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
+		route.Put("/appointments/{id}/confirmation", confirmation.Update).Name("appointments.confirmation.update")
 		route.Put("/appointments/{id}/outcome", outcome.Update).Name("appointments.outcome.update")
 
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
@@ -109,6 +113,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
 			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
 			route.Get("/vendor/calendar", calendar.Index).Name("vendor.calendar.index")
+
+			route.Get("/vendor/slots", vendorslots.Own).Name("vendor.slots.index")
+			route.Get("/vendor/customers", customers.Index).Name("vendor.customers.index").Middleware(
+				middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "vendor-customers"},
+			)
+			route.Get("/vendor/appointments/create", vendorappointments.Create).Name("vendor.appointments.create")
+			route.Post("/vendor/appointments", vendorappointments.Store).Name("vendor.appointments.store")
 
 			route.Post("/vendor/days-off", daysoff.Store).Name("vendor.days-off.store")
 			route.Delete("/vendor/days-off/{id}", daysoff.Destroy).Name("vendor.days-off.destroy")

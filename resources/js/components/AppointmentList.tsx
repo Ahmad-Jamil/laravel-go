@@ -94,6 +94,7 @@ export function Details({ item }: { item: AppointmentItem }) {
                     {item.status === 'completed' ? t('Done') : t('Not shown up')}
                 </p>
             )}
+            {item.booked_by === 'vendor' && <p className="mt-1 text-sm text-muted">{t('Booked by the vendor')}</p>}
             {item.status === 'cancelled' && (
                 <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
                     {cancelledLabel}
@@ -108,12 +109,15 @@ export function Row({
     item,
     canReschedule,
     canClose = false,
+    customer = false,
     upcoming,
 }: {
     item: AppointmentItem;
     canReschedule: boolean;
     /** The vendor may say what happened at an appointment whose time has come. */
     canClose?: boolean;
+    /** The list is the customer's own, where an appointment the vendor booked can be confirmed or refused. */
+    customer?: boolean;
     upcoming: boolean;
 }) {
     const t = useTranslate();
@@ -124,6 +128,7 @@ export function Row({
     const [confirming, setConfirming] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [absent, setAbsent] = useState(false);
+    const [refusing, setRefusing] = useState(false);
 
     const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
     const cancelled = item.status === 'cancelled';
@@ -159,6 +164,23 @@ export function Row({
                         </div>
                     )}
 
+                    {customer && upcoming && item.booked_by === 'vendor' && !item.confirmed && (
+                        <div className="flex gap-2">
+                            <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() =>
+                                    router.put(`/appointments/${item.id}/confirmation`, {}, { preserveScroll: true })
+                                }
+                            >
+                                {t('Confirm')}
+                            </Button>
+                            <Button variant="danger" size="sm" onClick={() => setRefusing(true)}>
+                                {t('This is not mine')}
+                            </Button>
+                        </div>
+                    )}
+
                     {upcoming && (
                         <div className="flex gap-2">
                             {canReschedule && (
@@ -177,6 +199,26 @@ export function Row({
             <div className={moving ? 'px-5 pb-5' : undefined}>
                 {moving && <Reschedule item={item} onDone={() => setMoving(false)} />}
             </div>
+
+            <ConfirmDialog
+                open={refusing}
+                title={t('Is this appointment not yours?')}
+                description={t('It is cancelled and the vendor is told.')}
+                confirmLabel={t('Cancel appointment')}
+                processing={processing}
+                onCancel={() => setRefusing(false)}
+                onConfirm={() => {
+                    setProcessing(true);
+                    router.delete(keepView(`/appointments/${item.id}`, url), {
+                        preserveScroll: true,
+                        preserveState: true,
+                        onFinish: () => {
+                            setProcessing(false);
+                            setRefusing(false);
+                        },
+                    });
+                }}
+            />
 
             <ConfirmDialog
                 open={absent}
@@ -225,6 +267,7 @@ export default function AppointmentList({
     past,
     canReschedule,
     canClose = false,
+    customer = false,
     nested = false,
 }: {
     upcoming: AppointmentItem[];
@@ -232,6 +275,8 @@ export default function AppointmentList({
     canReschedule: boolean;
     /** Show the vendor's "Needs an outcome" appointments, with their Done and Not shown up buttons. */
     canClose?: boolean;
+    /** The list is the customer's own. */
+    customer?: boolean;
     /** Headings sit one level lower when the list is inside a titled section. */
     nested?: boolean;
 }) {
@@ -258,7 +303,7 @@ export default function AppointmentList({
                     <Heading className="font-display text-2xl font-bold">{t('Upcoming')}</Heading>
                     <ul className="mt-4 space-y-3">
                         {upcoming.map((item) => (
-                            <Row key={item.id} item={item} canReschedule={canReschedule} upcoming />
+                            <Row key={item.id} item={item} canReschedule={canReschedule} customer={customer} upcoming />
                         ))}
                     </ul>
                 </section>

@@ -9,4 +9,5 @@ var All = []laravel.Listener{
 	laravel.Listen(NotifyCancelled),
 	laravel.Listen(RemindCustomer),
 	laravel.Listen(NotifyClosed),
+	laravel.Listen(NotifyBookedByVendor),
 }

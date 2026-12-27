@@ -1,10 +1,10 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import AppointmentCalendar from '../../components/AppointmentCalendar';
 import AppointmentList from '../../components/AppointmentList';
 import { TabList, TabPanel } from '../../components/Tabs';
-import { Notice } from '../../components/ui';
+import { buttonClass, Notice } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { needsOutcome, type AppointmentItem } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
@@ -108,29 +108,35 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
                                 <p className="mt-1 text-base text-muted">
                                     {t('Appointments customers booked with your vendor.')}
                                 </p>
-                                <div className="mt-4" role="group" aria-label={t('Show as')}>
-                                    <div className="inline-flex overflow-hidden rounded-lg border border-edge">
-                                        {(
-                                            [
-                                                ['calendar', t('Calendar')],
-                                                ['list', t('List')],
-                                            ] as ['list' | 'calendar', string][]
-                                        ).map(([value, label]) => (
-                                            <button
-                                                key={value}
-                                                type="button"
-                                                aria-pressed={shown === value}
-                                                onClick={() => chooseView(value)}
-                                                className={`min-h-10 px-4 text-sm font-semibold ${
-                                                    shown === value
-                                                        ? 'bg-lapis text-white'
-                                                        : 'bg-white text-ink hover:bg-paper'
-                                                }`}
-                                            >
-                                                {label}
-                                            </button>
-                                        ))}
+                                <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                                    <div role="group" aria-label={t('Show as')}>
+                                        <div className="inline-flex overflow-hidden rounded-lg border border-edge">
+                                            {(
+                                                [
+                                                    ['calendar', t('Calendar')],
+                                                    ['list', t('List')],
+                                                ] as ['list' | 'calendar', string][]
+                                            ).map(([value, label]) => (
+                                                <button
+                                                    key={value}
+                                                    type="button"
+                                                    aria-pressed={shown === value}
+                                                    onClick={() => chooseView(value)}
+                                                    className={`min-h-10 px-4 text-sm font-semibold ${
+                                                        shown === value
+                                                            ? 'bg-lapis text-white'
+                                                            : 'bg-white text-ink hover:bg-paper'
+                                                    }`}
+                                                >
+                                                    {label}
+                                                </button>
+                                            ))}
+                                        </div>
                                     </div>
+
+                                    <Link href="/vendor/appointments/create" className={buttonClass('primary', 'sm')}>
+                                        {t('New appointment')}
+                                    </Link>
                                 </div>
                                 <div className="mt-6">
                                     {shown === 'calendar' && calendar ? (
@@ -151,7 +157,7 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
                                     {t('Appointments you booked with other vendors.')}
                                 </p>
                                 <div className="mt-6">
-                                    <AppointmentList {...booked_by_me} canReschedule nested />
+                                    <AppointmentList {...booked_by_me} canReschedule customer nested />
                                 </div>
                             </section>
                         </TabPanel>
@@ -159,7 +165,7 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
                 </div>
             ) : (
                 <div className="mt-8">
-                    <AppointmentList {...booked_by_me} canReschedule />
+                    <AppointmentList {...booked_by_me} canReschedule customer />
                 </div>
             )}
         </AppLayout>

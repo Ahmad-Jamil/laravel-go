@@ -35,3 +35,8 @@ type AppointmentClosed struct {
 	Outcome       string
 	Blocked       bool
 }
+
+// AppointmentBookedByVendor is raised when a vendor books an appointment for a customer who phoned.
+type AppointmentBookedByVendor struct {
+	AppointmentID int64
+}

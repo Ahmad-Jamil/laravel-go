@@ -241,14 +241,17 @@ func createDemoAppointments(ctx context.Context, vendors []models.Vendor, custom
 
 		appointment := models.Appointment{
 			VendorID: vendor.ID,
-			UserID:   p.user.ID,
+			UserID:   &p.user.ID,
 			StartsAt: start,
+			BookedBy: models.BookedByUser,
 			EndsAt:   start.Add(time.Duration(vendor.SlotMinutes) * time.Minute),
 			Status:   models.AppointmentBooked,
 		}
 		if p.note != "" {
 			appointment.Note = new(p.note)
 		}
+
+		appointment.ConfirmedAt = &start
 
 		if p.cancelledBy == "" {
 			appointment.BookedStartsAt = &start

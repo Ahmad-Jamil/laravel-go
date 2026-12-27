@@ -122,7 +122,7 @@ func TestFreeSlotsSkipDaysOffAndBookedSlots(t *testing.T) {
 
 	start := time.Date(2027, 3, 8, 7, 30, 0, 0, time.UTC)
 	booked := models.Appointment{
-		VendorID: vendor.ID, UserID: customer.ID,
+		VendorID: vendor.ID, UserID: &customer.ID,
 		StartsAt: start, EndsAt: start.Add(30 * time.Minute),
 		Status: models.AppointmentBooked, BookedStartsAt: &start,
 	}
