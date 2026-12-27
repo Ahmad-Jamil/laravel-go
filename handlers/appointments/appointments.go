@@ -47,17 +47,20 @@ const (
 	TabBookedByMe   = "by-me"
 )
 
-// ViewCalendar is the calendar view of "Booked with me"; the list is the other and the default.
-const ViewCalendar = "calendar"
+// The two views of "Booked with me" for a vendor. The calendar is the default.
+const (
+	ViewCalendar = "calendar"
+	ViewList     = "list"
+)
 
 // URLFor is the appointments page on the tab where someone acting as by, models.ByUser or
 // models.ByVendor, finds their appointment: the vendor's customers' list, or their own.
-// A vendor who was looking at the calendar stays on it, when view is ViewCalendar.
+// A vendor who was looking at the list stays on it, when view is ViewList.
 func URLFor(by, view string) string {
 	if by == models.ByVendor {
 		url := "/appointments?tab=" + TabBookedWithMe
-		if view == ViewCalendar {
-			url += "&view=" + ViewCalendar
+		if view == ViewList {
+			url += "&view=" + ViewList
 		}
 
 		return url
@@ -86,7 +89,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": "list"}
+	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": ViewList}
 
 	vendor, err := models.VendorFor(r, user.ID)
 	if err != nil {
@@ -115,8 +118,9 @@ func Index(r *web.Request) *web.Response {
 		if r.URL.Query().Get("tab") == TabBookedByMe {
 			props["tab"] = TabBookedByMe
 		}
-		if r.URL.Query().Get("view") == ViewCalendar {
-			props["view"] = ViewCalendar
+		props["view"] = ViewCalendar
+		if r.URL.Query().Get("view") == ViewList {
+			props["view"] = ViewList
 		}
 	}
 

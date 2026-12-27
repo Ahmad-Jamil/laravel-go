@@ -7,7 +7,16 @@ import { useTranslate } from '../lib/i18n';
 import SlotPicker from './SlotPicker';
 import { Button, ConfirmDialog } from './ui';
 
-function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => void }) {
+export function Reschedule({
+    item,
+    onDone,
+    onMoved = onDone,
+}: {
+    item: AppointmentItem;
+    onDone: () => void;
+    /** What to do once the appointment was moved. Defaults to closing the form. */
+    onMoved?: () => void;
+}) {
     const t = useTranslate();
     const { url } = usePage();
     const form = useForm({ starts_at: '' });
@@ -20,7 +29,7 @@ function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => voi
                 form.put(keepView(`/appointments/${item.id}`, url), {
                     preserveScroll: true,
                     preserveState: true,
-                    onSuccess: onDone,
+                    onSuccess: onMoved,
                 });
             }}
         >
@@ -49,6 +58,36 @@ function Reschedule({ item, onDone }: { item: AppointmentItem; onDone: () => voi
     );
 }
 
+/** Who the appointment is with, when, the note, and whether it was cancelled. Shared by the list and the calendar popup. */
+export function Details({ item }: { item: AppointmentItem }) {
+    const t = useTranslate();
+    const { locale } = usePage<{ locale: string }>().props;
+
+    const cancelledLabel =
+        item.cancelled_by === 'vendor'
+            ? t('Cancelled by the vendor')
+            : item.cancelled_by === 'user'
+              ? t('Cancelled by the customer')
+              : t('Cancelled');
+
+    const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
+
+    return (
+        <div className="min-w-0">
+            <p className="truncate font-display text-xl font-bold">{item.name}</p>
+            <p className="text-base">
+                {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
+            </p>
+            {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
+            {item.status === 'cancelled' && (
+                <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
+                    {cancelledLabel}
+                </p>
+            )}
+        </div>
+    );
+}
+
 /** One appointment with its actions. */
 export function Row({
     item,
@@ -67,13 +106,6 @@ export function Row({
     const [confirming, setConfirming] = useState(false);
     const [processing, setProcessing] = useState(false);
 
-    const cancelledLabel =
-        item.cancelled_by === 'vendor'
-            ? t('Cancelled by the vendor')
-            : item.cancelled_by === 'user'
-              ? t('Cancelled by the customer')
-              : t('Cancelled');
-
     const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
     const cancelled = item.status === 'cancelled';
 
@@ -91,18 +123,7 @@ export function Row({
                 </div>
 
                 <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-3 border-s-2 border-dashed border-line px-4 py-4 sm:px-5">
-                    <div className="min-w-0">
-                        <p className="truncate font-display text-xl font-bold">{item.name}</p>
-                        <p className="text-base">
-                            {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
-                        </p>
-                        {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
-                        {cancelled && (
-                            <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
-                                {cancelledLabel}
-                            </p>
-                        )}
-                    </div>
+                    <Details item={item} />
 
                     {upcoming && (
                         <div className="flex gap-2">

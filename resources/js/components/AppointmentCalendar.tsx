@@ -17,7 +17,7 @@ import {
     type Mode,
 } from '../lib/calendar';
 import { useTranslate } from '../lib/i18n';
-import { Row } from './AppointmentList';
+import AppointmentPopup from './AppointmentPopup';
 import { Button, inputClass } from './ui';
 
 const modes: Mode[] = ['day', 'week', 'month'];
@@ -34,7 +34,6 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
     const [data, setData] = useState<CalendarData | null>(null);
     const [failed, setFailed] = useState(false);
     const [selectedId, setSelectedId] = useState<number | null>(null);
-    const panel = useRef<HTMLDivElement>(null);
     const opener = useRef<HTMLElement | null>(null);
 
     // Today is worked out in the browser, after the page has loaded, so the server and browser renders agree.
@@ -63,10 +62,6 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
 
     const selected = data?.appointments.find((item) => item.id === selectedId) ?? null;
 
-    useEffect(() => {
-        if (selected) panel.current?.focus();
-    }, [selected?.id]);
-
     if (!date || !range) return <p className="text-base text-muted">{t('Loading...')}</p>;
 
     const open = (item: AppointmentItem, trigger: HTMLElement) => {
@@ -76,7 +71,8 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
 
     const close = () => {
         setSelectedId(null);
-        opener.current?.focus();
+        // Once the dialog has closed, so the focus lands on the booking and not on the page behind the dialog.
+        setTimeout(() => opener.current?.focus());
     };
 
     const heading =
@@ -194,25 +190,7 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
                 {!data && !failed && <p className="text-base text-muted">{t('Loading...')}</p>}
             </div>
 
-            {selected && (
-                <div
-                    ref={panel}
-                    tabIndex={-1}
-                    role="region"
-                    aria-label={t('Selected appointment')}
-                    className="mt-6 rounded-2xl border border-line bg-paper p-4"
-                >
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                        <h3 className="font-display text-xl font-bold">{t('Selected appointment')}</h3>
-                        <Button variant="secondary" size="sm" onClick={close}>
-                            {t('Close')}
-                        </Button>
-                    </div>
-                    <ul>
-                        <Row item={selected} canReschedule upcoming={new Date(selected.starts_at) > new Date()} />
-                    </ul>
-                </div>
-            )}
+            {selected && <AppointmentPopup key={selected.id} item={selected} onClose={close} />}
         </div>
     );
 

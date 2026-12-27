@@ -17,7 +17,7 @@ type IndexProps = {
     booked_with_me: Section | null;
     /** The tab to show: 'with-me' or 'by-me'. Only vendors have both. */
     tab: 'with-me' | 'by-me';
-    /** How "Booked with me" is shown: as a list, or as a calendar. */
+    /** How "Booked with me" is shown: as a calendar (the default), or as a list. */
     view: 'list' | 'calendar';
     /** The vendor's timezone, the zone of the calendar's days. Only vendors have a calendar. */
     calendar?: { timezone: string };
@@ -35,12 +35,12 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
     useEffect(() => setActive(tab), [tab]);
     useEffect(() => setShown(view), [view]);
 
-    // A vendor who chose the calendar before gets it again, unless a link asks for a view.
+    // A vendor who chose the list before gets it again, unless a link asks for a view.
     useEffect(() => {
         const asked = new URLSearchParams(window.location.search).has('view');
 
-        if (calendar && !asked && localStorage.getItem(viewKey) === 'calendar') {
-            chooseView('calendar');
+        if (calendar && !asked && localStorage.getItem(viewKey) === 'list') {
+            chooseView('list');
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -48,7 +48,7 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
     // The tab is kept in the address, so a reload, the back button and a link all land on it.
     const choose = (id: string) => {
         setActive(id);
-        router.get('/appointments', id === 'with-me' && shown === 'calendar' ? { tab: id, view: shown } : { tab: id }, {
+        router.get('/appointments', id === 'with-me' && shown === 'list' ? { tab: id, view: shown } : { tab: id }, {
             only: ['tab', 'view'],
             preserveScroll: true,
             preserveState: true,
@@ -59,7 +59,7 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
     const chooseView = (next: 'list' | 'calendar') => {
         setShown(next);
         localStorage.setItem(viewKey, next);
-        router.get('/appointments', next === 'calendar' ? { tab: 'with-me', view: next } : { tab: 'with-me' }, {
+        router.get('/appointments', next === 'list' ? { tab: 'with-me', view: next } : { tab: 'with-me' }, {
             only: ['tab', 'view'],
             preserveScroll: true,
             preserveState: true,
@@ -107,8 +107,8 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
                                     <div className="inline-flex overflow-hidden rounded-lg border border-edge">
                                         {(
                                             [
-                                                ['list', t('List')],
                                                 ['calendar', t('Calendar')],
+                                                ['list', t('List')],
                                             ] as ['list' | 'calendar', string][]
                                         ).map(([value, label]) => (
                                             <button
