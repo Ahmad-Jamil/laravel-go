@@ -1,11 +1,11 @@
-import { router, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 
 import { closeAppointment, keepView, needsOutcome, NO_SHOW_LIMIT, NO_SHOW_WARNING } from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import { Details, Reschedule } from './AppointmentList';
-import { Button } from './ui';
+import { Button, buttonClass } from './ui';
 
 /**
  * An appointment's details and actions in a modal, opened from the calendar.
@@ -123,6 +123,14 @@ export default function AppointmentPopup({ item, onClose }: { item: AppointmentI
                             <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
                                 {t('Cancel appointment')}
                             </Button>
+                        </div>
+                    )}
+
+                    {item.can_rate && (
+                        <div className="mt-6">
+                            <Link href={`/appointments/${item.id}/rating`} className={buttonClass('secondary', 'sm')}>
+                                {t('Rate customer')}
+                            </Link>
                         </div>
                     )}
 

@@ -102,11 +102,16 @@ func Index(r *web.Request) *web.Response {
 		daysOff[i] = day.Date
 	}
 
+	items := appointments.Items(booked, func(a models.Appointment) string { return a.CustomerName() })
+	if err := appointments.ShowCustomerRatings(r, *vendor, items); err != nil {
+		return web.Fail(err)
+	}
+
 	return web.JSON(map[string]any{
 		"timezone":     zone,
 		"slot_minutes": vendor.SlotMinutes,
 		"hours":        hours,
 		"days_off":     daysOff,
-		"appointments": appointments.Items(booked, func(a models.Appointment) string { return a.CustomerName() }),
+		"appointments": items,
 	})
 }

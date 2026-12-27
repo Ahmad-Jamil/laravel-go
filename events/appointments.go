@@ -40,3 +40,18 @@ type AppointmentClosed struct {
 type AppointmentBookedByVendor struct {
 	AppointmentID int64
 }
+
+// ReviewPublished is raised when a review becomes visible on the vendor's page: the vendor is told.
+type ReviewPublished struct {
+	ReviewID int64
+}
+
+// ReviewReplied is raised when a vendor answers a review: the customer is told.
+type ReviewReplied struct {
+	ReviewID int64
+}
+
+// ReviewReminderDue is raised once for a completed appointment that still has no review, a few days after it was closed.
+type ReviewReminderDue struct {
+	AppointmentID int64
+}

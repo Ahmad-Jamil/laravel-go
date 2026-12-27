@@ -150,7 +150,7 @@ func userCandidate(m userMatch, phone string, countryID int64) Candidate {
 
 	id := m.User.ID
 
-	return Candidate{Kind: kind, UserID: &id, Name: maskName(m.User.Name), Phone: maskPhone(phone), CountryID: countryID, VendorName: m.VendorName}
+	return Candidate{Kind: kind, UserID: &id, Name: MaskName(m.User.Name), Phone: maskPhone(phone), CountryID: countryID, VendorName: m.VendorName}
 }
 
 func ownCustomers(ctx context.Context, vendor models.Vendor, countryID int64, phone, name string) ([]models.VendorCustomer, error) {
@@ -168,8 +168,8 @@ func ownCustomers(ctx context.Context, vendor models.Vendor, countryID int64, ph
 	return query.OrderBy("name").Limit(maxCandidates).Get(ctx)
 }
 
-// maskName is the first name and the initial of the last, such as "Maria K.".
-func maskName(name string) string {
+// MaskName is the first name and the initial of the last, such as "Maria K.".
+func MaskName(name string) string {
 	words := strings.Fields(name)
 	switch len(words) {
 	case 0:

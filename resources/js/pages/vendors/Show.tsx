@@ -1,8 +1,11 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
+import ReviewForm from '../../components/ReviewForm';
 import SlotPicker from '../../components/SlotPicker';
-import { Avatar, Button, buttonClass, inputClass } from '../../components/ui';
+import { Rating } from '../../components/Stars';
+import { Avatar, Button, buttonClass, ConfirmDialog, inputClass, Notice } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { reminderChoices, reminderLabel } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
@@ -18,6 +21,20 @@ type PublicVendor = VendorCard & {
     is_own: boolean;
     contact: { email: string; phone_prefix: string; phone: string } | null;
     has_contact: boolean;
+    reviews: ReviewItem[];
+    breakdown: number[];
+    community_reviews: ReviewItem[];
+    mine: {
+        id: number;
+        rating: number;
+        body: string | null;
+        private_note: string | null;
+        verified: boolean;
+        pending: boolean;
+        editable: boolean;
+    }[];
+    can_review: boolean;
+    review_refusal: string;
 };
 
 function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string }) {
@@ -117,9 +134,192 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
     );
 }
 
-export default function Show({ vendor }: { vendor: PublicVendor }) {
+type ReviewItem = {
+    id: number;
+    author: string;
+    rating: number;
+    body: string | null;
+    reply: string | null;
+    replied_at: string | null;
+    created_at: string;
+};
+
+function ReviewList({ items, verified }: { items: ReviewItem[]; verified: boolean }) {
+    const t = useTranslate();
+    const { locale } = usePage<{ locale: string }>().props;
+
+    return (
+        <ul>
+            {items.map((review) => (
+                <li key={review.id} className="border-b border-line py-4">
+                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="font-semibold">{review.author || t('Former customer')}</span>
+                        <Rating rating={review.rating} count={1} single />
+                    </p>
+                    <p className="mt-1 text-sm text-muted">
+                        {verified ? t('Verified appointment') : t('Not a verified customer')} ·{' '}
+                        {new Date(review.created_at).toLocaleDateString(locale, { dateStyle: 'long' })}
+                    </p>
+                    {review.body && <p className="mt-2 max-w-[60ch] whitespace-pre-line text-base">{review.body}</p>}
+                    {review.reply && (
+                        <div className="mt-3 max-w-[60ch] border-s-4 border-line ps-4">
+                            <p className="text-sm font-semibold">{t('Reply from the vendor')}</p>
+                            <p className="whitespace-pre-line text-base">{review.reply}</p>
+                        </div>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+function MyReview({ review }: { review: PublicVendor['mine'][number] }) {
+    const t = useTranslate();
+    const [editing, setEditing] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [processing, setProcessing] = useState(false);
+
+    return (
+        <li className="rounded-xl border border-line bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Rating rating={review.rating} count={1} single />
+                <span className="text-sm text-muted">
+                    {review.verified ? t('Verified appointment') : t('Not a verified customer')}
+                </span>
+            </div>
+            {review.pending && (
+                <p className="mt-2 text-sm font-semibold text-lapis">
+                    {t('Waiting to be published. Only you can see it until then.')}
+                </p>
+            )}
+            {review.body && <p className="mt-2 whitespace-pre-line text-base">{review.body}</p>}
+
+            {editing ? (
+                <ReviewForm
+                    action={`/reviews/${review.id}`}
+                    method="put"
+                    idPrefix={`edit-${review.id}`}
+                    initial={{
+                        rating: review.rating,
+                        body: review.body ?? '',
+                        private_note: review.private_note ?? '',
+                    }}
+                    submitLabel={t('Save changes')}
+                    onCancel={() => setEditing(false)}
+                />
+            ) : (
+                <div className="mt-3 flex gap-2">
+                    {review.editable && (
+                        <Button variant="secondary" size="sm" onClick={() => setEditing(true)}>
+                            {t('Edit')}
+                        </Button>
+                    )}
+                    <Button variant="danger" size="sm" onClick={() => setDeleting(true)}>
+                        {t('Delete')}
+                    </Button>
+                </div>
+            )}
+
+            <ConfirmDialog
+                open={deleting}
+                title={t('Delete your review?')}
+                description={t('It disappears from the vendor’s page.')}
+                confirmLabel={t('Delete')}
+                processing={processing}
+                onCancel={() => setDeleting(false)}
+                onConfirm={() => {
+                    setProcessing(true);
+                    router.delete(`/reviews/${review.id}`, {
+                        preserveScroll: true,
+                        onFinish: () => {
+                            setProcessing(false);
+                            setDeleting(false);
+                        },
+                    });
+                }}
+            />
+        </li>
+    );
+}
+
+function Reviews({ vendor }: { vendor: PublicVendor }) {
     const t = useTranslate();
     const { auth } = usePage<{ auth: unknown }>().props;
+
+    return (
+        <section aria-labelledby="reviews-title">
+            <h2 id="reviews-title" className="border-b border-line pb-2 font-display text-2xl font-bold">
+                {t('Reviews')}
+            </h2>
+
+            {vendor.reviews.length === 0 ? (
+                <p className="mt-3 text-base text-muted">{t('No reviews yet.')}</p>
+            ) : (
+                <>
+                    <ul className="mt-4 space-y-1 text-sm" aria-label={t('Ratings')}>
+                        {[5, 4, 3, 2, 1].map((stars) => (
+                            <li key={stars}>
+                                {t(':count of 5 stars', { count: stars })}: {vendor.breakdown[stars - 1]}
+                            </li>
+                        ))}
+                    </ul>
+                    <ReviewList items={vendor.reviews} verified />
+                </>
+            )}
+
+            {vendor.mine.length > 0 && (
+                <div className="mt-6">
+                    <h3 className="font-display text-xl font-bold">{t('Your reviews')}</h3>
+                    <ul className="mt-3 space-y-3">
+                        {vendor.mine.map((review) => (
+                            <MyReview key={review.id} review={review} />
+                        ))}
+                    </ul>
+                </div>
+            )}
+
+            <div className="mt-8">
+                <h3 className="font-display text-xl font-bold">{t('Reviews from other visitors')}</h3>
+                <p className="mt-1 text-sm text-muted">
+                    {t(
+                        'These people have no appointment with this vendor on this site, so the reviews are not counted in the rating.',
+                    )}
+                </p>
+
+                {vendor.community_reviews.length > 0 && (
+                    <ReviewList items={vendor.community_reviews} verified={false} />
+                )}
+
+                {!auth ? (
+                    <p className="mt-3 text-base">
+                        <Link href="/login" className="font-semibold text-lapis underline underline-offset-4">
+                            {t('Log in')}
+                        </Link>{' '}
+                        {t('to write a review.')}
+                    </p>
+                ) : vendor.is_own ? null : vendor.can_review ? (
+                    <details className="mt-4">
+                        <summary className="cursor-pointer text-base font-semibold text-lapis underline underline-offset-4">
+                            {t('Write a review')}
+                        </summary>
+                        <ReviewForm
+                            action={`/vendors/${vendor.id}/reviews`}
+                            method="post"
+                            idPrefix="community"
+                            submitLabel={t('Submit review')}
+                        />
+                    </details>
+                ) : vendor.review_refusal ? (
+                    <p className="mt-3 text-base text-muted">{vendor.review_refusal}</p>
+                ) : null}
+            </div>
+        </section>
+    );
+}
+
+export default function Show({ vendor }: { vendor: PublicVendor }) {
+    const t = useTranslate();
+    const { auth, status } = usePage<{ auth: unknown; status?: string | null }>().props;
     const { url } = usePage();
     const fromOwnPage = vendor.is_own && new URLSearchParams(url.split('?')[1]).get('from') === 'vendor';
     const place = [vendor.area, vendor.city, vendor.country].filter(Boolean).join(', ');
@@ -137,6 +337,8 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                 {fromOwnPage ? t('Back to vendor') : t('Back to search')}
             </Link>
 
+            {status && <Notice className="mt-6">{status}</Notice>}
+
             <header className="mt-6 flex flex-wrap items-center gap-5 border-b-2 border-ink pb-6">
                 <Avatar src={vendor.logo_url} name={vendor.name} size="lg" shape="square" />
 
@@ -151,6 +353,9 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                         </li>
                         {place && <li className="rounded-full border border-line bg-white px-3 py-1">{place}</li>}
                     </ul>
+                    <p className="mt-3">
+                        <Rating rating={vendor.rating} count={vendor.review_count} />
+                    </p>
                 </div>
             </header>
 
@@ -183,6 +388,8 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                             <p className="mt-3 text-lg">{vendor.languages.join(', ')}</p>
                         </section>
                     )}
+
+                    <Reviews vendor={vendor} />
 
                     <section>
                         <h2 className="border-b border-line pb-2 font-display text-2xl font-bold">{t('Contact')}</h2>

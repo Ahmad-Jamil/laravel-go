@@ -32,6 +32,12 @@ export default function Privacy() {
                     ),
                 },
                 {
+                    title: t('Reviews and ratings'),
+                    body: t(
+                        'A review you write is shown on the vendor’s page with your first name and the initial of your last name. If you delete your account it stays, without your name. A vendor can also rate a customer after an appointment: this rating is anonymous, is used only to show an average to vendors, and is never used to block you or refuse a booking by itself. You are shown the average once at least three vendors have rated you. To ask what is held about you, or to challenge a rating, contact us.',
+                    ),
+                },
+                {
                     title: t('Cookies'),
                     body: t(
                         'We use a session cookie to keep you signed in, and a longer "remember me" cookie only when you ask for it.',

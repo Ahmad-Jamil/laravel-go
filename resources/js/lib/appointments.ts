@@ -16,6 +16,14 @@ export type AppointmentItem = {
     booked_by: 'user' | 'vendor';
     /** Whether the customer made or confirmed it. */
     confirmed: boolean;
+    /** The customer's completed appointment still waits for their review, or has it. */
+    can_review: boolean;
+    reviewed: boolean;
+    /** The vendor's own: the completed appointment's customer may still be rated, or was. */
+    can_rate: boolean;
+    rated: boolean;
+    /** The customer's average from all vendors, once enough have rated them. Vendors only. */
+    customer_rating: number | null;
 };
 
 /** The minutes before an appointment that a customer can ask for an email reminder. Keep in step with models.ReminderChoices. */

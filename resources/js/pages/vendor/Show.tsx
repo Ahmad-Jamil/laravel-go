@@ -194,6 +194,7 @@ export default function Show({ vendor, logo_url, upcoming, upcoming_total }: Sho
                                 <ul className="border-t border-line">
                                     <MenuLink href="/vendor/availability" label={t('Availability')} />
                                     <MenuLink href="/appointments" label={t('Appointments')} />
+                                    <MenuLink href="/vendor/reviews" label={t('Reviews')} />
                                     <MenuLink href="/vendor/settings" label={t('Settings')} />
                                 </ul>
                             </nav>

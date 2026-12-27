@@ -16,9 +16,12 @@ import (
 	"app/handlers/admin/categories"
 	"app/handlers/admin/disabledvendors"
 	"app/handlers/admin/platformvendors"
+	"app/handlers/admin/reviewreports"
 	"app/handlers/appointments"
 	"app/handlers/appointments/confirmation"
 	"app/handlers/appointments/outcome"
+	"app/handlers/appointments/rating"
+	"app/handlers/appointments/review"
 	"app/handlers/auth"
 	"app/handlers/home"
 	"app/handlers/notifications"
@@ -28,6 +31,8 @@ import (
 	"app/handlers/profile/password"
 	"app/handlers/profile/picture"
 	"app/handlers/publicvendors"
+	communityreviews "app/handlers/publicvendors/reviews"
+	"app/handlers/reviews"
 	"app/handlers/terms"
 	"app/handlers/vendors"
 	vendorappointments "app/handlers/vendors/appointments"
@@ -35,6 +40,9 @@ import (
 	"app/handlers/vendors/calendar"
 	"app/handlers/vendors/customers"
 	"app/handlers/vendors/daysoff"
+	vendorreviews "app/handlers/vendors/reviews"
+	"app/handlers/vendors/reviews/reply"
+	"app/handlers/vendors/reviews/report"
 	"app/handlers/vendors/settings"
 	"app/handlers/vendors/verification"
 	"app/handlers/vendorslots"
@@ -95,6 +103,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
 		route.Put("/appointments/{id}/confirmation", confirmation.Update).Name("appointments.confirmation.update")
 		route.Put("/appointments/{id}/outcome", outcome.Update).Name("appointments.outcome.update")
+		route.Get("/appointments/{id}/review", review.Create).Name("appointments.review.create")
+		route.Post("/appointments/{id}/review", review.Store).Name("appointments.review.store").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "appointment-review"},
+		)
+
+		route.Put("/reviews/{id}", reviews.Update).Name("reviews.update")
+		route.Delete("/reviews/{id}", reviews.Destroy).Name("reviews.destroy")
+		route.Post("/vendors/{id}/reviews", communityreviews.Store).Name("vendors.reviews.store").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "vendor-review"},
+		)
 
 		route.Get("/notifications", notifications.Index).Name("notifications.index")
 		route.Post("/notifications/read", read.Store).Name("notifications.read.store")
@@ -113,6 +131,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
 			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
 			route.Get("/vendor/calendar", calendar.Index).Name("vendor.calendar.index")
+
+			route.Get("/vendor/reviews", vendorreviews.Index).Name("vendor.reviews.index")
+			route.Put("/vendor/reviews/{id}/reply", reply.Update).Name("vendor.reviews.reply.update")
+			route.Post("/vendor/reviews/{id}/report", report.Store).Name("vendor.reviews.report.store")
+			route.Get("/appointments/{id}/rating", rating.Create).Name("appointments.rating.create")
+			route.Post("/appointments/{id}/rating", rating.Store).Name("appointments.rating.store")
 
 			route.Get("/vendor/slots", vendorslots.Own).Name("vendor.slots.index")
 			route.Get("/vendor/customers", customers.Index).Name("vendor.customers.index").Middleware(
@@ -142,6 +166,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Get("/admin/blocked-users", blockedusers.Index).Name("admin.blocked-users.index")
 		route.Delete("/admin/blocked-users/{user}", blockedusers.Destroy).Name("admin.blocked-users.destroy")
+
+		route.Get("/admin/review-reports", reviewreports.Index).Name("admin.review-reports.index")
+		route.Put("/admin/review-reports/{id}", reviewreports.Update).Name("admin.review-reports.update")
 
 		route.Get("/admin/categories", categories.Index).Name("admin.categories.index")
 		route.Post("/admin/categories", categories.Store).Name("admin.categories.store")

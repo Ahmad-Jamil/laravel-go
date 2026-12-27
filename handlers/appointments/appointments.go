@@ -95,8 +95,20 @@ func Index(r *web.Request) *web.Response {
 	if err := showReminders(r, bookedByMe.Upcoming); err != nil {
 		return web.Fail(err)
 	}
+	if err := showReviews(r, *user, bookedByMe.Past); err != nil {
+		return web.Fail(err)
+	}
 
-	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": ViewList}
+	summary, err := models.CustomerSummaries(r, []int64{user.ID})
+	if err != nil {
+		return web.Fail(err)
+	}
+	var mine *models.CustomerSummary
+	if found, ok := summary[user.ID]; ok {
+		mine = &found
+	}
+
+	props := inertia.Props{"booked_by_me": bookedByMe, "my_rating": mine, "booked_with_me": nil, "tab": TabBookedByMe, "view": ViewList}
 
 	vendor, err := models.VendorFor(r, user.ID)
 	if err != nil {
@@ -119,6 +131,13 @@ func Index(r *web.Request) *web.Response {
 			zone = *vendor.Timezone
 		}
 		props["calendar"] = map[string]string{"timezone": zone}
+
+		withMe := props["booked_with_me"].(Section)
+		for _, items := range [][]Item{withMe.Upcoming, withMe.Past} {
+			if err := ShowCustomerRatings(r, *vendor, items); err != nil {
+				return web.Fail(err)
+			}
+		}
 
 		// Vendors start on their customers' appointments, unless a link asks for the other tab.
 		props["tab"] = TabBookedWithMe

@@ -55,13 +55,13 @@ func TestVendorsCloseAStartedAppointmentAsDone(t *testing.T) {
 
 	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
 	emails.AssertQueued(func(m mails.AppointmentNotice, email mail.QueuedEmail) bool {
-		return email.HasTo(customer.Email) && m.ReviewVendorID == vendor.ID &&
+		return email.HasTo(customer.Email) && m.ReviewAppointmentID == appointment.ID &&
 			m.Subject == "How was your appointment with "+vendor.Name+"?"
 	})
 
-	// Opening the notification leads to the vendor's page, where the review goes.
+	// Opening the notification leads to the review form of that appointment.
 	client.ActingAs(&customer).Put(fmt.Sprintf("/notifications/%d/read", found[0].ID), nil).
-		AssertRedirect(fmt.Sprintf("/vendors/%d", vendor.ID))
+		AssertRedirect(fmt.Sprintf("/appointments/%d/review", appointment.ID))
 	client.AssertDatabaseHas("users", db.Values{"id": customer.ID, "blocked_at": nil})
 }
 

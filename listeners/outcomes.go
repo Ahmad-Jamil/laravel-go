@@ -72,23 +72,23 @@ func NotifyClosed(ctx context.Context, e events.AppointmentClosed) error {
 	}
 	ctx = lang.WithLocale(ctx, code)
 
-	if err := mail.To(*appointment.User).Queue(ctx, closingNotice(ctx, kind, data)); err != nil {
+	if err := mail.To(*appointment.User).Queue(ctx, closingNotice(ctx, kind, appointment.ID, data)); err != nil {
 		slog.ErrorContext(ctx, "closing email not queued", "appointment", appointment.ID, "error", err)
 	}
 
 	return nil
 }
 
-func closingNotice(ctx context.Context, kind string, data models.NotificationData) mails.AppointmentNotice {
+func closingNotice(ctx context.Context, kind string, appointmentID int64, data models.NotificationData) mails.AppointmentNotice {
 	when := moment(data.StartsAt, data.Timezone)
 
 	if kind == models.NotificationCompleted {
 		return mails.AppointmentNotice{
-			Subject:        lang.Get(ctx, "How was your appointment with :name?", "name", data.VendorName),
-			Heading:        lang.Get(ctx, "Tell us how it went"),
-			Line:           lang.Get(ctx, "Your appointment with :name on :when is done. Please submit a review about the service you got.", "name", data.VendorName, "when", when),
-			Button:         lang.Get(ctx, "Review :name", "name", data.VendorName),
-			ReviewVendorID: data.VendorID,
+			Subject:             lang.Get(ctx, "How was your appointment with :name?", "name", data.VendorName),
+			Heading:             lang.Get(ctx, "Tell us how it went"),
+			Line:                lang.Get(ctx, "Your appointment with :name on :when is done. Please submit a review about the service you got.", "name", data.VendorName, "when", when),
+			Button:              lang.Get(ctx, "Review :name", "name", data.VendorName),
+			ReviewAppointmentID: appointmentID,
 		}
 	}
 

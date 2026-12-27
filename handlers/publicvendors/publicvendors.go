@@ -1,12 +1,18 @@
 package publicvendors
 
 import (
+	"errors"
+	"time"
+
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -16,6 +22,8 @@ type Filters struct {
 	Category *int64  `json:"category"`
 	Type     *string `json:"type"`
 	Area     *string `json:"area"`
+	// Sort is "name" (the default) or "rating".
+	Sort *string `json:"sort"`
 }
 
 func (f *Filters) Rules() validation.Rules {
@@ -24,8 +32,18 @@ func (f *Filters) Rules() validation.Rules {
 		rule.Field(&f.Category, model.Exists[models.Category]()),
 		rule.Field(&f.Type, rule.In(models.VendorTypeIndividual, models.VendorTypeCompany)),
 		rule.Field(&f.Area, rule.Max(100)),
+		rule.Field(&f.Sort, rule.In(SortName, SortRating)),
 	)
 }
+
+const (
+	SortName   = "name"
+	SortRating = "rating"
+
+	// A vendor's score in the rating order is its average pulled toward 4 stars as if it had five more reviews of 4, so a
+	// single 5-star review does not beat a hundred at 4.8.
+	smoothedScore = "(review_sum + 20) / (review_count + 5) desc"
+)
 
 // GET /vendors
 func Index(r *web.Request) *web.Response {
@@ -34,8 +52,12 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	vendors, err := search(filters).
-		With("category").
+	query := search(filters).With("category")
+	if filters.Sort != nil && *filters.Sort == SortRating {
+		query = query.OrderByRaw(smoothedScore)
+	}
+
+	vendors, err := query.
 		OrderBy("name").
 		OrderBy("id").
 		Paginate(r, r.Page(12))
@@ -113,6 +135,122 @@ type Page struct {
 	Contact        *Contact `json:"contact"`
 	// HasContact tells a guest that signing in would reveal contact details.
 	HasContact bool `json:"has_contact"`
+	// Reviews are the latest published verified ones, and Breakdown counts their ratings from 1 to 5 star.
+	// Community reviews, from people with no appointment, are listed apart and not counted in the rating.
+	Reviews          []ReviewItem `json:"reviews"`
+	Breakdown        [5]int       `json:"breakdown"`
+	CommunityReviews []ReviewItem `json:"community_reviews"`
+	// Mine are the signed-in user's own reviews of this vendor, which they may still edit or delete.
+	Mine []MineItem `json:"mine"`
+	// CanReview says the signed-in user may write a community review; otherwise ReviewRefusal says why, when it can be said.
+	CanReview     bool   `json:"can_review"`
+	ReviewRefusal string `json:"review_refusal"`
+}
+
+// ReviewItem is a published review as the vendor's page shows it. The author is shown as a first name and an initial.
+type ReviewItem struct {
+	ID        int64      `json:"id"`
+	Author    string     `json:"author"` // empty for a customer who has left
+	Rating    int        `json:"rating"`
+	Body      *string    `json:"body"`
+	Reply     *string    `json:"reply"`
+	RepliedAt *time.Time `json:"replied_at"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+// MineItem is a review its author may still change. A pending one is not yet shown to anyone else.
+type MineItem struct {
+	ID          int64   `json:"id"`
+	Rating      int     `json:"rating"`
+	Body        *string `json:"body"`
+	PrivateNote *string `json:"private_note"`
+	Verified    bool    `json:"verified"`
+	Pending     bool    `json:"pending"`
+	Editable    bool    `json:"editable"`
+}
+
+const reviewsShown = 20
+
+func itemsOf(found []models.Review) []ReviewItem {
+	items := make([]ReviewItem, len(found))
+	for i, review := range found {
+		items[i] = ReviewItem{ID: review.ID, Rating: review.Rating, Body: review.Body, Reply: review.Reply, RepliedAt: review.RepliedAt, CreatedAt: review.CreatedAt.UTC()}
+		if review.User != nil {
+			items[i].Author = actions.MaskName(review.User.Name)
+		}
+	}
+
+	return items
+}
+
+func published(vendor models.Vendor) *model.Builder[models.Review] {
+	return model.Query[models.Review]().
+		WhereEq("vendor_id", vendor.ID).
+		WhereEq("status", models.ReviewPublished).
+		With("user").
+		OrderByDesc("created_at").
+		OrderByDesc("id").
+		Limit(reviewsShown)
+}
+
+func addReviews(r *web.Request, page *Page, vendor models.Vendor) error {
+	counts, err := db.Select[struct {
+		Rating int `db:"rating"`
+		Total  int `db:"total"`
+	}](r, "select rating, count(*) as total from reviews where vendor_id = ? and status = ? and appointment_id is not null group by rating", vendor.ID, models.ReviewPublished)
+	if err != nil {
+		return err
+	}
+	for _, row := range counts {
+		if row.Rating >= 1 && row.Rating <= 5 {
+			page.Breakdown[row.Rating-1] = row.Total
+		}
+	}
+
+	verified, err := published(vendor).WhereNotNull("appointment_id").Get(r)
+	if err != nil {
+		return err
+	}
+	community, err := published(vendor).WhereNull("appointment_id").Get(r)
+	if err != nil {
+		return err
+	}
+	page.Reviews, page.CommunityReviews, page.Mine = itemsOf(verified), itemsOf(community), []MineItem{}
+
+	user := r.User[models.User]()
+	if user == nil || page.IsOwn {
+		return nil
+	}
+
+	mine, err := model.Query[models.Review]().
+		WhereEq("vendor_id", vendor.ID).
+		WhereEq("user_id", user.ID).
+		WhereNe("status", models.ReviewHidden).
+		OrderBy("id").
+		Get(r)
+	if err != nil {
+		return err
+	}
+	for _, review := range mine {
+		page.Mine = append(page.Mine, MineItem{
+			ID: review.ID, Rating: review.Rating, Body: review.Body, PrivateNote: review.PrivateNote, Verified: review.Verified(),
+			Pending: review.Status == models.ReviewPending, Editable: actions.CanEditReview(r, *user, review),
+		})
+	}
+
+	switch err := actions.CanReviewVendor(r, *user, vendor); {
+	case err == nil:
+		page.CanReview = true
+	default:
+		var refused actions.Refused
+		if errors.As(err, &refused) {
+			page.ReviewRefusal = lang.Get(r, string(refused))
+		} else {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // GET /vendors/{vendor}
@@ -125,7 +263,13 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("vendors/Show", inertia.Props{"vendor": pageOf(r, vendor)})
+	page := pageOf(r, vendor)
+
+	if err := addReviews(r, &page, vendor); err != nil {
+		return web.Fail(err)
+	}
+
+	return inertia.Render("vendors/Show", inertia.Props{"vendor": page})
 }
 
 func pageOf(r *web.Request, vendor models.Vendor) Page {

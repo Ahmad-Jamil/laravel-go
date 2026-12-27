@@ -45,6 +45,9 @@ export type VendorCard = {
     area: string | null;
     city: string | null;
     logo_url: string | null;
+    /** The average of the verified reviews, 0 without any. */
+    rating: number;
+    review_count: number;
 };
 
 export type Paginated<T> = {
@@ -61,4 +64,5 @@ export type SearchFilters = {
     category?: number | null;
     type?: 'individual' | 'company' | null;
     area?: string | null;
+    sort?: 'name' | 'rating' | null;
 };

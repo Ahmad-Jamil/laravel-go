@@ -41,8 +41,14 @@ func Update(r *web.Request) *web.Response {
 		}
 	}
 
-	// A finished appointment asks for a review, which is written on the vendor's page.
-	if notification.Type == models.NotificationCompleted {
+	// A finished appointment, and its reminder, ask for a review, written on its own page.
+	if (notification.Type == models.NotificationCompleted || notification.Type == models.NotificationReviewReminder) && notification.AppointmentID != nil {
+		return web.Redirect(fmt.Sprintf("/appointments/%d/review", *notification.AppointmentID))
+	}
+	if notification.Type == models.NotificationReviewReceived {
+		return web.Redirect("/vendor/reviews")
+	}
+	if notification.Type == models.NotificationReviewReplied {
 		return web.Redirect(fmt.Sprintf("/vendors/%d", notification.Data.V.VendorID))
 	}
 

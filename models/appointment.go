@@ -48,7 +48,9 @@ type Appointment struct {
 	BookedStartsAt *time.Time `json:"-"`
 	// ReminderMinutes is how long before StartsAt the customer wants an email; nil means no reminder.
 	// RemindedAt is set when that email is queued, or when the reminder time had already passed.
-	ClosedAt         *time.Time `json:"-"`
+	ClosedAt *time.Time `json:"-"`
+	// ReviewRemindedAt is when the customer was reminded to review a completed appointment.
+	ReviewRemindedAt *time.Time `json:"-"`
 	VendorCustomerID *int64     `json:"-"`
 	BookedBy         string     `json:"booked_by" db:",default"`
 	// ConfirmedAt is when the customer made or confirmed the appointment. Only confirmed no-shows count toward blocking.

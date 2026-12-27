@@ -7,7 +7,10 @@ export type NotificationItem = {
         | 'appointment.rescheduled'
         | 'appointment.cancelled'
         | 'appointment.completed'
-        | 'appointment.no_show';
+        | 'appointment.no_show'
+        | 'review.received'
+        | 'review.replied'
+        | 'review.reminder';
     /** The side of the appointment the reader is on. */
     audience: 'vendor' | 'customer';
     data: {
@@ -21,6 +24,8 @@ export type NotificationItem = {
         no_shows?: number;
         blocked?: boolean;
         by_vendor?: boolean;
+        rating?: number;
+        verified?: boolean;
     };
     read: boolean;
     created_at: string;
@@ -34,8 +39,9 @@ type Translate = (text: string, replacements?: Record<string, string | number>) 
 export function describe(item: NotificationItem, t: Translate, locale: string): string {
     const { data } = item;
     const name = item.audience === 'vendor' ? data.customer_name : data.vendor_name;
-    const when = formatMoment(data.starts_at, data.timezone, locale);
-    const old = data.old_starts_at ? formatMoment(data.old_starts_at, data.timezone, locale) : '';
+    // A review notice says nothing of a time, so it carries no timezone.
+    const when = data.timezone ? formatMoment(data.starts_at, data.timezone, locale) : '';
+    const old = data.old_starts_at && data.timezone ? formatMoment(data.old_starts_at, data.timezone, locale) : '';
     const asVendor = item.audience === 'vendor';
 
     switch (item.type) {
@@ -66,6 +72,15 @@ export function describe(item: NotificationItem, t: Translate, locale: string): 
                     when,
                 },
             );
+        case 'review.received':
+            return t(':name gave you :rating of 5 stars.', {
+                name: data.customer_name || t('A customer'),
+                rating: data.rating ?? 0,
+            });
+        case 'review.replied':
+            return t(':name replied to your review.', { name });
+        case 'review.reminder':
+            return t('Reminder: how was your appointment with :name on :when?', { name, when });
         case 'appointment.no_show':
             return data.blocked
                 ? t(

@@ -29,12 +29,15 @@ export default function SearchForm({
     const [category, setCategory] = useState(filters.category ? String(filters.category) : '');
     const [type, setType] = useState<string>(filters.type ?? '');
     const [area, setArea] = useState(filters.area ?? '');
+    const [sort, setSort] = useState<string>(filters.sort ?? '');
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         const params = Object.fromEntries(
-            Object.entries({ q: q.trim(), category, type, area: area.trim() }).filter(([, value]) => value !== ''),
+            Object.entries({ q: q.trim(), category, type, area: area.trim(), sort }).filter(
+                ([, value]) => value !== '',
+            ),
         );
 
         router.get('/vendors', params);
@@ -114,6 +117,13 @@ export default function SearchForm({
                             <option value="">{t('All types')}</option>
                             <option value="company">{t('Company')}</option>
                             <option value="individual">{t('Individual')}</option>
+                        </select>
+                    </Field>
+
+                    <Field label={t('Sort by')} htmlFor="sort">
+                        <select id="sort" value={sort} onChange={(e) => setSort(e.target.value)} className={inputClass}>
+                            <option value="">{t('Name')}</option>
+                            <option value="rating">{t('Top rated')}</option>
                         </select>
                     </Field>
                 </>

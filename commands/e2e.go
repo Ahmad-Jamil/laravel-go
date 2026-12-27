@@ -43,6 +43,8 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 			user.Name = name
 			user.Email = email
 			user.Password = hashed
+			// Old enough to write a community review.
+			user.CreatedAt = date.Now(ctx).AddDate(0, 0, -10)
 		})
 	}
 

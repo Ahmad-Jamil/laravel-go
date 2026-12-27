@@ -1,4 +1,4 @@
-import { router, useForm, usePage } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { closeAppointment, keepView, momentPart, needsOutcome, reminderLabel } from '../lib/appointments';
@@ -6,7 +6,7 @@ import type { AppointmentItem } from '../lib/appointments';
 import { NO_SHOW_LIMIT, NO_SHOW_WARNING } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import SlotPicker from './SlotPicker';
-import { Button, ConfirmDialog } from './ui';
+import { Button, buttonClass, ConfirmDialog } from './ui';
 
 export function Reschedule({
     item,
@@ -95,6 +95,11 @@ export function Details({ item }: { item: AppointmentItem }) {
                 </p>
             )}
             {item.booked_by === 'vendor' && <p className="mt-1 text-sm text-muted">{t('Booked by the vendor')}</p>}
+            {item.customer_rating !== null && item.customer_rating !== undefined && (
+                <p className="mt-1 text-sm text-muted">
+                    {t('Customer rating from vendors: :rating out of 5', { rating: item.customer_rating.toFixed(1) })}
+                </p>
+            )}
             {item.status === 'cancelled' && (
                 <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
                     {cancelledLabel}
@@ -163,6 +168,19 @@ export function Row({
                             </Button>
                         </div>
                     )}
+
+                    {customer && item.can_review && (
+                        <Link href={`/appointments/${item.id}/review`} className={buttonClass('secondary', 'sm')}>
+                            {t('Write a review')}
+                        </Link>
+                    )}
+                    {!customer && item.can_rate && (
+                        <Link href={`/appointments/${item.id}/rating`} className={buttonClass('secondary', 'sm')}>
+                            {t('Rate customer')}
+                        </Link>
+                    )}
+                    {!customer && item.rated && <p className="text-sm text-muted">{t('Customer rated')}</p>}
+                    {customer && item.reviewed && <p className="text-sm text-muted">{t('Reviewed')}</p>}
 
                     {customer && upcoming && item.booked_by === 'vendor' && !item.confirmed && (
                         <div className="flex gap-2">
@@ -320,7 +338,7 @@ export default function AppointmentList({
                     <Heading className="font-display text-2xl font-bold">{t('Past and cancelled')}</Heading>
                     <ul className="mt-4 space-y-3">
                         {closed.map((item) => (
-                            <Row key={item.id} item={item} canReschedule={false} upcoming={false} />
+                            <Row key={item.id} item={item} canReschedule={false} customer={customer} upcoming={false} />
                         ))}
                     </ul>
                 </section>

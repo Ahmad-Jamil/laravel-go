@@ -21,11 +21,13 @@ type IndexProps = {
     view: 'list' | 'calendar';
     /** The vendor's timezone, the zone of the calendar's days. Only vendors have a calendar. */
     calendar?: { timezone: string };
+    /** How vendors rate the user, as averages. Shown only once enough vendors have rated them. */
+    my_rating: { overall: number; on_time: number; polite: number; followed_agreement: number } | null;
 };
 
 const viewKey = 'appointments-view';
 
-export default function Index({ booked_by_me, booked_with_me, tab, view, calendar }: IndexProps) {
+export default function Index({ booked_by_me, booked_with_me, tab, view, calendar, my_rating }: IndexProps) {
     const t = useTranslate();
     const { status } = usePage<{ status?: string | null }>().props;
     const [active, setActive] = useState<string>(tab);
@@ -83,6 +85,31 @@ export default function Index({ booked_by_me, booked_with_me, tab, view, calenda
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('My appointments')}</h1>
 
             {status && <Notice className="mt-6">{status}</Notice>}
+
+            {my_rating && (
+                <section aria-labelledby="my-rating" className="mt-6 rounded-2xl border border-line bg-white p-4">
+                    <h2 id="my-rating" className="font-display text-xl font-bold">
+                        {t('How vendors rate you')}
+                    </h2>
+                    <p className="mt-1 text-sm text-muted">
+                        {t('An average from several vendors. You never see who rated you or what each one said.')}
+                    </p>
+                    <ul className="mt-3 grid gap-1 text-base sm:grid-cols-2">
+                        <li>
+                            {t('Overall')}: {my_rating.overall.toFixed(1)} / 5
+                        </li>
+                        <li>
+                            {t('Came on time')}: {my_rating.on_time.toFixed(1)} / 5
+                        </li>
+                        <li>
+                            {t('Was polite')}: {my_rating.polite.toFixed(1)} / 5
+                        </li>
+                        <li>
+                            {t('Followed the agreement')}: {my_rating.followed_agreement.toFixed(1)} / 5
+                        </li>
+                    </ul>
+                </section>
+            )}
 
             {booked_with_me ? (
                 <div className="mt-8">

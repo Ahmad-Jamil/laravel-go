@@ -52,10 +52,13 @@ type Vendor struct {
 	BookingEnabled  bool                     `json:"booking_enabled"`
 	SlotMinutes     int                      `json:"slot_minutes" db:",default"`
 	Timezone        *string                  `json:"timezone"`
-	NotifyBy        string                   `json:"notify_by" db:",default"`
-	SMSPhoneSource  string                   `json:"sms_phone_source" db:"sms_phone_source,default"`
-	CreatedAt       time.Time                `json:"created_at"`
-	UpdatedAt       time.Time                `json:"updated_at"`
+	// ReviewCount and ReviewSum are the vendor's published reviews and the sum of their ratings.
+	ReviewCount    int       `json:"review_count" db:",default"`
+	ReviewSum      int       `json:"review_sum" db:",default"`
+	NotifyBy       string    `json:"notify_by" db:",default"`
+	SMSPhoneSource string    `json:"sms_phone_source" db:"sms_phone_source,default"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 
 	Category  *Category       `json:"category,omitzero" model:"belongs_to"`
 	Country   *Country        `json:"country,omitzero" model:"belongs_to"`
@@ -137,4 +140,13 @@ func (v *Vendor) SetServices(ctx context.Context, names []string) error {
 // ActiveVendors is the query for vendors the public may see.
 func ActiveVendors() *model.Builder[Vendor] {
 	return model.Query[Vendor]().WhereEq("status", VendorStatusActive)
+}
+
+// Rating is the average rating of the vendor's reviews, or 0 without any.
+func (v Vendor) Rating() float64 {
+	if v.ReviewCount == 0 {
+		return 0
+	}
+
+	return float64(v.ReviewSum) / float64(v.ReviewCount)
 }

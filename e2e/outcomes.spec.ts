@@ -37,14 +37,14 @@ test('a vendor closes started appointments from the list, and the customer is to
     await expect(closed.locator('p').getByText('Done', { exact: true })).toHaveCount(1);
     await expect(closed.locator('p').getByText('Not shown up', { exact: true })).toHaveCount(1);
 
-    // The customer has a notice for each, and the done one leads to the vendor to review them.
+    // The customer has a notice for each, and the done one leads to the review form.
     await customer.goto('/notifications');
     await expect(customer.getByText(/did not show up. That is 1 of 3/)).toBeVisible();
     await customer
         .getByRole('button', { name: /is done. Please submit a review/ })
         .first()
         .click();
-    await expect(customer).toHaveURL(/\/vendors\/\d+$/);
+    await expect(customer).toHaveURL(/\/appointments\/\d+\/review$/);
 });
 
 test('a vendor closes a started appointment from the calendar popup', async ({ vendor }) => {
