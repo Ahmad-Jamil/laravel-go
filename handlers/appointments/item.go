@@ -25,6 +25,8 @@ type Item struct {
 	Status      string    `json:"status"`
 	CancelledBy *string   `json:"cancelled_by"`
 	Note        *string   `json:"note"`
+	// ReminderMinutes is the customer's own reminder, and is left out of what vendors see.
+	ReminderMinutes *int `json:"reminder_minutes,omitempty"`
 }
 
 func section(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (Section, error) {
@@ -94,4 +96,32 @@ func timezoneOf(appointment models.Appointment) string {
 	}
 
 	return "UTC"
+}
+
+// showReminders fills in the reminder of the user's own upcoming appointments.
+func showReminders(ctx context.Context, items []Item) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	ids := make([]int64, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+
+	found, err := model.Query[models.Appointment]().WhereIn("id", ids).Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	minutes := make(map[int64]*int, len(found))
+	for _, appointment := range found {
+		minutes[appointment.ID] = appointment.ReminderMinutes
+	}
+
+	for i := range items {
+		items[i].ReminderMinutes = minutes[items[i].ID]
+	}
+
+	return nil
 }

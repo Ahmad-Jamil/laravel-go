@@ -20,12 +20,15 @@ import (
 type SlotForm struct {
 	StartsAt string  `json:"starts_at"`
 	Note     *string `json:"note"`
+	// ReminderMinutes asks for an email reminder that long before the start. Only booking reads it.
+	ReminderMinutes *int `json:"reminder_minutes"`
 }
 
 func (f *SlotForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.StartsAt, rule.Required, rule.DateFormat(time.RFC3339)),
 		rule.Field(&f.Note, rule.Max(500)),
+		rule.Field(&f.ReminderMinutes, rule.In(models.ReminderChoices...)),
 	)
 }
 
@@ -89,6 +92,10 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if err := showReminders(r, bookedByMe.Upcoming); err != nil {
+		return web.Fail(err)
+	}
+
 	props := inertia.Props{"booked_by_me": bookedByMe, "booked_with_me": nil, "tab": TabBookedByMe, "view": ViewList}
 
 	vendor, err := models.VendorFor(r, user.ID)
@@ -147,7 +154,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.BookAppointment(r, vendor, user.ID, form.start(), form.Note)
+	err = actions.BookAppointment(r, vendor, user.ID, form.start(), form.Note, form.ReminderMinutes)
 	if err == actions.ErrSlotTaken {
 		return slotTaken()
 	}

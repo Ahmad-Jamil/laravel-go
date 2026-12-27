@@ -8,7 +8,23 @@ export type AppointmentItem = {
     status: 'booked' | 'cancelled';
     cancelled_by: 'user' | 'vendor' | null;
     note: string | null;
+    /** The customer's own reminder, in minutes before the start. Only on the appointments they booked. */
+    reminder_minutes?: number | null;
 };
+
+/** The minutes before an appointment that a customer can ask for an email reminder. Keep in step with models.ReminderChoices. */
+export const reminderChoices = [15, 30, 45, 60, 120, 1440];
+
+export function reminderLabel(
+    t: (text: string, replacements?: Record<string, string | number>) => string,
+    minutes: number,
+) {
+    if (minutes === 60) return t('1 hour before');
+    if (minutes === 120) return t('2 hours before');
+    if (minutes === 1440) return t('1 day before');
+
+    return t(':minutes minutes before', { minutes });
+}
 
 /** A request path that carries the list view when the page shows it, so that after moving or cancelling the vendor comes back to it. The calendar is the default. */
 export function keepView(path: string, pageUrl: string): string {

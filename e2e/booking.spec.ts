@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { athensDate, vendorPage } from './helpers';
 
-async function book(page: Page, daysAhead: number, note: string) {
+async function book(page: Page, daysAhead: number, note: string, reminder?: string) {
     await vendorPage(page);
 
     await page.getByLabel('Day').fill(athensDate(daysAhead));
@@ -13,6 +13,7 @@ async function book(page: Page, daysAhead: number, note: string) {
 
     await slots.first().click();
     await page.getByLabel('Note (optional)').fill(note);
+    if (reminder) await page.getByLabel('Email reminder (optional)').selectOption({ label: reminder });
     await page.getByRole('button', { name: 'Book appointment' }).click();
 
     await expect(page).toHaveURL(/\/appointments\?tab=by-me$/);
@@ -37,6 +38,20 @@ test('a customer books, changes the time and cancels an appointment', async ({ c
 
     await expect(customer.getByText('Appointment cancelled.')).toBeVisible();
     await expect(customer.getByText('Past and cancelled')).toBeVisible();
+});
+
+test('a customer may ask for an email reminder when booking, and may leave it out', async ({ customer }) => {
+    await vendorPage(customer);
+    await expect(customer.getByLabel('Email reminder (optional)')).toHaveValue('');
+    await expect(customer.getByRole('option', { name: 'No reminder' })).toBeAttached();
+
+    await book(customer, 5, 'Reminder please', '30 minutes before');
+    const asked = customer.getByRole('listitem').filter({ hasText: 'Reminder please' });
+    await expect(asked.getByText('Reminder: 30 minutes before')).toBeVisible();
+
+    await book(customer, 6, 'No reminder wanted');
+    const none = customer.getByRole('listitem').filter({ hasText: 'No reminder wanted' });
+    await expect(none.getByText(/Reminder:/)).toHaveCount(0);
 });
 
 test('a booked slot is taken, and the vendor sees and cancels the appointment', async ({ customer, vendor }) => {

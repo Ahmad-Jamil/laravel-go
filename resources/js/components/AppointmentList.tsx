@@ -1,7 +1,7 @@
 import { router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { keepView, momentPart } from '../lib/appointments';
+import { keepView, momentPart, reminderLabel } from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import SlotPicker from './SlotPicker';
@@ -79,6 +79,11 @@ export function Details({ item }: { item: AppointmentItem }) {
                 {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
             </p>
             {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
+            {item.reminder_minutes && item.status === 'booked' && (
+                <p className="mt-1 text-sm text-muted">
+                    {t('Reminder')}: {reminderLabel(t, item.reminder_minutes)}
+                </p>
+            )}
             {item.status === 'cancelled' && (
                 <p className="mt-2 inline-block rounded-full bg-danger/10 px-3 py-1 text-sm font-semibold text-danger">
                     {cancelledLabel}

@@ -7,4 +7,5 @@ var All = []laravel.Listener{
 	laravel.Listen(NotifyBooked),
 	laravel.Listen(NotifyRescheduled),
 	laravel.Listen(NotifyCancelled),
+	laravel.Listen(RemindCustomer),
 }

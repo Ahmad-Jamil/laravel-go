@@ -18,6 +18,9 @@ const (
 	CancelledByVendor = ByVendor
 )
 
+// ReminderChoices are the minutes before an appointment that a customer can ask for an email reminder.
+var ReminderChoices = []int{15, 30, 45, 60, 120, 1440}
+
 // Appointment is one booked slot. BookedStartsAt mirrors StartsAt while the
 // appointment is booked and is nil once cancelled, so a unique index on it
 // stops double bookings without blocking a rebooking.
@@ -33,8 +36,12 @@ type Appointment struct {
 	CancelledBy    *string    `json:"cancelled_by"`
 	Note           *string    `json:"note"`
 	BookedStartsAt *time.Time `json:"-"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	// ReminderMinutes is how long before StartsAt the customer wants an email; nil means no reminder.
+	// RemindedAt is set when that email is queued, or when the reminder time had already passed.
+	ReminderMinutes *int       `json:"-"`
+	RemindedAt      *time.Time `json:"-"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 
 	Vendor *Vendor `json:"vendor,omitzero" model:"belongs_to"`
 	User   *User   `json:"user,omitzero" model:"belongs_to"`

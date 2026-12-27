@@ -4,6 +4,7 @@ import type { SyntheticEvent } from 'react';
 import SlotPicker from '../../components/SlotPicker';
 import { Avatar, Button, buttonClass, inputClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { reminderChoices, reminderLabel } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
 import type { VendorCard } from '../../types/vendor';
 
@@ -22,7 +23,11 @@ type PublicVendor = VendorCard & {
 function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string }) {
     const t = useTranslate();
     const { auth } = usePage<{ auth: unknown }>().props;
-    const form = useForm({ starts_at: '', note: '' });
+    const form = useForm<{ starts_at: string; note: string; reminder_minutes: number | null }>({
+        starts_at: '',
+        note: '',
+        reminder_minutes: null,
+    });
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -69,6 +74,38 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
                             onChange={(e) => form.setData('note', e.target.value)}
                             className={inputClass}
                         />
+                    </div>
+
+                    <div>
+                        <label htmlFor="reminder" className="mb-1.5 block text-sm font-semibold">
+                            {t('Email reminder (optional)')}
+                        </label>
+                        <select
+                            id="reminder"
+                            aria-describedby="reminder-help"
+                            value={form.data.reminder_minutes ?? ''}
+                            onChange={(e) =>
+                                form.setData('reminder_minutes', e.target.value ? Number(e.target.value) : null)
+                            }
+                            className={inputClass}
+                        >
+                            <option value="">{t('No reminder')}</option>
+                            {reminderChoices.map((minutes) => (
+                                <option key={minutes} value={minutes}>
+                                    {reminderLabel(t, minutes)}
+                                </option>
+                            ))}
+                        </select>
+                        <p id="reminder-help" className="mt-1 text-sm text-muted">
+                            {t(
+                                'We email you before the appointment. No email is sent if that time has already passed.',
+                            )}
+                        </p>
+                        {form.errors.reminder_minutes && (
+                            <p role="alert" className="mt-1 text-sm font-semibold text-danger">
+                                {form.errors.reminder_minutes}
+                            </p>
+                        )}
                     </div>
 
                     <Button type="submit" disabled={!form.data.starts_at || form.processing}>

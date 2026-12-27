@@ -18,7 +18,8 @@ import (
 var ErrSlotTaken = errors.New("the slot is not available")
 
 // BookAppointment books the slot starting at startsAt, or returns ErrSlotTaken.
-func BookAppointment(ctx context.Context, vendor models.Vendor, userID int64, startsAt time.Time, note *string) error {
+// reminderMinutes, when set, asks for an email reminder that long before the start.
+func BookAppointment(ctx context.Context, vendor models.Vendor, userID int64, startsAt time.Time, note *string, reminderMinutes *int) error {
 	free, err := models.SlotIsFree(ctx, vendor, startsAt)
 	if err != nil {
 		return err
@@ -35,6 +36,9 @@ func BookAppointment(ctx context.Context, vendor models.Vendor, userID int64, st
 		Status:         models.AppointmentBooked,
 		Note:           note,
 		BookedStartsAt: &startsAt,
+
+		ReminderMinutes: reminderMinutes,
+		RemindedAt:      reminderHandled(ctx, startsAt, reminderMinutes),
 	}
 
 	if err := slotTaken(model.Create(ctx, &appointment)); err != nil {
@@ -63,6 +67,7 @@ func RescheduleAppointment(ctx context.Context, appointment *models.Appointment,
 		"starts_at":        startsAt,
 		"ends_at":          startsAt.Add(slotLength(vendor)),
 		"booked_starts_at": startsAt,
+		"reminded_at":      reminderHandled(ctx, startsAt, appointment.ReminderMinutes),
 	}))
 	if err != nil {
 		return err

@@ -25,4 +25,5 @@ var All = []db.Migration{
 	{Name: "2026_12_26_130300_create_appointments_table", Run: createAppointmentsTable},
 	{Name: "2026_12_27_100000_create_notifications_table", Run: createNotificationsTable},
 	{Name: "2026_12_27_120000_add_notification_settings_to_vendors_table", Run: addNotificationSettingsToVendorsTable},
+	{Name: "2026_12_27_140000_add_reminders_to_appointments_table", Run: addRemindersToAppointmentsTable},
 }

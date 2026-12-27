@@ -21,3 +21,8 @@ type AppointmentCancelled struct {
 	AppointmentID int64
 	By            string
 }
+
+// AppointmentReminderDue is raised when the time has come to remind the customer of an appointment.
+type AppointmentReminderDue struct {
+	AppointmentID int64
+}
