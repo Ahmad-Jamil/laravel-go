@@ -36,6 +36,7 @@ export function Reschedule({
         >
             <SlotPicker
                 vendorId={item.vendor_id}
+                appointmentId={item.id}
                 timezone={item.timezone}
                 value={form.data.starts_at}
                 onChange={(startsAt) => form.setData('starts_at', startsAt)}
@@ -79,6 +80,7 @@ export function Details({ item }: { item: AppointmentItem }) {
             <p className="text-base">
                 {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
             </p>
+            {item.service && <p className="mt-1 text-base font-semibold">{item.service}</p>}
             {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
             {item.reminder_minutes && item.status === 'booked' && (
                 <p className="mt-1 text-sm text-muted">
@@ -199,7 +201,13 @@ export function Row({
                         </div>
                     )}
 
-                    {upcoming && (
+                    {upcoming && customer && item.changes_closed && (
+                        <p className="max-w-52 text-sm text-muted">
+                            {t('This appointment can no longer be changed online. Please contact the vendor.')}
+                        </p>
+                    )}
+
+                    {upcoming && !(customer && item.changes_closed) && (
                         <div className="flex gap-2">
                             {canReschedule && (
                                 <Button variant="secondary" size="sm" onClick={() => setMoving(!moving)}>

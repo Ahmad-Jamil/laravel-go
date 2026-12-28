@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { athensDate } from './helpers';
+import { athensDate, chooseService } from './helpers';
 
 // WCAG 2.1 levels A and AA, the standard the app aims for.
 const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -39,6 +39,7 @@ for (const [name, path] of guestPages) {
 
 test('customer: the vendor page with a day and its free times has no violations', async ({ customer: page }) => {
     await page.goto('/vendors/1');
+    await chooseService(page);
     await page.getByLabel('Day').fill(athensDate(2));
     await expect(page.getByRole('list', { name: 'Free times' })).toBeVisible();
 
@@ -65,6 +66,9 @@ const vendorPages = [
     ['edit vendor', '/vendor/edit'],
     ['settings', '/vendor/settings'],
     ['availability', '/vendor/availability'],
+    ['services', '/vendor/services'],
+    ['dashboard', '/vendor/dashboard'],
+    ['customers', '/vendor/customers'],
     ['appointments, booked with me tab', '/appointments?tab=with-me'],
     ['appointments, list', '/appointments?tab=with-me&view=list'],
     ['appointments, I booked tab', '/appointments?tab=by-me'],

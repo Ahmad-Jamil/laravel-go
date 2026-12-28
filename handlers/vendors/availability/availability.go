@@ -2,6 +2,8 @@ package availability
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -11,6 +13,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -19,27 +22,58 @@ const (
 	defaultClosesAt = "17:00"
 )
 
-// Day is one weekday of the weekly schedule. A day that is not enabled is a
-// weekly day off.
-type Day struct {
-	Weekday  int    `json:"weekday"`
-	Enabled  bool   `json:"enabled"`
+// MaxIntervals is how many intervals a vendor can work in one weekday.
+const MaxIntervals = 4
+
+// Interval is a stretch of one weekday the vendor works.
+type Interval struct {
 	OpensAt  string `json:"opens_at"`
 	ClosesAt string `json:"closes_at"`
+}
+
+func (i *Interval) Rules() validation.Rules {
+	return validation.For(i,
+		rule.Field(&i.OpensAt, rule.Required, rule.DateFormat("15:04")),
+		rule.Field(&i.ClosesAt, rule.Required, rule.DateFormat("15:04"), rule.Func(func(_ context.Context, field validation.Field) error {
+			if i.OpensAt != "" && field.String() <= i.OpensAt {
+				return field.Fail("The :attribute must be after the opening time.")
+			}
+
+			return nil
+		})),
+	)
+}
+
+// Day is one weekday of the weekly schedule, worked in one or more intervals. A day that is
+// not enabled is a weekly day off, and its intervals are ignored.
+type Day struct {
+	Weekday   int        `json:"weekday"`
+	Enabled   bool       `json:"enabled"`
+	Intervals []Interval `json:"intervals"`
 }
 
 func (d *Day) Rules() validation.Rules {
 	return validation.For(d,
 		rule.Field(&d.Weekday, rule.Between(0, 6)),
-		rule.Field(&d.OpensAt, rule.When(d.Enabled, rule.Required, rule.DateFormat("15:04"))),
-		rule.Field(&d.ClosesAt, rule.When(d.Enabled, rule.Required, rule.DateFormat("15:04"), rule.Func(func(_ context.Context, field validation.Field) error {
-			if d.OpensAt != "" && field.String() <= d.OpensAt {
-				return field.Fail("The :attribute must be after the opening time.")
+		rule.Field(&d.Intervals, rule.When(d.Enabled, rule.Required, rule.Max(MaxIntervals), rule.Func(func(_ context.Context, field validation.Field) error {
+			sorted := d.sorted()
+			for i := 1; i < len(sorted); i++ {
+				if sorted[i].OpensAt < sorted[i-1].ClosesAt {
+					return field.Fail("The intervals of a day must not overlap.")
+				}
 			}
 
 			return nil
 		}))),
 	)
+}
+
+// sorted is the intervals, earliest first.
+func (d Day) sorted() []Interval {
+	intervals := slices.Clone(d.Intervals)
+	slices.SortFunc(intervals, func(a, b Interval) int { return strings.Compare(a.OpensAt, b.OpensAt) })
+
+	return intervals
 }
 
 // Form is the availability form: timezone, slot length and the weekly hours.
@@ -93,6 +127,15 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	timeOff, err := model.Query[models.VendorTimeOff]().
+		WhereEq("vendor_id", vendor.ID).
+		OrderBy("date").
+		OrderBy("from_time").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	timezone := ""
 	if vendor.Timezone != nil {
 		timezone = *vendor.Timezone
@@ -105,6 +148,7 @@ func Edit(r *web.Request) *web.Response {
 			"hours":        week(stored),
 		},
 		"days_off": daysOff,
+		"time_off": timeOff,
 	})
 }
 
@@ -112,11 +156,16 @@ func Edit(r *web.Request) *web.Response {
 func week(stored []models.VendorWorkingHours) []Day {
 	days := make([]Day, 7)
 	for weekday := range days {
-		days[weekday] = Day{Weekday: weekday, OpensAt: defaultOpensAt, ClosesAt: defaultClosesAt}
+		days[weekday] = Day{Weekday: weekday, Intervals: []Interval{{OpensAt: defaultOpensAt, ClosesAt: defaultClosesAt}}}
 	}
 
+	worked := map[int][]Interval{}
 	for _, hours := range stored {
-		days[hours.Weekday] = Day{Weekday: hours.Weekday, Enabled: true, OpensAt: hours.OpensAt, ClosesAt: hours.ClosesAt}
+		worked[hours.Weekday] = append(worked[hours.Weekday], Interval{OpensAt: hours.OpensAt, ClosesAt: hours.ClosesAt})
+	}
+
+	for weekday, intervals := range worked {
+		days[weekday] = Day{Weekday: weekday, Enabled: true, Intervals: Day{Intervals: intervals}.sorted()}
 	}
 
 	return days
@@ -148,6 +197,7 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+	actions.RefreshAvailability(r, vendor.ID)
 
 	return web.RedirectRoute("vendor.availability.edit").With("status", lang.Get(r, "Availability saved."))
 }
@@ -159,12 +209,16 @@ func replaceHours(ctx context.Context, vendorID int64, days []Day) error {
 
 	var rows []models.VendorWorkingHours
 	for _, day := range days {
-		if day.Enabled {
+		if !day.Enabled {
+			continue
+		}
+
+		for _, interval := range day.sorted() {
 			rows = append(rows, models.VendorWorkingHours{
 				VendorID: vendorID,
 				Weekday:  day.Weekday,
-				OpensAt:  day.OpensAt,
-				ClosesAt: day.ClosesAt,
+				OpensAt:  interval.OpensAt,
+				ClosesAt: interval.ClosesAt,
 			})
 		}
 	}

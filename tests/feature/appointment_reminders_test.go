@@ -2,6 +2,8 @@ package feature_test
 
 import (
 	"net/url"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,9 +152,132 @@ func TestNoReminderIsSentForABookingMadeInsideItsWindow(t *testing.T) {
 	client.ActingAs(&customer).
 		Post(bookURL(vendor), url.Values{"starts_at": {slotA}, "reminder_minutes": {"30"}}).
 		AssertRedirect("/appointments?tab=by-me")
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1) // only the vendor's notice of the booking
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2) // the vendor's notice and the customer's confirmation, no reminder
 
 	remind(client)
 
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2)
+}
+
+// bookedByVendorFor has the vendor's owner book slotA for a user found by phone, and returns the appointment.
+func bookedByVendorFor(t *testing.T, client *laraveltest.Client, vendor models.Vendor, customer models.User) models.Appointment {
+	t.Helper()
+
+	owner := vendorOwner(t, client, vendor)
+	client.ActingAs(&owner).
+		Post("/vendor/appointments", phoneBooking(vendor, url.Values{"user_id": {strconv.FormatInt(customer.ID, 10)}})).
+		AssertRedirect("/appointments?tab=with-me")
+
+	booked, err := model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return booked
+}
+
+func withDefaultReminder(t *testing.T, client *laraveltest.Client, vendor *models.Vendor, minutes int) {
+	t.Helper()
+
+	if err := model.Update(client.Context(), vendor, db.Values{"default_reminder_minutes": minutes}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAVendorBookedAppointmentGetsTheVendorsDefaultReminder(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	withDefaultReminder(t, client, &vendor, 60)
+	maria := callerWithPhone(t, client, vendor, callerPhone)
+	emails := mailtest.New(client)
+
+	booked := bookedByVendorFor(t, client, vendor, maria)
+
+	if booked.ReminderMinutes == nil || *booked.ReminderMinutes != 60 || booked.RemindedAt != nil {
+		t.Fatalf("reminder = %v reminded_at = %v, want 60 and still to send", booked.ReminderMinutes, booked.RemindedAt)
+	}
+
+	client.TravelTo(slotAStart.Add(-60 * time.Minute))
+	remind(client)
+
+	emails.AssertQueued(func(m mails.AppointmentNotice, email mail.QueuedEmail) bool {
+		return email.HasTo(maria.Email) && strings.HasPrefix(m.Subject, "Reminder: ")
+	})
+}
+
+func TestWithoutADefaultVendorBookedAppointmentsHaveNoReminder(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	maria := callerWithPhone(t, client, vendor, callerPhone)
+
+	booked := bookedByVendorFor(t, client, vendor, maria)
+
+	if booked.ReminderMinutes != nil {
+		t.Fatalf("reminder = %d, want none", *booked.ReminderMinutes)
+	}
+}
+
+func TestACustomerWithoutAnAccountGetsNoDefaultReminder(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	withDefaultReminder(t, client, &vendor, 60)
+	owner := vendorOwner(t, client, vendor)
+	emails := mailtest.New(client)
+
+	client.ActingAs(&owner).
+		Post("/vendor/appointments", phoneBooking(vendor, url.Values{"name": {"Nikos Walk-in"}})).
+		AssertRedirect("/appointments?tab=with-me")
+	client.TravelTo(slotAStart.Add(-60 * time.Minute))
+	remind(client)
+
+	client.AssertDatabaseHas("appointments", db.Values{"user_id": nil, "reminder_minutes": nil})
+	emails.AssertQueuedTimes[mails.AppointmentNotice](0)
+}
+
+func TestAnUnverifiedCustomerGetsNoDefaultReminder(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	withDefaultReminder(t, client, &vendor, 60)
+	maria := callerWithPhone(t, client, vendor, callerPhone, func(u *models.User) { u.EmailVerifiedAt = nil })
+
+	booked := bookedByVendorFor(t, client, vendor, maria)
+
+	if booked.ReminderMinutes != nil {
+		t.Fatalf("reminder = %d for an address nobody verified", *booked.ReminderMinutes)
+	}
+}
+
+func TestNoDefaultReminderIsSentForAVendorBookingMadeInsideItsWindow(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	withDefaultReminder(t, client, &vendor, 120)
+	maria := callerWithPhone(t, client, vendor, callerPhone)
+	client.TravelTo(slotAStart.Add(-90 * time.Minute))
+	emails := mailtest.New(client)
+
+	booked := bookedByVendorFor(t, client, vendor, maria)
+	remind(client)
+
+	if booked.RemindedAt == nil {
+		t.Fatal("a reminder whose time has passed is still waiting")
+	}
+	emails.AssertQueuedTimes[mails.AppointmentNotice](1) // only the notice of the booking
+}
+
+func TestVendorSettingsSaveTheDefaultReminder(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	browser := client.ActingAs(&owner)
+
+	browser.Put("/vendor/settings", url.Values{"default_reminder_minutes": {"120"}}).AssertRedirect("/vendor/settings")
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "default_reminder_minutes": 120})
+
+	browser.Put("/vendor/settings", url.Values{"default_reminder_minutes": {"20"}}).AssertInvalid("default_reminder_minutes")
+
+	// A form without it keeps it, and 0 means none.
+	browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}}).AssertRedirect("/vendor/settings")
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "default_reminder_minutes": 120})
+	browser.Put("/vendor/settings", url.Values{"default_reminder_minutes": {"0"}}).AssertRedirect("/vendor/settings")
+	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "default_reminder_minutes": nil})
 }

@@ -81,3 +81,23 @@ test('the Arabic interface is right to left', async ({ arabic: page }) => {
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
 });
+
+test('a customer asks for a copy of their data and downloads it', async ({ customer }) => {
+    await customer.goto('/profile');
+    await customer.getByRole('tab', { name: 'My data' }).click();
+    await customer.getByRole('button', { name: 'Request a copy of my data' }).click();
+    await expect(customer.getByText('We are collecting your data. We will email you when it is ready.')).toBeVisible();
+
+    // The queue worker builds the file within moments.
+    await customer.getByRole('tab', { name: 'My data' }).click();
+    const link = customer.getByRole('link', { name: 'Download my data' });
+    await expect(async () => {
+        await customer.reload();
+        await customer.getByRole('tab', { name: 'My data' }).click();
+        await expect(link).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 20000 });
+
+    const response = await customer.request.get((await link.getAttribute('href')) ?? '');
+    expect(response.ok()).toBe(true);
+    expect(await response.text()).toContain('customer@example.test');
+});

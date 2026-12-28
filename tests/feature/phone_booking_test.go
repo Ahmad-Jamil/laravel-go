@@ -38,7 +38,7 @@ func callerWithPhone(t *testing.T, client *laraveltest.Client, vendor models.Ven
 }
 
 func lookupURL(vendor models.Vendor, query string) string {
-	return fmt.Sprintf("/vendor/customers?country_id=%d&%s", vendor.CountryID, query)
+	return fmt.Sprintf("/vendor/customers/lookup?country_id=%d&%s", vendor.CountryID, query)
 }
 
 func phoneBooking(vendor models.Vendor, fields url.Values) url.Values {

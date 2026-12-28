@@ -7,6 +7,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 	"go.laravel.com/sms"
@@ -52,7 +53,7 @@ func TestVendorsWhoChoseEmailGetNoText(t *testing.T) {
 
 	aCustomerBooks(t, client, vendor)
 
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2) // the vendor's notice and the customer's confirmation
 	texts.AssertNothingSent()
 	if got := notificationsOf(t, client, owner); len(got) != 1 {
 		t.Errorf("website notifications = %d, want 1", len(got))
@@ -68,7 +69,7 @@ func TestVendorsWhoChoseEmailAndSMSGetBoth(t *testing.T) {
 
 	aCustomerBooks(t, client, vendor)
 
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2) // the vendor's notice and the customer's confirmation
 	texts.AssertQueuedTimes(1)
 	texts.AssertQueued(func(m sms.QueuedMessage) bool {
 		return m.To == "+205551234567" && strings.Contains(m.Text, "booked 2027-03-08 09:00 (Europe/Athens).")
@@ -87,7 +88,8 @@ func TestVendorsWhoChoseSMSOnlyGetNoEmail(t *testing.T) {
 
 	aCustomerBooks(t, client, vendor)
 
-	emails.AssertNothingSent()
+	emails.AssertQueuedTimes[mails.AppointmentNotice](1) // only the customer's confirmation
+	emails.AssertQueued(func(_ mails.AppointmentNotice, email mail.QueuedEmail) bool { return !email.HasTo(vendor.Email) })
 	texts.AssertQueuedTimes(1)
 	if got := notificationsOf(t, client, owner); len(got) != 1 {
 		t.Errorf("the website notification is always on, got %d", len(got))
@@ -119,7 +121,7 @@ func TestSMSOnlyFallsBackToEmailWhenTheNumberIsGone(t *testing.T) {
 
 	aCustomerBooks(t, client, vendor)
 
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2) // the vendor's notice and the customer's confirmation
 	texts.AssertNothingSent()
 	if got := notificationsOf(t, client, owner); len(got) != 1 {
 		t.Errorf("website notifications = %d, want 1", len(got))
@@ -169,7 +171,7 @@ func TestWithoutAnSMSProviderVendorsAreStillToldAndNothingFails(t *testing.T) {
 	aCustomerBooks(t, client, vendor)
 
 	texts.AssertNothingSent()
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1) // SMS only falls back to email
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2) // SMS only falls back to email; the customer is also sent a confirmation
 	if got := notificationsOf(t, client, owner); len(got) != 1 {
 		t.Errorf("website notifications = %d, want 1", len(got))
 	}
@@ -183,7 +185,7 @@ func TestWithoutAnSMSProviderEmailAndSMSVendorsGetTheEmail(t *testing.T) {
 
 	aCustomerBooks(t, client, vendor)
 
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
+	emails.AssertQueuedTimes[mails.AppointmentNotice](2) // the vendor's notice and the customer's confirmation
 	texts.AssertNothingSent()
 }
 

@@ -5,6 +5,7 @@
 <p>{{.Line}}</p>
 {{if .Note}}{{template "mail::panel" (render "note" .)}}{{end}}
 {{if .ReviewAppointmentID}}{{template "mail::button" (dict "Label" .Button "URL" (route "appointments.review.create" "id" .ReviewAppointmentID))}}{{else if .VendorID}}{{template "mail::button" (dict "Label" .Button "URL" (route "vendors.show" "id" .VendorID))}}{{else if .Route}}{{template "mail::button" (dict "Label" .Button "URL" (route .Route))}}{{else}}{{template "mail::button" (dict "Label" .Button "URL" (route "appointments.index"))}}{{end}}
+{{if .Calendar}}<p>{{.AddToCalendar}}: <a href="{{.Calendar.GoogleURL}}">Google</a> · <a href="{{.Calendar.OutlookURL}}">Outlook</a></p>{{end}}
 {{end}}
 
 {{define "note"}}{{.Note}}{{end}}

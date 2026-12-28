@@ -5,6 +5,7 @@ import { closeAppointment, keepView, needsOutcome, NO_SHOW_LIMIT, NO_SHOW_WARNIN
 import type { AppointmentItem } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import { Details, Reschedule } from './AppointmentList';
+import AppointmentHistory from './AppointmentHistory';
 import { Button, buttonClass } from './ui';
 
 /**
@@ -157,6 +158,8 @@ export default function AppointmentPopup({ item, onClose }: { item: AppointmentI
                     )}
 
                     {moving && <Reschedule item={item} onDone={() => setMoving(false)} onMoved={onClose} />}
+
+                    <AppointmentHistory appointmentId={item.id} timezone={item.timezone} />
                 </>
             )}
         </dialog>

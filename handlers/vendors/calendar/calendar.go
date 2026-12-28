@@ -83,8 +83,15 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	hours := make(map[int]Hours, len(workingHours))
+	// A weekday worked in several intervals is shown as one span, from the first opening to the last closing.
 	for _, day := range workingHours {
-		hours[day.Weekday] = Hours{OpensAt: day.OpensAt, ClosesAt: day.ClosesAt}
+		span, worked := hours[day.Weekday]
+		if !worked {
+			hours[day.Weekday] = Hours{OpensAt: day.OpensAt, ClosesAt: day.ClosesAt}
+			continue
+		}
+
+		hours[day.Weekday] = Hours{OpensAt: min(span.OpensAt, day.OpensAt), ClosesAt: max(span.ClosesAt, day.ClosesAt)}
 	}
 
 	off, err := model.Query[models.VendorDayOff]().

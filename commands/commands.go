@@ -10,4 +10,7 @@ var All = []laravel.Command{
 	&RemindAppointments{},
 	&PublishReviews{},
 	&RemindReviews{},
+	&PruneWaitlist{},
+	&RefreshAvailability{},
+	&PruneExports{},
 }

@@ -4,6 +4,7 @@ import { athensDate } from './helpers';
 // The seeded customer has the phone 6900000001 on their profile, in Greece.
 
 async function pickSlot(page: import('@playwright/test').Page, daysAhead: number) {
+    await page.getByLabel('Service').selectOption({ index: 1 });
     await page.getByLabel('Day').fill(athensDate(daysAhead));
     const slots = page.getByRole('list', { name: 'Free times' }).getByRole('button');
     await expect(slots.first()).toBeVisible();

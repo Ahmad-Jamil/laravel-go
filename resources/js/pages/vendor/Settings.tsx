@@ -1,8 +1,9 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import type { SyntheticEvent } from 'react';
 
-import { Button, buttonClass, FormSection, Notice, Sheet, Wide } from '../../components/ui';
+import { Button, buttonClass, Field, FormSection, inputClass, Notice, Sheet, Wide } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
+import { reminderChoices, reminderLabel, spanLabel } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
 
 type NotifyBy = 'email' | 'email_sms' | 'sms';
@@ -17,15 +18,33 @@ type SettingsProps = {
         booking_enabled: boolean;
         notify_by: NotifyBy;
         sms_phone_source: PhoneSource;
+        min_notice_minutes: number;
+        cancel_cutoff_minutes: number;
+        buffer_minutes: number;
+        booking_horizon_days: number;
+        /** 0 is none. */
+        default_reminder_minutes: number;
     };
     sms_phones: Record<PhoneSource, SmsTarget>;
     /** False until an SMS provider is set up. */
     sms_ready: boolean;
+    /** Where the calendar feed is, or empty when it is off. */
+    ical_url: string;
 };
+
+const noticeChoices = [0, 30, 60, 120, 240, 720, 1440, 2880];
+const cutoffChoices = [0, 60, 120, 240, 720, 1440, 2880, 10080];
+const bufferChoices = [0, 5, 10, 15, 20, 30, 45, 60];
+const horizonChoices = [7, 14, 30, 60, 90, 180, 365];
+
+/** The choices, plus the saved value when it is not one of them. */
+function withCurrent(choices: number[], current: number): number[] {
+    return choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
+}
 
 const radioClass = 'flex min-h-10 items-start gap-3 text-base has-[:disabled]:text-muted';
 
-export default function Settings({ settings, sms_phones, sms_ready }: SettingsProps) {
+export default function Settings({ settings, sms_phones, sms_ready, ical_url }: SettingsProps) {
     const t = useTranslate();
     const { status } = usePage<{ status?: string | null }>().props;
     const form = useForm(settings);
@@ -78,6 +97,115 @@ export default function Settings({ settings, sms_phones, sms_ready }: SettingsPr
                                 {t('Enable booking')}
                             </label>
                         </Wide>
+                    </FormSection>
+
+                    <FormSection
+                        title={t('Booking rules')}
+                        description={t('Limits that apply when customers book, move or cancel online.')}
+                    >
+                        <Field
+                            label={t('Minimum notice')}
+                            htmlFor="min_notice_minutes"
+                            error={form.errors.min_notice_minutes}
+                            hint={t('Customers cannot book a time that starts sooner than this.')}
+                        >
+                            <select
+                                id="min_notice_minutes"
+                                value={form.data.min_notice_minutes}
+                                onChange={(e) => form.setData('min_notice_minutes', Number(e.target.value))}
+                                className={inputClass}
+                            >
+                                {withCurrent(noticeChoices, settings.min_notice_minutes).map((minutes) => (
+                                    <option key={minutes} value={minutes}>
+                                        {spanLabel(t, minutes)}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field
+                            label={t('Changes close before the appointment')}
+                            htmlFor="cancel_cutoff_minutes"
+                            error={form.errors.cancel_cutoff_minutes}
+                            hint={t('Inside this time customers cannot move or cancel online. You always can.')}
+                        >
+                            <select
+                                id="cancel_cutoff_minutes"
+                                value={form.data.cancel_cutoff_minutes}
+                                onChange={(e) => form.setData('cancel_cutoff_minutes', Number(e.target.value))}
+                                className={inputClass}
+                            >
+                                {withCurrent(cutoffChoices, settings.cancel_cutoff_minutes).map((minutes) => (
+                                    <option key={minutes} value={minutes}>
+                                        {spanLabel(t, minutes)}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field
+                            label={t('Free time after each appointment')}
+                            htmlFor="buffer_minutes"
+                            error={form.errors.buffer_minutes}
+                        >
+                            <select
+                                id="buffer_minutes"
+                                value={form.data.buffer_minutes}
+                                onChange={(e) => form.setData('buffer_minutes', Number(e.target.value))}
+                                className={inputClass}
+                            >
+                                {withCurrent(bufferChoices, settings.buffer_minutes).map((minutes) => (
+                                    <option key={minutes} value={minutes}>
+                                        {spanLabel(t, minutes)}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field
+                            label={t('Customers can book up to')}
+                            htmlFor="booking_horizon_days"
+                            error={form.errors.booking_horizon_days}
+                        >
+                            <select
+                                id="booking_horizon_days"
+                                value={form.data.booking_horizon_days}
+                                onChange={(e) => form.setData('booking_horizon_days', Number(e.target.value))}
+                                className={inputClass}
+                            >
+                                {withCurrent(horizonChoices, settings.booking_horizon_days).map((days) => (
+                                    <option key={days} value={days}>
+                                        {t(':days days ahead', { days })}
+                                    </option>
+                                ))}
+                            </select>
+                        </Field>
+
+                        <Field
+                            label={t('Reminder for customers you book for')}
+                            htmlFor="default_reminder_minutes"
+                            error={form.errors.default_reminder_minutes}
+                            hint={t(
+                                'An email reminder for customers with a verified account whose appointment you book yourself.',
+                            )}
+                            wide
+                        >
+                            <select
+                                id="default_reminder_minutes"
+                                value={form.data.default_reminder_minutes}
+                                onChange={(e) => form.setData('default_reminder_minutes', Number(e.target.value))}
+                                className={inputClass}
+                            >
+                                <option value={0}>{t('No reminder')}</option>
+                                {withCurrent(reminderChoices, settings.default_reminder_minutes)
+                                    .filter((minutes) => minutes !== 0)
+                                    .map((minutes) => (
+                                        <option key={minutes} value={minutes}>
+                                            {reminderLabel(t, minutes)}
+                                        </option>
+                                    ))}
+                            </select>
+                        </Field>
                     </FormSection>
 
                     <FormSection
@@ -191,6 +319,50 @@ export default function Settings({ settings, sms_phones, sms_ready }: SettingsPr
                         </Link>
                     </div>
                 </form>
+
+                <section aria-labelledby="ical-heading" className="mt-10 border-t border-line pt-8">
+                    <h2 id="ical-heading" className="font-display text-2xl font-bold">
+                        {t('Calendar address')}
+                    </h2>
+                    <p className="mt-2 text-base text-muted">
+                        {t(
+                            "Add this address to Google Calendar, Apple Calendar or Outlook to see your appointments there. It shows your customers' first names only, never phones, emails or notes. Anyone who has the address can read it, so keep it private.",
+                        )}
+                    </p>
+
+                    {ical_url ? (
+                        <>
+                            <Field label={t('Your calendar address')} htmlFor="ical-url">
+                                <input
+                                    id="ical-url"
+                                    readOnly
+                                    value={ical_url}
+                                    onFocus={(e) => e.currentTarget.select()}
+                                    className={inputClass}
+                                />
+                            </Field>
+                            <div className="mt-3 flex flex-wrap gap-3">
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => {
+                                        if (window.confirm(t('The old address stops working. Continue?'))) {
+                                            router.post('/vendor/ical');
+                                        }
+                                    }}
+                                >
+                                    {t('Make a new address')}
+                                </Button>
+                                <Button variant="secondary" onClick={() => router.delete('/vendor/ical')}>
+                                    {t('Turn off')}
+                                </Button>
+                            </div>
+                        </>
+                    ) : (
+                        <Button className="mt-4" onClick={() => router.post('/vendor/ical')}>
+                            {t('Create a calendar address')}
+                        </Button>
+                    )}
+                </section>
             </Sheet>
         </AppLayout>
     );

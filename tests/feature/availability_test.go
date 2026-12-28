@@ -51,7 +51,7 @@ func workOn(t *testing.T, client *laraveltest.Client, vendor models.Vendor, week
 func freeSlots(t *testing.T, client *laraveltest.Client, vendor models.Vendor, day string) []string {
 	t.Helper()
 
-	slots, err := models.FreeSlots(client.Context(), vendor, day)
+	slots, err := models.FreeSlots(client.Context(), vendor, day, vendor.SlotLength(), models.ByUser)
 	if err != nil {
 		t.Fatalf("free slots: %v", err)
 	}
@@ -89,6 +89,29 @@ func TestFreeSlotsFollowWorkingHours(t *testing.T) {
 
 	if got := freeSlots(t, client, vendor, "2027-03-09"); len(got) != 0 {
 		t.Fatalf("a weekday without hours has slots: %v", got)
+	}
+}
+
+func TestASplitShiftHasNoSlotsInTheGap(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client) // Mondays 09:00 to 11:00
+	if _, err := db.Table("vendor_working_hours").WhereEq("vendor_id", vendor.ID).Delete(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+	workOn(t, client, vendor, 1, "09:00", "10:00")
+	workOn(t, client, vendor, 1, "10:30", "11:30")
+
+	want := []string{"2027-03-08 07:00", "2027-03-08 07:30", "2027-03-08 08:30", "2027-03-08 09:00"}
+	if got := freeSlots(t, client, vendor, "2027-03-08"); !equalStrings(got, want) {
+		t.Fatalf("slots = %v, want %v", got, want)
+	}
+
+	customer := client.Create(factories.User)
+	bookedFor(t, client, vendor, customer, "2027-03-08T08:30:00Z") // the first slot of the second interval
+
+	want = []string{"2027-03-08 07:00", "2027-03-08 07:30", "2027-03-08 09:00"}
+	if got := freeSlots(t, client, vendor, "2027-03-08"); !equalStrings(got, want) {
+		t.Fatalf("slots after a booking in the second interval = %v, want %v", got, want)
 	}
 }
 
@@ -204,4 +227,53 @@ func vendorWithStatus2(t *testing.T, client *laraveltest.Client, user models.Use
 	}
 
 	return vendor
+}
+
+func timeOff(t *testing.T, client *laraveltest.Client, vendor models.Vendor, day, from, until string) {
+	t.Helper()
+
+	block := models.VendorTimeOff{VendorID: vendor.ID, Date: day, FromTime: from, UntilTime: until}
+	if err := model.Create(client.Context(), &block); err != nil {
+		t.Fatalf("creating time off: %v", err)
+	}
+}
+
+func TestPartialTimeOffRemovesEverySlotItOverlaps(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client) // Mondays 09:00 to 11:00 in Athens, 30-minute slots
+	timeOff(t, client, vendor, "2027-03-08", "09:45", "10:15")
+
+	// 09:30 and 10:00 each overlap the block by 15 minutes; 09:00 and 10:30 do not.
+	want := []string{"2027-03-08 07:00", "2027-03-08 08:30"}
+	if got := freeSlots(t, client, vendor, "2027-03-08"); !equalStrings(got, want) {
+		t.Fatalf("slots = %v, want %v", got, want)
+	}
+
+	// Other days are untouched.
+	if got := freeSlots(t, client, vendor, "2027-03-15"); len(got) != 4 {
+		t.Fatalf("the next Monday has %v", got)
+	}
+}
+
+func TestATimeOffBlockTouchingASlotOnlyAtItsEdgeKeepsIt(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	timeOff(t, client, vendor, "2027-03-08", "09:30", "10:00")
+
+	want := []string{"2027-03-08 07:00", "2027-03-08 08:00", "2027-03-08 08:30"}
+	if got := freeSlots(t, client, vendor, "2027-03-08"); !equalStrings(got, want) {
+		t.Fatalf("slots = %v, want %v", got, want)
+	}
+}
+
+func TestSeveralTimeOffBlocksOnOneDayAllApply(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	timeOff(t, client, vendor, "2027-03-08", "09:00", "09:30")
+	timeOff(t, client, vendor, "2027-03-08", "10:30", "11:00")
+
+	want := []string{"2027-03-08 07:30", "2027-03-08 08:00"}
+	if got := freeSlots(t, client, vendor, "2027-03-08"); !equalStrings(got, want) {
+		t.Fatalf("slots = %v, want %v", got, want)
+	}
 }

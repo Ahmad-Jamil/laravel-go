@@ -38,3 +38,8 @@ export async function vendorPage(page: Page) {
         .click();
     await expect(page.getByRole('heading', { name: 'Athens Plumbing Co', level: 1 })).toBeVisible();
 }
+
+/** The vendor offers services, so a customer chooses one before the free times are listed. */
+export async function chooseService(page: Page) {
+    await page.getByRole('radio', { name: /Boiler repair/ }).check();
+}

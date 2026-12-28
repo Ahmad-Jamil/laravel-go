@@ -1,5 +1,6 @@
 import { usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { formatTime } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
@@ -17,11 +18,20 @@ function localDate(offsetDays: number, timezone: string): string {
 export default function SlotPicker({
     vendorId,
     slotsUrl = `/vendors/${vendorId}/slots`,
+    serviceId = null,
+    appointmentId = null,
     timezone,
     value,
     onChange,
+    whenEmpty,
 }: {
     vendorId: number;
+    /** What to offer under "No free times on this day.", given the day. */
+    whenEmpty?: (day: string) => ReactNode;
+    /** What the slots are for, when the vendor offers services: it sets how long they are. Remount the picker when it changes. */
+    serviceId?: number | null;
+    /** An appointment of the user's that is being moved. It keeps its length and does not block its own new time. */
+    appointmentId?: number | null;
     /** Where the free slots of a day come from. A vendor books its own slots from a different address. */
     slotsUrl?: string;
     timezone: string;
@@ -40,7 +50,11 @@ export default function SlotPicker({
 
         const controller = new AbortController();
 
-        fetch(`${slotsUrl}?date=${day}`, {
+        const query = new URLSearchParams({ date: day });
+        if (serviceId !== null) query.set('service_id', String(serviceId));
+        if (appointmentId !== null) query.set('appointment_id', String(appointmentId));
+
+        fetch(`${slotsUrl}?${query}`, {
             headers: { Accept: 'application/json' },
             signal: controller.signal,
         })
@@ -49,7 +63,7 @@ export default function SlotPicker({
             .catch(() => undefined);
 
         return () => controller.abort();
-    }, [day, slotsUrl]);
+    }, [day, slotsUrl, serviceId, appointmentId]);
 
     const pickDay = (next: string) => {
         setSlots(null);
@@ -75,7 +89,10 @@ export default function SlotPicker({
             {day && slots === null && <p className="mt-3 text-base text-muted">{t('Loading...')}</p>}
 
             {slots !== null && slots.length === 0 && (
-                <p className="mt-3 text-base text-muted">{t('No free times on this day.')}</p>
+                <div className="mt-3">
+                    <p className="text-base text-muted">{t('No free times on this day.')}</p>
+                    {whenEmpty?.(day)}
+                </div>
             )}
 
             {slots !== null && slots.length > 0 && (

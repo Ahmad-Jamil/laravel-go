@@ -7,7 +7,8 @@ import SlotPicker from '../../components/SlotPicker';
 import { Rating } from '../../components/Stars';
 import { Avatar, Button, buttonClass, ConfirmDialog, inputClass, Notice } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { reminderChoices, reminderLabel } from '../../lib/appointments';
+import { formatPrice, reminderChoices, reminderLabel, spanLabel } from '../../lib/appointments';
+import type { BookableService } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
 import type { VendorCard } from '../../types/vendor';
 
@@ -16,6 +17,7 @@ type PublicVendor = VendorCard & {
     description: string | null;
     languages: string[];
     services: string[];
+    bookable_services: BookableService[];
     booking_enabled: boolean;
     timezone: string | null;
     is_own: boolean;
@@ -39,8 +41,15 @@ type PublicVendor = VendorCard & {
 
 function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string }) {
     const t = useTranslate();
-    const { auth } = usePage<{ auth: unknown }>().props;
-    const form = useForm<{ starts_at: string; note: string; reminder_minutes: number | null }>({
+    const { auth, errors } = usePage<{ auth: unknown; errors: Record<string, string> }>().props;
+    const needsService = vendor.bookable_services.length > 0;
+    const form = useForm<{
+        service_id: number | null;
+        starts_at: string;
+        note: string;
+        reminder_minutes: number | null;
+    }>({
+        service_id: null,
         starts_at: '',
         note: '',
         reminder_minutes: null,
@@ -66,12 +75,82 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
                 <p className="mt-2 text-base text-muted">{t('You cannot book your own vendor.')}</p>
             ) : (
                 <form onSubmit={submit} className="mt-4 space-y-4">
-                    <SlotPicker
-                        vendorId={vendor.id}
-                        timezone={timezone}
-                        value={form.data.starts_at}
-                        onChange={(startsAt) => form.setData('starts_at', startsAt)}
-                    />
+                    {needsService && (
+                        <fieldset>
+                            <legend className="mb-1.5 text-sm font-semibold">{t('Service')}</legend>
+                            <div className="space-y-2">
+                                {vendor.bookable_services.map((service) => (
+                                    <label
+                                        key={service.id}
+                                        className="flex min-h-10 cursor-pointer items-start gap-3 rounded-lg border border-line p-3 has-[:checked]:border-lapis"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="service_id"
+                                            value={service.id}
+                                            checked={form.data.service_id === service.id}
+                                            onChange={() =>
+                                                form.setData((data) => ({
+                                                    ...data,
+                                                    service_id: service.id,
+                                                    starts_at: '',
+                                                }))
+                                            }
+                                            className="mt-1 size-5 accent-lapis"
+                                        />
+                                        <span className="min-w-0">
+                                            <span className="block text-base font-semibold">{service.name}</span>
+                                            <span className="block text-sm text-muted">
+                                                {spanLabel(t, service.duration_minutes)}
+                                                {service.price_cents !== null &&
+                                                    ` · ${formatPrice(service.price_cents)}`}
+                                            </span>
+                                            {service.description && (
+                                                <span className="block text-sm text-muted">{service.description}</span>
+                                            )}
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                            {form.errors.service_id && (
+                                <p role="alert" className="mt-1.5 text-sm font-semibold text-danger">
+                                    {form.errors.service_id}
+                                </p>
+                            )}
+                        </fieldset>
+                    )}
+
+                    {(!needsService || form.data.service_id !== null) && (
+                        <SlotPicker
+                            key={form.data.service_id ?? 'none'}
+                            vendorId={vendor.id}
+                            serviceId={form.data.service_id}
+                            timezone={timezone}
+                            value={form.data.starts_at}
+                            onChange={(startsAt) => form.setData('starts_at', startsAt)}
+                            whenEmpty={(day) => (
+                                <Button
+                                    variant="secondary"
+                                    size="sm"
+                                    className="mt-2"
+                                    onClick={() =>
+                                        router.post(
+                                            `/vendors/${vendor.id}/waitlist`,
+                                            { date: day, service_id: form.data.service_id },
+                                            { preserveScroll: true, preserveState: true },
+                                        )
+                                    }
+                                >
+                                    {t('Tell me if a time frees up')}
+                                </Button>
+                            )}
+                        />
+                    )}
+                    {errors.date && (
+                        <p role="alert" className="text-sm font-semibold text-danger">
+                            {errors.date}
+                        </p>
+                    )}
 
                     {form.errors.starts_at && (
                         <p role="alert" className="text-sm font-semibold text-danger">

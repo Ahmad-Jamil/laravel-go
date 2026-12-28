@@ -33,12 +33,19 @@ func notificationsOf(t *testing.T, client *laraveltest.Client, user models.User)
 func wantNotice(t *testing.T, client *laraveltest.Client, emails *mailtest.Fake, recipient models.User, address, kind, audience, subject string) models.Notification {
 	t.Helper()
 
+	return wantNoticeAmong(t, 1, client, emails, recipient, address, kind, audience, subject)
+}
+
+// wantNoticeAmong is wantNotice when total emails were queued, because someone else was told too.
+func wantNoticeAmong(t *testing.T, total int, client *laraveltest.Client, emails *mailtest.Fake, recipient models.User, address, kind, audience, subject string) models.Notification {
+	t.Helper()
+
 	found := notificationsOf(t, client, recipient)
 	if len(found) != 1 || found[0].Type != kind || found[0].Audience != audience {
 		t.Fatalf("notifications = %+v, want one %s for the %s", found, kind, audience)
 	}
 
-	emails.AssertQueuedTimes[mails.AppointmentNotice](1)
+	emails.AssertQueuedTimes[mails.AppointmentNotice](total)
 	emails.AssertQueued(func(m mails.AppointmentNotice, email mail.QueuedEmail) bool {
 		return email.HasTo(address) && m.Subject == subject
 	})
@@ -58,7 +65,7 @@ func TestBookingNotifiesTheVendor(t *testing.T) {
 		AssertRedirect("/appointments?tab=by-me")
 
 	subject := "New appointment: " + customer.Name + ", 2027-03-08 09:00 (Europe/Athens)"
-	notice := wantNotice(t, client, emails, owner, vendor.Email, models.NotificationBooked, models.AudienceVendor, subject)
+	notice := wantNoticeAmong(t, 2, client, emails, owner, vendor.Email, models.NotificationBooked, models.AudienceVendor, subject)
 
 	data := notice.Data.V
 	if data.CustomerName != customer.Name || data.VendorName != vendor.Name || data.Timezone != "Europe/Athens" {

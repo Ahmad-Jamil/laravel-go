@@ -13,4 +13,12 @@ var All = []laravel.Listener{
 	laravel.Listen(NotifyReviewReceived),
 	laravel.Listen(NotifyReviewReplied),
 	laravel.Listen(RemindToReview),
+	laravel.Listen(TellWaitlistOfCancellation),
+	laravel.Listen(TellWaitlistOfMove),
+	laravel.Listen(RememberBooked),
+	laravel.Listen(RememberBookedByVendor),
+	laravel.Listen(RememberRescheduled),
+	laravel.Listen(RememberCancelled),
+	laravel.Listen(RememberClosed),
+	laravel.Listen(RememberReminder),
 }

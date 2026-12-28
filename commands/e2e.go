@@ -76,6 +76,10 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 	if err := startedAppointments(ctx, vendor, customer); err != nil {
 		return err
 	}
+	// The search for free vendors reads this, which the schedule keeps fresh in a running app.
+	if _, err := models.RefreshNextFree(ctx, vendor); err != nil {
+		return err
+	}
 
 	c.Successf("Created customer@example.test, arabic@example.test and vendor@example.test, all with the password %s.", E2EPassword)
 

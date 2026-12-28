@@ -19,6 +19,8 @@ const (
 	NotificationReviewReplied  = "review.replied"  // the vendor answered a review: tells the customer
 	NotificationReviewReminder = "review.reminder" // the one reminder to review a completed appointment
 
+	NotificationSlotFree = "waitlist.slot_free" // a time freed up on a day the customer was waiting for
+
 	AudienceVendor   = "vendor"
 	AudienceCustomer = "customer"
 )

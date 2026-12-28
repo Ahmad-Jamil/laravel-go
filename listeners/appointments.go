@@ -18,9 +18,10 @@ import (
 	"app/models"
 )
 
-// NotifyBooked tells the vendor that a user booked them.
+// NotifyBooked tells the vendor that a user booked them, and confirms the booking to the user by email.
 func NotifyBooked(ctx context.Context, e events.AppointmentBooked) error {
 	notify(ctx, e.AppointmentID, models.NotificationBooked, models.ByUser, nil)
+	confirmBooking(ctx, e.AppointmentID)
 
 	return nil
 }
@@ -94,6 +95,9 @@ func notify(ctx context.Context, appointmentID int64, kind, by string, oldStarts
 	ctx = lang.WithLocale(ctx, code)
 
 	notice := appointmentNotice(ctx, kind, audience, data)
+	if audience == models.AudienceCustomer && kind != models.NotificationCancelled {
+		withCalendar(ctx, &notice, appointment)
+	}
 	email, smsNumber := channels(ctx, audience, *appointment.Vendor)
 
 	if email {

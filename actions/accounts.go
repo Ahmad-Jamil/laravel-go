@@ -20,8 +20,17 @@ func DeleteAccount(ctx context.Context, user *models.User) error {
 		return err
 	}
 
+	exports, err := model.Query[models.DataExport]().WhereEq("user_id", user.ID).Pluck[int64](ctx, "id")
+	if err != nil {
+		return err
+	}
+
 	if err := model.Delete(ctx, user); err != nil {
 		return err
+	}
+
+	for _, id := range exports {
+		_ = storage.Use(models.ExportDisk).Delete(ctx, models.ExportPath(id))
 	}
 
 	// A failed removal only leaves an orphaned file; the account is already gone...
