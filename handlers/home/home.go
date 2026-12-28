@@ -25,14 +25,21 @@ func Show(r *web.Request) *web.Response {
 		return web.RedirectRoute("verification.notice")
 	}
 
-	categories, err := activeByCategory(r)
+	categories, names, err := activeByCategory(r, user)
 	if err != nil {
 		return web.Fail(err)
 	}
 
 	var myArea *string
 	var next *appointments.Item
+	hasVendor := false
 	if user != nil {
+		vendor, err := models.VendorFor(r, user.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		hasVendor = vendor != nil
+
 		if myArea, err = models.AreaOf(r, user.ID); err != nil {
 			return web.Fail(err)
 		}
@@ -42,10 +49,12 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	return inertia.Render("Home", inertia.Props{
-		"user":       user,
-		"categories": categories,
-		"my_area":    myArea,
-		"next":       next,
+		"user":           user,
+		"categories":     categories,
+		"category_names": names,
+		"my_area":        myArea,
+		"next":           next,
+		"has_vendor":     hasVendor,
 	})
 }
 
@@ -64,17 +73,21 @@ func nextAppointment(r *web.Request, userID int64) (*appointments.Item, error) {
 	return &upcoming[0], nil
 }
 
-// activeByCategory lists a few active vendors for each category that has any.
-func activeByCategory(r *web.Request) ([]categoryVendors, error) {
+// activeByCategory lists a few of the vendors the viewer may see, for each category that has any, and
+// the names of every category, with vendors or not.
+func activeByCategory(r *web.Request, viewer *models.User) ([]categoryVendors, []string, error) {
 	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	groups := []categoryVendors{}
+	names := []string{}
 
 	for _, category := range categories {
-		vendors, err := models.ActiveVendors().
+		names = append(names, category.Name)
+
+		vendors, err := models.VisibleVendors(viewer).
 			WhereEq("category_id", category.ID).
 			With("category").
 			OrderBy("name").
@@ -82,7 +95,7 @@ func activeByCategory(r *web.Request) ([]categoryVendors, error) {
 			Limit(vendorsPerCategory).
 			Get(r)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if len(vendors) == 0 {
 			continue
@@ -96,5 +109,5 @@ func activeByCategory(r *web.Request) ([]categoryVendors, error) {
 		groups = append(groups, group)
 	}
 
-	return groups, nil
+	return groups, names, nil
 }

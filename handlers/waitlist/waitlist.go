@@ -32,7 +32,7 @@ func vendorURL(vendorID int64) string {
 
 // POST /vendors/{id}/waitlist
 func Store(r *web.Request) *web.Response {
-	vendor, err := models.ActiveVendors().
+	vendor, err := models.VisibleVendors(r.User[models.User]()).
 		WhereEq("booking_enabled", true).
 		WhereEq("id", r.PathValue("id")).
 		First(r)

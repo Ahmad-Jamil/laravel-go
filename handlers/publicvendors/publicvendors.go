@@ -63,7 +63,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	query, err := search(r, filters)
+	query, err := search(r, r.User[models.User](), filters)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -98,8 +98,8 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
-func search(ctx context.Context, filters Filters) (*model.Builder[models.Vendor], error) {
-	query := models.ActiveVendors()
+func search(ctx context.Context, viewer *models.User, filters Filters) (*model.Builder[models.Vendor], error) {
+	query := models.VisibleVendors(viewer)
 
 	if filters.Q != nil {
 		query = query.WhereLike("name", "%"+*filters.Q+"%", false)
@@ -326,7 +326,7 @@ func addReviews(r *web.Request, page *Page, vendor models.Vendor) error {
 
 // GET /vendors/{vendor}
 func Show(r *web.Request) *web.Response {
-	vendor, err := models.ActiveVendors().
+	vendor, err := models.VisibleVendors(r.User[models.User]()).
 		With("category", "country", "languages", "services").
 		WhereEq("id", r.PathValue("id")).
 		First(r)

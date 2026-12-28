@@ -14,7 +14,7 @@ import (
 
 // POST /vendors/{id}/reviews writes a community review: marked as not verified and not counted in the rating.
 func Store(r *web.Request) *web.Response {
-	vendor, err := models.ActiveVendors().WhereEq("id", r.PathValue("id")).First(r)
+	vendor, err := models.VisibleVendors(r.User[models.User]()).WhereEq("id", r.PathValue("id")).First(r)
 	if err != nil {
 		return web.Fail(err)
 	}

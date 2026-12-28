@@ -319,6 +319,20 @@ func ActiveVendors() *model.Builder[Vendor] {
 	return model.Query[Vendor]().WhereEq("status", VendorStatusActive)
 }
 
+// VisibleVendors is the active vendors a viewer may find, open and book: those in the country the viewer
+// registered with, and the viewer's own vendor. A guest, an admin, or a user who never gave a country
+// sees every active vendor.
+func VisibleVendors(viewer *User) *model.Builder[Vendor] {
+	query := ActiveVendors()
+	if viewer == nil || viewer.CountryID == nil || viewer.IsAdmin {
+		return query
+	}
+
+	return query.WhereGroup(func(q *model.Builder[Vendor]) *model.Builder[Vendor] {
+		return q.WhereEq("country_id", *viewer.CountryID).OrWhereEq("user_id", viewer.ID)
+	})
+}
+
 // Rating is the average rating of the vendor's reviews, or 0 without any.
 func (v Vendor) Rating() float64 {
 	if v.ReviewCount == 0 {
