@@ -54,6 +54,7 @@ function MenuLink({ href, label }: { href: string; label: string }) {
 
 /** A booking a customer made, as a compact ticket. */
 function Booking({ item }: { item: AppointmentItem }) {
+    const t = useTranslate();
     const { locale } = usePage<{ locale: string }>().props;
     const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
 
@@ -64,7 +65,9 @@ function Booking({ item }: { item: AppointmentItem }) {
                 <span className="font-display text-3xl font-bold leading-none">{part({ day: 'numeric' })}</span>
             </span>
             <span className="min-w-0 flex-1 border-s-2 border-dashed border-line px-4 py-3">
-                <span className="block truncate font-display text-xl font-bold">{item.name}</span>
+                <span className="block truncate font-display text-xl font-bold">
+                    {item.name || t('Former customer')}
+                </span>
                 <span className="block text-base">
                     {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
                 </span>

@@ -2,7 +2,9 @@ package settings
 
 import (
 	"context"
+	"slices"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
@@ -51,6 +53,11 @@ func Edit(r *web.Request) *web.Response {
 			"cancel_cutoff_minutes": vendor.CancelCutoffMinutes,
 			"buffer_minutes":        vendor.BufferMinutes,
 			"booking_horizon_days":  vendor.BookingHorizonDays,
+			"capacity":              vendor.Capacity,
+			"requires_approval":     vendor.RequiresApproval,
+			// 0 is no limit, as in the form.
+			"max_per_day":             orZero(vendor.MaxPerDay),
+			"max_active_per_customer": orZero(vendor.MaxActivePerCustomer),
 			// 0 is none, as in the form.
 			"default_reminder_minutes": defaultReminder(vendor.DefaultReminderMinutes),
 		},
@@ -77,6 +84,13 @@ type UpdateSettings struct {
 	CancelCutoffMinutes *int `json:"cancel_cutoff_minutes"`
 	BufferMinutes       *int `json:"buffer_minutes"`
 	BookingHorizonDays  *int `json:"booking_horizon_days"`
+	// Capacity is how many appointments the vendor takes at the same time.
+	Capacity *int `json:"capacity"`
+	// RequiresApproval makes customers' bookings requests the vendor answers. An unchecked box turns it off.
+	RequiresApproval bool `json:"requires_approval"`
+	// MaxPerDay and MaxActivePerCustomer keep their current value when left out. 0 means no limit.
+	MaxPerDay            *int `json:"max_per_day"`
+	MaxActivePerCustomer *int `json:"max_active_per_customer"`
 	// DefaultReminderMinutes is the reminder for customers the vendor books for. 0 means none.
 	DefaultReminderMinutes *int `json:"default_reminder_minutes"`
 }
@@ -89,6 +103,9 @@ func (f *UpdateSettings) Rules() validation.Rules {
 		rule.Field(&f.CancelCutoffMinutes, rule.Between(0, models.MaxPolicyMinutes)),
 		rule.Field(&f.BufferMinutes, rule.Between(0, models.MaxBufferMinutes), multipleOfFive(f.BufferMinutes)),
 		rule.Field(&f.BookingHorizonDays, rule.Between(1, models.MaxHorizonDays)),
+		rule.Field(&f.Capacity, rule.Between(1, models.MaxCapacity)),
+		rule.Field(&f.MaxPerDay, rule.Between(0, models.MaxPerDayLimit)),
+		rule.Field(&f.MaxActivePerCustomer, rule.Between(0, models.MaxPerCustomerLimit)),
 		rule.Field(&f.DefaultReminderMinutes, rule.In(append([]int{0}, models.ReminderChoices...)...)),
 	)
 }
@@ -125,19 +142,33 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	values := db.Values{
-		"show_contact":     form.ShowContact,
-		"booking_enabled":  form.BookingEnabled,
-		"notify_by":        chosen.NotifyBy,
-		"sms_phone_source": chosen.SMSPhoneSource,
+		"show_contact":      form.ShowContact,
+		"booking_enabled":   form.BookingEnabled,
+		"requires_approval": form.RequiresApproval,
+		"notify_by":         chosen.NotifyBy,
+		"sms_phone_source":  chosen.SMSPhoneSource,
 	}
 	for column, value := range map[string]*int{
 		"min_notice_minutes":    form.MinNoticeMinutes,
 		"cancel_cutoff_minutes": form.CancelCutoffMinutes,
 		"buffer_minutes":        form.BufferMinutes,
 		"booking_horizon_days":  form.BookingHorizonDays,
+		"capacity":              form.Capacity,
 	} {
 		if value != nil {
 			values[column] = *value
+		}
+	}
+
+	for column, limit := range map[string]*int{
+		"max_per_day":             form.MaxPerDay,
+		"max_active_per_customer": form.MaxActivePerCustomer,
+	} {
+		if limit != nil {
+			values[column] = nil
+			if *limit != 0 {
+				values[column] = *limit
+			}
 		}
 	}
 
@@ -154,7 +185,40 @@ func Update(r *web.Request) *web.Response {
 	}
 	actions.RefreshAvailability(r, vendor.ID)
 
-	return web.RedirectRoute("vendor.settings.edit").With("status", lang.Get(r, "Settings saved."))
+	status := lang.Get(r, "Settings saved.")
+	used, err := seatsInUse(r, *vendor)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if used > vendor.Capacity {
+		status += " " + lang.Get(r, "Upcoming appointments already take :count at the same time. They stay booked: only new bookings see the new number.", "count", used)
+	}
+
+	return web.RedirectRoute("vendor.settings.edit").With("status", status)
+}
+
+// seatsInUse is the highest seat an upcoming appointment of the vendor takes, which can be above a capacity
+// the vendor has just lowered.
+func seatsInUse(ctx context.Context, vendor models.Vendor) (int, error) {
+	seats, err := model.Query[models.Appointment]().
+		WhereEq("vendor_id", vendor.ID).
+		WhereIn("status", models.HoldingStatuses).
+		WhereGt("starts_at", date.Now(ctx)).
+		WhereNotNull("seat").
+		Pluck[int](ctx, "seat")
+	if err != nil {
+		return 0, err
+	}
+
+	return slices.Max(append(seats, 0)), nil
+}
+
+func orZero(limit *int) int {
+	if limit == nil {
+		return 0
+	}
+
+	return *limit
 }
 
 func defaultReminder(minutes *int) int {

@@ -57,6 +57,14 @@ export default function AppointmentHistory({ appointmentId, timezone }: { appoin
                 return t(':actor closed it as done.', { actor: actors[event.actor] });
             case 'no_show':
                 return t(':actor closed it as not shown up.', { actor: actors[event.actor] });
+            case 'requested':
+                return t(':actor asked for :when.', { actor: actors[event.actor], when: at(event.new_starts_at) });
+            case 'accepted':
+                return t(':actor accepted the request.', { actor: actors[event.actor] });
+            case 'declined':
+                return t(':actor declined the request.', { actor: actors[event.actor] });
+            case 'expired':
+                return t('The request expired without an answer.');
             default:
                 return t('A reminder was sent to the customer.');
         }

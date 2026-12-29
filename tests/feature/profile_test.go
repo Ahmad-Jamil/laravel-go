@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
+	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
@@ -323,4 +324,24 @@ func TestGuestsCannotRemoveAPicture(t *testing.T) {
 	client := tests.New(t)
 
 	client.DeleteJSON("/profile/picture").AssertUnauthorized()
+}
+
+func TestAFailedOldPictureRemovalStillSavesTheProfile(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+	// The old picture's path is a folder that holds a file, which the disk cannot delete as a file.
+	broken := "profile-pictures/old.png"
+	if err := storage.Use("public").Put(client.Context(), broken+"/inside.png", []byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if err := model.Create(client.Context(), &models.Profile{UserID: user.ID, PicturePath: &broken}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&user).
+		Upload("/profile", profileForm(user, country.ID), webtest.FakeImage("picture", "me.png", 64, 64)).
+		AssertRedirect("/profile")
+
+	client.Disk("public").AssertExists(storedPicture(t, client, user.ID))
 }

@@ -102,7 +102,7 @@ func search(ctx context.Context, viewer *models.User, filters Filters) (*model.B
 	query := models.VisibleVendors(viewer)
 
 	if filters.Q != nil {
-		query = query.WhereLike("name", "%"+*filters.Q+"%", false)
+		query = query.WhereLike("name", "%"+models.EscapeLike(*filters.Q)+"%", false)
 	}
 	if filters.Category != nil {
 		query = query.WhereEq("category_id", *filters.Category)
@@ -111,7 +111,7 @@ func search(ctx context.Context, viewer *models.User, filters Filters) (*model.B
 		query = query.WhereEq("type", *filters.Type)
 	}
 	if filters.Area != nil {
-		like := "%" + *filters.Area + "%"
+		like := "%" + models.EscapeLike(*filters.Area) + "%"
 		query = query.WhereGroup(func(q *model.Builder[models.Vendor]) *model.Builder[models.Vendor] {
 			return q.WhereLike("area", like, false).OrWhereLike("city", like, false)
 		})
@@ -203,6 +203,7 @@ type Page struct {
 	BookingEnabled   bool              `json:"booking_enabled"`
 	Timezone         *string           `json:"timezone"`
 	IsOwn            bool              `json:"is_own"`
+	IsFavourite      bool              `json:"is_favourite"`
 	Contact          *Contact          `json:"contact"`
 	// HasContact tells a guest that signing in would reveal contact details.
 	HasContact bool `json:"has_contact"`
@@ -335,6 +336,13 @@ func Show(r *web.Request) *web.Response {
 	}
 
 	page := pageOf(r, vendor)
+
+	if user := r.User[models.User](); user != nil {
+		page.IsFavourite, err = models.IsFavourite(r, user.ID, vendor.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+	}
 
 	if err := addReviews(r, &page, vendor); err != nil {
 		return web.Fail(err)

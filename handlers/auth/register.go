@@ -41,6 +41,7 @@ func (f *SignUp) Rules() validation.Rules {
 			rule.Required,
 			rule.Email,
 			rule.Max(255),
+			NotBlockedEmail,
 			model.Unique[models.User](),
 		),
 		rule.Field(&f.Password,

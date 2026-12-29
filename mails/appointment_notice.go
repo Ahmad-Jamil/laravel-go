@@ -26,6 +26,11 @@ type AppointmentNotice struct {
 	Calendar *calendar.Event
 	// AddToCalendar is the label that introduces the calendar links, already translated.
 	AddToCalendar string
+	// ConfirmURL and CancelURL, when set, are signed links that act without logging in, under the labels beside them.
+	ConfirmURL   string
+	ConfirmLabel string
+	CancelURL    string
+	CancelLabel  string
 }
 
 func (m AppointmentNotice) Build(ctx context.Context) mail.Message {

@@ -172,3 +172,19 @@ func TestEveryMoveRaisesTheCalendarSequenceEvenWithinOneSecond(t *testing.T) {
 		t.Errorf("revision = %d, want 2", got.Revision)
 	}
 }
+
+func TestTheConfirmationEmailNamesTheTimezone(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	emails := mailtest.New(client)
+
+	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
+
+	confirmation := noticeTo(t, emails, customer.Email)
+	for name, body := range map[string]string{"html": confirmation.Email.HTML, "text": confirmation.Email.Text} {
+		if !strings.Contains(body, "2027-03-08 09:00 (Europe/Athens)") {
+			t.Errorf("the %s body does not name the vendor's timezone:\n%s", name, body)
+		}
+	}
+}

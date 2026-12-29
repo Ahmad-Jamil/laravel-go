@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 
@@ -50,6 +52,7 @@ const customerPages = [
     ['home', '/'],
     ['profile', '/profile'],
     ['my appointments', '/appointments'],
+    ['favourites', '/favourites'],
     ['vendor page', '/vendors/1'],
     ['create vendor', '/vendor/create'],
 ] as const;
@@ -230,5 +233,11 @@ test('vendor: the settings page with the SMS options shown has no violations', a
     await page.getByRole('radio', { name: 'Email and SMS' }).check();
     await expect(page.getByRole('group', { name: 'Send SMS to' })).toBeVisible();
 
+    await expectNoViolations(page);
+});
+
+test('guest: an email link to confirm an appointment has no violations', async ({ page }) => {
+    await page.goto(readFileSync('e2e/.seed/email-link.txt', 'utf8'));
+    await expect(page.getByRole('heading', { name: 'Confirm your appointment' })).toBeVisible();
     await expectNoViolations(page);
 });

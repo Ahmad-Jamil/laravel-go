@@ -88,7 +88,7 @@ export default function Customers({ customers, search, timezone }: CustomersProp
                                 <tr key={customer.ref} className="border-t border-line">
                                     <th scope="row" className="py-3 text-start font-semibold">
                                         <Link href={`/vendor/customers/${customer.ref}`} className="underline">
-                                            {customer.name}
+                                            {customer.name || t('Former customer')}
                                         </Link>
                                     </th>
                                     <td className="py-3 tabular-nums">{customer.visits}</td>

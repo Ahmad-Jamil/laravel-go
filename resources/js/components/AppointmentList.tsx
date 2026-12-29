@@ -1,7 +1,15 @@
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import { closeAppointment, keepView, momentPart, needsOutcome, reminderLabel } from '../lib/appointments';
+import {
+    closeAppointment,
+    keepView,
+    localEquivalent,
+    momentPart,
+    needsOutcome,
+    reminderLabel,
+    zoneName,
+} from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
 import { NO_SHOW_LIMIT, NO_SHOW_WARNING } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
@@ -73,13 +81,16 @@ export function Details({ item }: { item: AppointmentItem }) {
               : t('Cancelled');
 
     const part = (options: Intl.DateTimeFormatOptions) => momentPart(item.starts_at, item.timezone, options, locale);
+    const yourTime = localEquivalent(item.starts_at, item.timezone, locale);
 
     return (
         <div className="min-w-0">
-            <p className="truncate font-display text-xl font-bold">{item.name}</p>
+            <p className="truncate font-display text-xl font-bold">{item.name || t('Former customer')}</p>
             <p className="text-base">
-                {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}
+                {part({ weekday: 'long' })}, {part({ hour: '2-digit', minute: '2-digit' })}{' '}
+                {zoneName(item.starts_at, item.timezone, locale)}
             </p>
+            {yourTime && <p className="text-sm text-muted">{t('Your time: :time', { time: yourTime })}</p>}
             {item.service && <p className="mt-1 text-base font-semibold">{item.service}</p>}
             {item.note && <p className="mt-1 text-base text-muted">{item.note}</p>}
             {item.reminder_minutes && item.status === 'booked' && (
@@ -107,6 +118,52 @@ export function Details({ item }: { item: AppointmentItem }) {
                     {cancelledLabel}
                 </p>
             )}
+            {item.status === 'pending' && (
+                <p className="mt-2 text-sm">
+                    <span className="inline-block rounded-full bg-caution/10 px-3 py-1 font-semibold text-caution">
+                        {t('Request')}
+                    </span>
+                    {item.expires_at && (
+                        <span className="ms-2 text-muted">
+                            {t('Waiting for an answer until :time', {
+                                time: momentPart(
+                                    item.expires_at,
+                                    item.timezone,
+                                    { dateStyle: 'medium', timeStyle: 'short' },
+                                    locale,
+                                ),
+                            })}
+                        </span>
+                    )}
+                </p>
+            )}
+        </div>
+    );
+}
+
+/** The vendor's answer to a request: accept it, which books it, or decline it, which frees the time. */
+export function RequestAnswer({ item, onDone }: { item: AppointmentItem; onDone?: () => void }) {
+    const t = useTranslate();
+    const { url } = usePage();
+    const [processing, setProcessing] = useState(false);
+
+    const answer = (decision: 'accept' | 'decline') => {
+        setProcessing(true);
+        router.put(
+            keepView(`/appointments/${item.id}/approval`, url),
+            { decision },
+            { preserveScroll: true, onSuccess: onDone, onFinish: () => setProcessing(false) },
+        );
+    };
+
+    return (
+        <div className="flex gap-2">
+            <Button size="sm" disabled={processing} onClick={() => answer('accept')}>
+                {t('Accept')}
+            </Button>
+            <Button variant="danger" size="sm" disabled={processing} onClick={() => answer('decline')}>
+                {t('Decline')}
+            </Button>
         </div>
     );
 }
@@ -171,6 +228,11 @@ export function Row({
                         </div>
                     )}
 
+                    {customer && item.book_again_url && (
+                        <Link href={item.book_again_url} className={buttonClass('secondary', 'sm')}>
+                            {t('Book again')}
+                        </Link>
+                    )}
                     {customer && item.can_review && (
                         <Link href={`/appointments/${item.id}/review`} className={buttonClass('secondary', 'sm')}>
                             {t('Write a review')}
@@ -207,7 +269,15 @@ export function Row({
                         </p>
                     )}
 
-                    {upcoming && !(customer && item.changes_closed) && (
+                    {upcoming && !customer && item.status === 'pending' && <RequestAnswer item={item} />}
+
+                    {upcoming && customer && item.status === 'pending' && (
+                        <Button variant="danger" size="sm" onClick={() => setConfirming(true)}>
+                            {t('Cancel request')}
+                        </Button>
+                    )}
+
+                    {upcoming && item.status === 'booked' && !(customer && item.changes_closed) && (
                         <div className="flex gap-2">
                             {canReschedule && (
                                 <Button variant="secondary" size="sm" onClick={() => setMoving(!moving)}>

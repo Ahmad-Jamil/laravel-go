@@ -60,7 +60,15 @@ type Vendor struct {
 	MinNoticeMinutes    int `json:"min_notice_minutes" db:",default"`
 	CancelCutoffMinutes int `json:"cancel_cutoff_minutes" db:",default"`
 	BufferMinutes       int `json:"buffer_minutes" db:",default"`
-	BookingHorizonDays  int `json:"booking_horizon_days" db:",default"`
+	// Capacity is how many appointments the vendor takes at the same time, one per seat.
+	Capacity int `json:"capacity" db:",default"`
+	// RequiresApproval makes a customer's booking a request the vendor accepts or declines.
+	RequiresApproval bool `json:"requires_approval" db:",default"`
+	// MaxPerDay and MaxActivePerCustomer limit the bookings customers make: per local day, and upcoming
+	// per customer. Nil is no limit.
+	MaxPerDay            *int `json:"max_per_day"`
+	MaxActivePerCustomer *int `json:"max_active_per_customer"`
+	BookingHorizonDays   int  `json:"booking_horizon_days" db:",default"`
 	// DefaultReminderMinutes is the email reminder given to customers the vendor books for; nil means none.
 	DefaultReminderMinutes *int `json:"default_reminder_minutes"`
 	// IcalToken is the secret in the address of the vendor's calendar feed; nil means the feed is off.
@@ -77,6 +85,8 @@ type Vendor struct {
 	SMSPhoneSource string    `json:"sms_phone_source" db:"sms_phone_source,default"`
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
+	// DeletedAt is set when the owner deleted their account. The row stays, with its contact details masked.
+	DeletedAt *time.Time `json:"-"`
 
 	Category  *Category       `json:"category,omitzero" model:"belongs_to"`
 	Country   *Country        `json:"country,omitzero" model:"belongs_to"`

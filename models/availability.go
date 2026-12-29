@@ -12,10 +12,15 @@ import (
 
 const (
 	// The limits of the booking policies a vendor can set.
-	MaxPolicyMinutes   = 7 * 24 * 60
-	MaxBufferMinutes   = 60
-	MaxHorizonDays     = 365
-	DefaultHorizonDays = 60
+	MaxPolicyMinutes = 7 * 24 * 60
+	MaxBufferMinutes = 60
+	MaxHorizonDays   = 365
+	// MaxCapacity is the most appointments a vendor takes at the same time.
+	MaxCapacity = 20
+	// MaxPerDayLimit and MaxPerCustomerLimit bound the limits a vendor sets on customers' bookings.
+	MaxPerDayLimit      = 100
+	MaxPerCustomerLimit = 20
+	DefaultHorizonDays  = 60
 
 	dayLayout      = "2006-01-02"
 	dayTimeLayout  = "2006-01-02 15:04"
@@ -54,7 +59,8 @@ func (v Vendor) SlotLength() time.Duration {
 
 // FreeSlots returns the start times, in UTC, of appointments lasting length that can still be booked on
 // the vendor's local date day (YYYY-MM-DD). A slot may begin every SlotMinutes plus the buffer, and is
-// free when no booked appointment, with its buffer, overlaps it. The appointments in ignoring are left out
+// free when one of the vendor's seats has no booked appointment or request that, with its buffer, overlaps
+// it. Customers see no slots on a day that already has the vendor's MaxPerDay bookings. The appointments in ignoring are left out
 // of that check, so one being moved does not block its own new time. The minimum notice and the booking
 // horizon are limits on customers: when by is ByVendor, any time that has not started yet is offered.
 func FreeSlots(ctx context.Context, vendor Vendor, day string, length time.Duration, by string, ignoring ...int64) ([]time.Time, error) {
@@ -79,6 +85,13 @@ func FreeSlots(ctx context.Context, vendor Vendor, day string, length time.Durat
 		Get(ctx)
 	if err != nil || len(intervals) == 0 {
 		return nil, err
+	}
+
+	if by == ByUser {
+		full, err := vendor.dayFull(ctx, midnight, ignoring)
+		if err != nil || full {
+			return nil, err
+		}
 	}
 
 	dayOff, err := model.Query[VendorDayOff]().
@@ -142,7 +155,7 @@ func FreeSlots(ctx context.Context, vendor Vendor, day string, length time.Durat
 	var slots []time.Time
 	for _, interval := range spans {
 		for start := interval.opens; !start.Add(length).After(interval.closes); start = start.Add(step) {
-			if !start.After(now) || start.Before(earliest) || (!horizon.IsZero() && start.After(horizon)) || booked.touch(start, start.Add(length)) || overlapsAny(away, start, start.Add(length)) {
+			if !start.After(now) || start.Before(earliest) || (!horizon.IsZero() && start.After(horizon)) || !booked.hasFreeSeat(start, start.Add(length)) || overlapsAny(away, start, start.Add(length)) {
 				continue
 			}
 
@@ -157,7 +170,7 @@ func FreeSlots(ctx context.Context, vendor Vendor, day string, length time.Durat
 func SlotIsFree(ctx context.Context, vendor Vendor, startsAt time.Time, length time.Duration, by string, ignoring ...int64) (bool, error) {
 	loc, err := vendor.Location()
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 
 	slots, err := FreeSlots(ctx, vendor, startsAt.In(loc).Format(dayLayout), length, by, ignoring...)
@@ -180,21 +193,63 @@ func (v Vendor) CustomerMayChange(now, startsAt time.Time) bool {
 	return startsAt.Sub(now) >= time.Duration(v.CancelCutoffMinutes)*time.Minute
 }
 
-// bookedTimes are the time ranges taken by a vendor's booked appointments, each with the buffer after it.
+// bookedTimes are the time ranges taken by a vendor's booked appointments, each with the buffer after it,
+// in capacity seats.
 type bookedTimes struct {
-	buffer time.Duration
-	ranges []Appointment
+	buffer   time.Duration
+	capacity int
+	ranges   []Appointment
 }
 
-// touch reports whether a slot from start to end is closer than the buffer to a booked appointment, or inside it.
-func (b bookedTimes) touch(start, end time.Time) bool {
+// freeSeat is the lowest seat with no booked appointment closer than the buffer to a slot from start to end,
+// or inside it. Seats are chairs in use for the whole appointment, so with mixed lengths a slot can be taken
+// even when fewer than capacity appointments overlap it.
+//
+// After the vendor lowers the capacity, appointments may sit in seats above it. They stay booked and still
+// need a chair, so each of them that touches the slot uses up one of the free seats.
+func (b bookedTimes) freeSeat(start, end time.Time) (int, bool) {
+	taken := make(map[int]bool)
+	beyond := 0
 	for _, appointment := range b.ranges {
-		if start.Before(appointment.EndsAt.Add(b.buffer)) && appointment.StartsAt.Before(end.Add(b.buffer)) {
-			return true
+		if !start.Before(appointment.EndsAt.Add(b.buffer)) || !appointment.StartsAt.Before(end.Add(b.buffer)) {
+			continue
+		}
+
+		seat := appointment.seatOrFirst()
+		if seat > b.capacity {
+			beyond++
+		} else {
+			taken[seat] = true
 		}
 	}
 
-	return false
+	lowest, free := 0, 0
+	for seat := 1; seat <= b.capacity; seat++ {
+		if taken[seat] {
+			continue
+		}
+		if lowest == 0 {
+			lowest = seat
+		}
+		free++
+	}
+
+	return lowest, free > beyond
+}
+
+func (b bookedTimes) hasFreeSeat(start, end time.Time) bool {
+	_, free := b.freeSeat(start, end)
+
+	return free
+}
+
+// seatOrFirst is the appointment's seat. One saved without a seat, from before seats, takes the first.
+func (a Appointment) seatOrFirst() int {
+	if a.Seat == nil {
+		return 1
+	}
+
+	return *a.Seat
 }
 
 // bookedRanges loads the booked appointments that could touch a slot between from and to.
@@ -203,12 +258,60 @@ func bookedRanges(ctx context.Context, vendor Vendor, from, to time.Time, ignori
 
 	booked, err := model.Query[Appointment]().
 		WhereEq("vendor_id", vendor.ID).
-		WhereEq("status", AppointmentBooked).
+		WhereIn("status", HoldingStatuses).
 		WhereGe("ends_at", from.Add(-buffer).UTC()).
 		WhereLe("starts_at", to.Add(buffer).UTC()).
 		Get(ctx)
 
 	booked = slices.DeleteFunc(booked, func(a Appointment) bool { return slices.Contains(ignoring, a.ID) })
 
-	return bookedTimes{buffer: buffer, ranges: booked}, err
+	return bookedTimes{buffer: buffer, capacity: max(vendor.Capacity, 1), ranges: booked}, err
+}
+
+// DayFull reports whether customers can book no more on the vendor's local day of at, because the vendor
+// takes at most MaxPerDay bookings a day. Requests waiting for an answer count. The appointments in ignoring,
+// the one being moved, do not.
+func (v Vendor) DayFull(ctx context.Context, at time.Time, ignoring ...int64) (bool, error) {
+	loc, err := v.Location()
+	if err != nil {
+		return false, err
+	}
+
+	local := at.In(loc)
+
+	return v.dayFull(ctx, time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc), ignoring)
+}
+
+func (v Vendor) dayFull(ctx context.Context, midnight time.Time, ignoring []int64) (bool, error) {
+	if v.MaxPerDay == nil {
+		return false, nil
+	}
+
+	count, err := model.Query[Appointment]().
+		WhereEq("vendor_id", v.ID).
+		WhereIn("status", HoldingStatuses).
+		WhereGe("starts_at", midnight.UTC()).
+		WhereLt("starts_at", midnight.AddDate(0, 0, 1).UTC()).
+		WhereNotIn("id", ignoring).
+		Count(ctx)
+
+	return count >= *v.MaxPerDay, err
+}
+
+// FreeSeat is the seat an appointment of that length starting at startsAt would take, or 0 when the slot is
+// not one of the free slots FreeSlots offers to by. The appointments in ignoring are left out, as in FreeSlots.
+func FreeSeat(ctx context.Context, vendor Vendor, startsAt time.Time, length time.Duration, by string, ignoring ...int64) (int, error) {
+	free, err := SlotIsFree(ctx, vendor, startsAt, length, by, ignoring...)
+	if err != nil || !free {
+		return 0, err
+	}
+
+	booked, err := bookedRanges(ctx, vendor, startsAt, startsAt.Add(length), ignoring)
+	if err != nil {
+		return 0, err
+	}
+
+	seat, _ := booked.freeSeat(startsAt, startsAt.Add(length))
+
+	return seat, nil
 }

@@ -41,7 +41,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	users, err := model.Query[models.User]().Count(r)
+	users, err := model.Query[models.User]().WhereNull("deleted_at").Count(r)
 	if err != nil {
 		return web.Fail(err)
 	}

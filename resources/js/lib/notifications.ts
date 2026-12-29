@@ -8,6 +8,10 @@ export type NotificationItem = {
         | 'appointment.cancelled'
         | 'appointment.completed'
         | 'appointment.no_show'
+        | 'appointment.requested'
+        | 'appointment.accepted'
+        | 'appointment.declined'
+        | 'appointment.expired'
         | 'review.received'
         | 'review.replied'
         | 'review.reminder'
@@ -65,6 +69,14 @@ export function describe(item: NotificationItem, t: Translate, locale: string): 
                 asVendor ? ':name cancelled their appointment on :when.' : ':name cancelled your appointment on :when.',
                 { name, when },
             );
+        case 'appointment.requested':
+            return t(':name asks for :when. Accept or decline it in your appointments.', { name, when });
+        case 'appointment.accepted':
+            return t(':name accepted your request for :when. Your appointment is booked.', { name, when });
+        case 'appointment.declined':
+            return t(':name could not take your request for :when.', { name, when });
+        case 'appointment.expired':
+            return t(':name did not answer your request for :when in time, so it was cancelled.', { name, when });
         case 'appointment.completed':
             return t(
                 'Your appointment with :name on :when is done. Please submit a review about the service you got.',

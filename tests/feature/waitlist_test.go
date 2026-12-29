@@ -10,8 +10,10 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
 
 	"app/database/factories"
+	"app/listeners"
 	"app/mails"
 	"app/models"
 	"app/tests"
@@ -250,5 +252,74 @@ func TestOneFreedTimeTellsAtMostTwentyWaiters(t *testing.T) {
 	}
 	if told != 20 {
 		t.Fatalf("told = %d, want 20", told)
+	}
+}
+
+func TestCancellingQueuesTheWaitlist(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	appointment := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	queued := queuetest.New(client)
+
+	client.ActingAs(&owner).Delete(appointmentURL(appointment)).AssertRedirect("/appointments?tab=with-me")
+
+	queued.AssertPushedTimes[listeners.TellWaitlist](1)
+	queued.AssertPushed(func(job queuetest.Job[listeners.TellWaitlist]) bool {
+		return job.Job.VendorID == vendor.ID && job.Job.Freed.Equal(slotAStart)
+	})
+	queued.AssertPushedTimes[listeners.RefreshVendorAvailability](1)
+}
+
+func TestTheWaitlistJobForADeletedVendorEndsQuietly(t *testing.T) {
+	client := tests.New(t)
+
+	if err := (listeners.TellWaitlist{VendorID: 999999, Freed: slotAStart}).Handle(client.Context()); err != nil {
+		t.Fatalf("err = %v, want nil", err)
+	}
+}
+
+func TestTheWaitlistScanStopsAtItsLimit(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	// No free time that day is long enough for a three-hour service, so these waiters are passed over.
+	long := addService(t, client, vendor, "Long job", 180, 0)
+	for range 201 {
+		entry := models.WaitlistEntry{VendorID: vendor.ID, UserID: client.Create(factories.User).ID, ServiceID: &long.ID, Date: "2027-03-08"}
+		if err := model.Create(client.Context(), &entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := client.Create(factories.User)
+	waiting(t, client, vendor, last, "2027-03-08")
+
+	if err := (listeners.TellWaitlist{VendorID: vendor.ID, Freed: slotAStart}).Handle(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := notificationsOf(t, client, last); len(got) != 0 {
+		t.Errorf("the waiter past the limit was told: %+v", got)
+	}
+}
+
+func TestAWaiterForAWithdrawnServiceIsNotTold(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	booked := fullDay(t, client, vendor)
+	service := addService(t, client, vendor, "Gone", 30, 0)
+	if err := model.Update(client.Context(), &service, db.Values{"active": false}); err != nil {
+		t.Fatal(err)
+	}
+	waiter := client.Create(factories.User)
+	entry := models.WaitlistEntry{VendorID: vendor.ID, UserID: waiter.ID, ServiceID: &service.ID, Date: "2027-03-08"}
+	if err := model.Create(client.Context(), &entry); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&owner).Delete(appointmentURL(booked[0])).AssertRedirect("/appointments?tab=with-me")
+
+	if got := notificationsOf(t, client, waiter); len(got) != 0 {
+		t.Errorf("notifications = %+v, want none for a withdrawn service", got)
 	}
 }

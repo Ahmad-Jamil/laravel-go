@@ -29,7 +29,7 @@ func NotifyClosed(ctx context.Context, e events.AppointmentClosed) error {
 	}
 
 	// A customer of the vendor who has no account has no one to tell.
-	if appointment.User == nil {
+	if !appointment.User.Reachable() {
 		return nil
 	}
 

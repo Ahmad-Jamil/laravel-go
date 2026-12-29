@@ -3,6 +3,7 @@ package customers
 import (
 	"log/slog"
 
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -41,7 +42,7 @@ func Lookup(r *web.Request) *web.Response {
 	}
 
 	if search.Phone != "" && search.CountryID == 0 {
-		return web.Invalid("country_id", "Choose the country of the phone.")
+		return web.Invalid("country_id", lang.Get(r, "Choose the country of the phone."))
 	}
 
 	candidates, err := actions.FindCandidates(r, *vendor, search.CountryID, search.Phone, search.Name)

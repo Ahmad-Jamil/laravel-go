@@ -20,12 +20,15 @@ import (
 	"app/handlers/admin/platformvendors"
 	"app/handlers/admin/reviewreports"
 	"app/handlers/appointments"
+	"app/handlers/appointments/approval"
 	"app/handlers/appointments/confirmation"
+	"app/handlers/appointments/emaillink"
 	"app/handlers/appointments/history"
 	"app/handlers/appointments/outcome"
 	"app/handlers/appointments/rating"
 	"app/handlers/appointments/review"
 	"app/handlers/auth"
+	"app/handlers/favourites"
 	"app/handlers/home"
 	"app/handlers/notifications"
 	"app/handlers/notifications/read"
@@ -46,6 +49,7 @@ import (
 	"app/handlers/vendors/customers"
 	"app/handlers/vendors/dashboard"
 	"app/handlers/vendors/daysoff"
+	"app/handlers/vendors/favourite"
 	"app/handlers/vendors/icalfeed"
 	vendorreviews "app/handlers/vendors/reviews"
 	"app/handlers/vendors/reviews/reply"
@@ -67,6 +71,13 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/ical/{file}", icalfeed.Show).Name("ical.show").Middleware(
 		middleware.Throttle{Limit: rate.PerMinute(30), Bucket: "ical-feed"},
 	)
+	route.Middleware(
+		middleware.ValidateSignature{},
+		middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "email-link"},
+	).Group(func(route *routing.Router) {
+		route.Get("/appointments/{id}/email/{action}", emaillink.Show).Name("appointments.email-link.show")
+		route.Post("/appointments/{id}/email/{action}", emaillink.Update).Name("appointments.email-link.update")
+	})
 	route.Get("/terms", terms.Show).Name("terms.show")
 	route.Get("/privacy", privacy.Show).Name("privacy.show")
 
@@ -116,12 +127,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Post("/vendors/{id}/appointments", appointments.Store).Name("appointments.store")
 		route.Post("/vendors/{id}/waitlist", waitlist.Store).Name("waitlist.store")
+		route.Post("/vendors/{id}/favourite", favourite.Store).Name("vendors.favourite.store")
+		route.Delete("/vendors/{id}/favourite", favourite.Destroy).Name("vendors.favourite.destroy")
+		route.Get("/favourites", favourites.Index).Name("favourites.index")
 		route.Delete("/waitlist/{id}", waitlist.Destroy).Name("waitlist.destroy")
 		route.Get("/appointments", appointments.Index).Name("appointments.index")
 		route.Get("/appointments/{id}/history", history.Show).Name("appointments.history.show")
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
 		route.Put("/appointments/{id}/confirmation", confirmation.Update).Name("appointments.confirmation.update")
+		route.Put("/appointments/{id}/approval", approval.Update).Name("appointments.approval.update")
 		route.Put("/appointments/{id}/outcome", outcome.Update).Name("appointments.outcome.update")
 		route.Get("/appointments/{id}/review", review.Create).Name("appointments.review.create")
 		route.Post("/appointments/{id}/review", review.Store).Name("appointments.review.store").Middleware(

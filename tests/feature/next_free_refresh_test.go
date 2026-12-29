@@ -8,8 +8,10 @@ import (
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
 
 	"app/database/factories"
+	"app/listeners"
 	"app/models"
 	"app/tests"
 )
@@ -108,5 +110,23 @@ func TestSwitchingBookingOffClearsTheNextFreeTimeAtOnce(t *testing.T) {
 
 	if got := nextFree(t, client, vendor); got != "" {
 		t.Errorf("next free with booking switched off = %q", got)
+	}
+}
+
+func TestBookingQueuesTheAvailabilityRefresh(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	before := reloadVendor(t, client, vendor).AvailabilityCheckedAt
+	queued := queuetest.New(client)
+
+	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
+
+	queued.AssertPushedTimes[listeners.RefreshVendorAvailability](1)
+	queued.AssertPushed(func(job queuetest.Job[listeners.RefreshVendorAvailability]) bool {
+		return job.Job.VendorID == vendor.ID
+	})
+	if after := reloadVendor(t, client, vendor).AvailabilityCheckedAt; fmt.Sprint(after) != fmt.Sprint(before) {
+		t.Errorf("availability was refreshed in the request: %v, was %v", after, before)
 	}
 }

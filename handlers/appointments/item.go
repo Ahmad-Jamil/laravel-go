@@ -2,6 +2,7 @@ package appointments
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -17,15 +18,17 @@ const pastLimit = 50
 // Item is one appointment in a list. Times are UTC; Timezone is the vendor's,
 // which is the zone the slot is shown in.
 type Item struct {
-	ID          int64     `json:"id"`
-	VendorID    int64     `json:"vendor_id"`
-	Name        string    `json:"name"`
-	StartsAt    time.Time `json:"starts_at"`
-	EndsAt      time.Time `json:"ends_at"`
-	Timezone    string    `json:"timezone"`
-	Status      string    `json:"status"`
-	CancelledBy *string   `json:"cancelled_by"`
-	Note        *string   `json:"note"`
+	ID       int64     `json:"id"`
+	VendorID int64     `json:"vendor_id"`
+	Name     string    `json:"name"`
+	StartsAt time.Time `json:"starts_at"`
+	EndsAt   time.Time `json:"ends_at"`
+	Timezone string    `json:"timezone"`
+	Status   string    `json:"status"`
+	// ExpiresAt is when a request lapses unless the vendor answers it.
+	ExpiresAt   *time.Time `json:"expires_at"`
+	CancelledBy *string    `json:"cancelled_by"`
+	Note        *string    `json:"note"`
 	// Service is the name of the service booked, as it was when booked.
 	Service *string `json:"service"`
 	// BookedBy is models.BookedByUser, or models.BookedByVendor for a customer who phoned. Confirmed is
@@ -46,6 +49,9 @@ type Item struct {
 	ChangesClosed bool `json:"changes_closed"`
 	// ReminderMinutes is the customer's own reminder, and is left out of what vendors see.
 	ReminderMinutes *int `json:"reminder_minutes,omitempty"`
+	// BookAgainURL is set on the customer's own completed appointments with a vendor who still takes bookings:
+	// the vendor's page, with the same service chosen while it is still offered.
+	BookAgainURL *string `json:"book_again_url"`
 }
 
 func section(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (Section, error) {
@@ -54,13 +60,13 @@ func section(ctx context.Context, query func() *model.Builder[models.Appointment
 	return Section{Upcoming: upcoming, Past: past}, err
 }
 
-// Lists splits the appointments of query into upcoming booked ones and past or
+// Lists splits the appointments of query into upcoming booked ones and requests, and past or
 // cancelled ones. Both lists run from the earliest time to the latest. label names the other party of each appointment.
 func Lists(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (upcoming, past []Item, err error) {
 	now := date.Now(ctx)
 
 	coming, err := query().
-		WhereEq("status", models.AppointmentBooked).
+		WhereIn("status", models.HoldingStatuses).
 		WhereGt("starts_at", now).
 		With("vendor", "user", "vendor_customer").
 		OrderBy("starts_at").
@@ -106,6 +112,7 @@ func Items(appointments []models.Appointment, label func(models.Appointment) str
 			Service:     appointment.ServiceName,
 			BookedBy:    appointment.BookedBy,
 			Confirmed:   appointment.ConfirmedAt != nil,
+			ExpiresAt:   appointment.ExpiresAt,
 		}
 	}
 
@@ -167,7 +174,8 @@ func showCutoffs(ctx context.Context, items []Item) error {
 	now := date.Now(ctx)
 	closed := make(map[int64]bool, len(found))
 	for _, appointment := range found {
-		closed[appointment.ID] = !appointment.Vendor.CustomerMayChange(now, appointment.StartsAt)
+		// A request not yet accepted is not in the vendor's plans, so the customer may always withdraw it.
+		closed[appointment.ID] = appointment.Status != models.AppointmentPending && !appointment.Vendor.CustomerMayChange(now, appointment.StartsAt)
 	}
 
 	for i := range items {
@@ -216,6 +224,63 @@ func showReviews(ctx context.Context, user models.User, items []Item) error {
 	return nil
 }
 
+// showBookAgain fills in the "Book again" link of the customer's own completed appointments.
+func showBookAgain(ctx context.Context, items []Item) error {
+	var ids []int64
+	for _, item := range items {
+		if item.Status == models.AppointmentCompleted {
+			ids = append(ids, item.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+
+	found, err := model.Query[models.Appointment]().WhereIn("id", ids).With("vendor").Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	var serviceIDs []int64
+	for _, appointment := range found {
+		if appointment.ServiceID != nil {
+			serviceIDs = append(serviceIDs, *appointment.ServiceID)
+		}
+	}
+	offered := map[int64]bool{}
+	if len(serviceIDs) > 0 {
+		active, err := model.Query[models.VendorService]().WhereIn("id", serviceIDs).WhereEq("active", true).Pluck[int64](ctx, "id")
+		if err != nil {
+			return err
+		}
+		for _, id := range active {
+			offered[id] = true
+		}
+	}
+
+	links := make(map[int64]string, len(found))
+	for _, appointment := range found {
+		vendor := appointment.Vendor
+		if vendor == nil || vendor.Status != models.VendorStatusActive || !vendor.BookingEnabled {
+			continue
+		}
+
+		link := fmt.Sprintf("/vendors/%d", vendor.ID)
+		if appointment.ServiceID != nil && offered[*appointment.ServiceID] {
+			link += fmt.Sprintf("?service_id=%d", *appointment.ServiceID)
+		}
+		links[appointment.ID] = link
+	}
+
+	for i := range items {
+		if link, ok := links[items[i].ID]; ok {
+			items[i].BookAgainURL = &link
+		}
+	}
+
+	return nil
+}
+
 // ShowCustomerRatings fills in, for a vendor's customers' appointments, which completed ones the vendor may still
 // rate, and each customer's average rating when there are enough ratings to show one.
 func ShowCustomerRatings(ctx context.Context, vendor models.Vendor, items []Item) error {
@@ -237,10 +302,10 @@ func ShowCustomerRatings(ctx context.Context, vendor models.Vendor, items []Item
 		return err
 	}
 
-	userOf := make(map[int64]*int64, len(found))
+	byID := make(map[int64]models.Appointment, len(found))
 	var users []int64
 	for _, appointment := range found {
-		userOf[appointment.ID] = appointment.UserID
+		byID[appointment.ID] = appointment
 		if appointment.UserID != nil {
 			users = append(users, *appointment.UserID)
 		}
@@ -258,12 +323,12 @@ func ShowCustomerRatings(ctx context.Context, vendor models.Vendor, items []Item
 	for i := range items {
 		item := &items[i]
 		item.Rated = done[item.ID]
-		for _, appointment := range found {
-			if appointment.ID == item.ID {
-				item.CanRate = !item.Rated && actions.CanRateCustomer(ctx, vendor, appointment)
-			}
+		appointment, ok := byID[item.ID]
+		if !ok {
+			continue
 		}
-		if userID := userOf[item.ID]; userID != nil {
+		item.CanRate = !item.Rated && actions.CanRateCustomer(ctx, vendor, appointment)
+		if userID := appointment.UserID; userID != nil {
 			if summary, ok := summaries[*userID]; ok {
 				overall := summary.Overall
 				item.CustomerRating = &overall

@@ -44,4 +44,9 @@ var All = []db.Migration{
 	{Name: "2027_01_06_100000_create_data_exports_table", Run: createDataExportsTable},
 	{Name: "2027_01_07_100000_create_appointment_events_table", Run: createAppointmentEventsTable},
 	{Name: "2027_01_08_100000_add_revision_to_appointments_table", Run: addRevisionToAppointmentsTable},
+	{Name: "2027_01_09_100000_add_soft_deletes_to_users_and_vendors", Run: addSoftDeletesToUsersAndVendors},
+	{Name: "2027_01_11_100000_create_favourite_vendors_table", Run: createFavouriteVendorsTable},
+	{Name: "2027_01_12_100000_add_capacity_and_seats", Run: addCapacityAndSeats},
+	{Name: "2027_01_13_100000_add_approval_and_limits_to_vendors_table", Run: addApprovalAndLimitsToVendorsTable},
+	{Name: "2027_01_13_100100_add_pending_to_appointments_status", Run: addPendingToAppointmentsStatus},
 }

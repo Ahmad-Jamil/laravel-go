@@ -149,3 +149,45 @@ export function isOpen(date: string, minutes: number, data: CalendarData): boole
         minutes < minutesOf(hours.closes_at)
     );
 }
+
+/** Where an appointment sits across: its lane, from 0, out of the lanes of the appointments it overlaps. */
+export type Lane = { lane: number; lanes: number };
+
+/**
+ * Lays out appointments that overlap side by side, for a vendor who takes several at the same time. Each one
+ * takes the lowest lane that is free from its start, and every appointment of a group that overlaps, directly
+ * or through others, shares that group's number of lanes, so the lanes line up from row to row.
+ */
+export function lanesFor(items: AppointmentItem[]): Map<number, Lane> {
+    const byStart = [...items].sort(
+        (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at) || Date.parse(a.ends_at) - Date.parse(b.ends_at),
+    );
+    const layout = new Map<number, Lane>();
+    let group: AppointmentItem[] = [];
+    let laneEnds: number[] = [];
+    let groupEnd = -Infinity;
+
+    const close = () => {
+        for (const item of group) layout.get(item.id)!.lanes = laneEnds.length;
+        group = [];
+        laneEnds = [];
+    };
+
+    for (const item of byStart) {
+        const start = Date.parse(item.starts_at);
+        const end = Date.parse(item.ends_at);
+
+        if (start >= groupEnd) close();
+
+        let lane = laneEnds.findIndex((laneEnd) => laneEnd <= start);
+        if (lane === -1) lane = laneEnds.push(end) - 1;
+        else laneEnds[lane] = end;
+
+        layout.set(item.id, { lane, lanes: 0 });
+        group.push(item);
+        groupEnd = group.length === 1 ? end : Math.max(groupEnd, end);
+    }
+    close();
+
+    return layout;
+}

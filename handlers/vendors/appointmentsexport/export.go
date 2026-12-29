@@ -1,12 +1,14 @@
 package appointmentsexport
 
 import (
+	"cmp"
 	"encoding/csv"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -47,6 +49,7 @@ func Show(r *web.Request) *web.Response {
 		OrderBy("id").
 		Chunk(r, chunkSize)
 
+	formerCustomer := lang.Get(r, "Former customer")
 	name := fmt.Sprintf("appointments-%s-to-%s.csv", from.Format(time.DateOnly), to.AddDate(0, 0, -1).Format(time.DateOnly))
 
 	return web.StreamDownload(name, func(w io.Writer) error {
@@ -66,7 +69,7 @@ func Show(r *web.Request) *web.Response {
 					start.Format(time.DateOnly),
 					start.Format("15:04"),
 					appointment.EndsAt.In(zone).Format("15:04"),
-					safe(appointment.CustomerName()),
+					safe(cmp.Or(appointment.CustomerName(), formerCustomer)),
 					safe(deref(appointment.ServiceName)),
 					appointment.Status,
 					price(appointment.PriceCents),

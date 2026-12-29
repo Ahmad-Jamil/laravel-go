@@ -19,6 +19,10 @@ const (
 	EventCompleted   = "completed"
 	EventNoShow      = "no_show"
 	EventReminded    = "reminded"
+	EventRequested   = "requested"
+	EventAccepted    = "accepted"
+	EventDeclined    = "declined"
+	EventExpired     = "expired"
 )
 
 // AppointmentEvent is one thing that happened to an appointment. Times are UTC.

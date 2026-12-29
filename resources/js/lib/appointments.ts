@@ -7,7 +7,9 @@ export type AppointmentItem = {
     starts_at: string;
     ends_at: string;
     timezone: string;
-    status: 'booked' | 'cancelled' | 'completed' | 'no_show';
+    status: 'pending' | 'booked' | 'cancelled' | 'completed' | 'no_show';
+    /** When a request lapses unless the vendor answers it. */
+    expires_at?: string | null;
     cancelled_by: 'user' | 'vendor' | null;
     note: string | null;
     /** The customer's own reminder, in minutes before the start. Only on the appointments they booked. */
@@ -28,6 +30,8 @@ export type AppointmentItem = {
     customer_rating: number | null;
     /** The name of the service booked, as it was when booked. */
     service: string | null;
+    /** The customer's own completed appointment, with a vendor who still takes bookings: where to book the same again. */
+    book_again_url?: string | null;
 };
 
 /** A service a customer can choose when booking. */
@@ -80,7 +84,7 @@ export function keepView(path: string, pageUrl: string): string {
     return view === 'list' ? `${path}?view=list` : path;
 }
 
-/** A moment shown in the vendor's timezone, which is the zone its hours are set in. */
+/** A moment shown in the vendor's timezone, which is the zone its hours are set in, with that zone's short name. */
 export function formatMoment(iso: string, timezone: string, locale?: string): string {
     return new Intl.DateTimeFormat(locale, {
         weekday: 'short',
@@ -89,8 +93,39 @@ export function formatMoment(iso: string, timezone: string, locale?: string): st
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        timeZoneName: 'short',
         timeZone: timezone,
     }).format(new Date(iso));
+}
+
+/** The short name of the timezone at that moment, such as "EET" or "GMT+2", which follows daylight saving. */
+export function zoneName(iso: string, timezone: string, locale?: string): string {
+    const parts = new Intl.DateTimeFormat(locale, { timeZoneName: 'short', timeZone: timezone }).formatToParts(
+        new Date(iso),
+    );
+
+    return parts.find((part) => part.type === 'timeZoneName')?.value ?? timezone;
+}
+
+/**
+ * The moment in the reader's own timezone, for someone who is not where the vendor is, or null when the
+ * reader's clock shows the same time as the vendor's, so the time is not shown twice.
+ */
+export function localEquivalent(iso: string, timezone: string, locale?: string): string | null {
+    const own = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const wallClock = (zone: string) =>
+        new Intl.DateTimeFormat('en-CA', {
+            dateStyle: 'short',
+            timeStyle: 'short',
+            hour12: false,
+            timeZone: zone,
+        }).format(new Date(iso));
+
+    if (!own || wallClock(own) === wallClock(timezone)) {
+        return null;
+    }
+
+    return formatMoment(iso, own, locale);
 }
 
 export function formatTime(iso: string, timezone: string, locale?: string): string {

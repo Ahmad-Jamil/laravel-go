@@ -238,3 +238,28 @@ func reloadVendor(t *testing.T, client interface{ Context() context.Context }, v
 
 	return fresh
 }
+
+func TestBufferStepsThroughTheDaylightSavingGap(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+
+	// Athens skips 03:00 to 04:00 on Sunday 2027-03-28, so 01:00 to 05:00 holds only three real hours.
+	workOn(t, client, vendor, 0, "01:00", "05:00")
+
+	want := []string{
+		"2027-03-27 23:00", "2027-03-27 23:30", "2027-03-28 00:00",
+		"2027-03-28 00:30", "2027-03-28 01:00", "2027-03-28 01:30",
+	}
+	if got := freeSlots(t, client, vendor, "2027-03-28"); !equalStrings(got, want) {
+		t.Fatalf("slots = %v, want %v", got, want)
+	}
+
+	if err := model.Update(client.Context(), &vendor, db.Values{"buffer_minutes": 15}); err != nil {
+		t.Fatal(err)
+	}
+
+	want = []string{"2027-03-27 23:00", "2027-03-27 23:45", "2027-03-28 00:30", "2027-03-28 01:15"}
+	if got := freeSlots(t, client, vendor, "2027-03-28"); !equalStrings(got, want) {
+		t.Fatalf("slots with a buffer = %v, want %v", got, want)
+	}
+}

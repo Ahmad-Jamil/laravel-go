@@ -18,6 +18,21 @@ import (
 // ErrSlotTaken means the requested time is not a free slot of the vendor.
 var ErrSlotTaken = errors.New("the slot is not available")
 
+// ErrCustomerBusy means the customer already has an appointment with the vendor that overlaps the time.
+var ErrCustomerBusy = errors.New("the customer already has an appointment at that time")
+
+// ErrDayFull means the vendor takes no more bookings from customers on that local day.
+var ErrDayFull = errors.New("the vendor's day is full")
+
+// ErrTooManyBookings means the customer already holds as many upcoming bookings as the vendor allows.
+var ErrTooManyBookings = errors.New("the customer holds the most bookings the vendor allows")
+
+// ErrNotPending means the request was answered, cancelled or expired before the answer was saved.
+var ErrNotPending = errors.New("the request is no longer waiting for an answer")
+
+// ErrNotBooked means the appointment stopped being booked before the change was saved.
+var ErrNotBooked = errors.New("the appointment is no longer booked")
+
 // BookAppointment books the slot starting at startsAt, or returns ErrSlotTaken. service is what the
 // customer chose, or nil for a vendor without services, and sets how long the appointment lasts.
 // reminderMinutes, when set, asks for an email reminder that long before the start.
@@ -40,14 +55,29 @@ func BookAppointment(ctx context.Context, vendor models.Vendor, userID int64, se
 	}
 	withService(&appointment, service)
 
-	if err := reserve(ctx, vendor, startsAt, length, models.ByUser, nil, func(ctx context.Context) error {
+	// A vendor who approves bookings gets a request, which holds the time until it is answered or lapses.
+	if vendor.RequiresApproval {
+		expires := date.Now(ctx).Add(models.RequestWindow)
+		if startsAt.Before(expires) {
+			expires = startsAt
+		}
+		appointment.Status = models.AppointmentPending
+		appointment.ExpiresAt = &expires
+	}
+
+	if err := reserve(ctx, vendor, startsAt, length, models.ByUser, &userID, nil, func(ctx context.Context, seat int) error {
+		appointment.Seat = &seat
+
 		return model.Create(ctx, &appointment)
 	}); err != nil {
 		return err
 	}
 
-	RefreshAvailability(ctx, vendor.ID)
-	announce(ctx, events.AppointmentBooked{AppointmentID: appointment.ID})
+	if vendor.RequiresApproval {
+		announce(ctx, events.AppointmentRequested{AppointmentID: appointment.ID, VendorID: vendor.ID})
+	} else {
+		announce(ctx, events.AppointmentBooked{AppointmentID: appointment.ID, VendorID: vendor.ID})
+	}
 
 	return nil
 }
@@ -80,15 +110,16 @@ func BookForCustomer(ctx context.Context, vendor models.Vendor, customer Custome
 		}
 	}
 
-	err := reserve(ctx, vendor, startsAt, length, models.ByVendor, nil, func(ctx context.Context) error {
+	err := reserve(ctx, vendor, startsAt, length, models.ByVendor, nil, nil, func(ctx context.Context, seat int) error {
+		appointment.Seat = &seat
+
 		return model.Create(ctx, &appointment)
 	})
 	if err != nil {
 		return models.Appointment{}, err
 	}
 
-	RefreshAvailability(ctx, vendor.ID)
-	announce(ctx, events.AppointmentBookedByVendor{AppointmentID: appointment.ID})
+	announce(ctx, events.AppointmentBookedByVendor{AppointmentID: appointment.ID, VendorID: vendor.ID})
 
 	return appointment, nil
 }
@@ -114,28 +145,89 @@ func lengthOf(vendor models.Vendor, service *models.VendorService) time.Duration
 	return vendor.SlotLength()
 }
 
-// reserve runs write once the appointment's time is known to be free. Two people booking at once
-// would each find the time free, and the unique index only stops two appointments that start together, so
-// the vendor's row is locked until the new appointment is saved: the second booking then waits, and sees it.
-// The appointments in ignoring, the one being moved, do not count as taking the time. by is who is booking,
-// since the vendor is not held to the limits that apply to customers.
-func reserve(ctx context.Context, vendor models.Vendor, startsAt time.Time, length time.Duration, by string, ignoring []int64, write func(ctx context.Context) error) error {
+// reserve runs write with the seat the appointment takes, once its time is known to be free. Two people
+// booking at once would each find the time free, and the unique index only stops two appointments that start
+// together in one seat, so the vendor's row is locked until the new appointment is saved: the second booking
+// then waits, and sees it. The appointments in ignoring, the one being moved, do not count as taking the time.
+// by is who is booking, since the vendor is not held to the limits that apply to customers. customerID, when
+// set, is a customer booking for themselves, who may not hold two appointments at once with the vendor.
+func reserve(ctx context.Context, vendor models.Vendor, startsAt time.Time, length time.Duration, by string, customerID *int64, ignoring []int64, write func(ctx context.Context, seat int) error) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		_, err := db.Table("vendors").WhereEq("id", vendor.ID).LockForUpdate().Value[int64](ctx, "id")
 		if err != nil {
 			return err
 		}
 
-		free, err := models.SlotIsFree(ctx, vendor, startsAt, length, by, ignoring...)
+		if customerID != nil {
+			if err := withinLimits(ctx, vendor, *customerID, startsAt, ignoring); err != nil {
+				return err
+			}
+		}
+
+		seat, err := models.FreeSeat(ctx, vendor, startsAt, length, by, ignoring...)
 		if err != nil {
 			return err
 		}
-		if !free {
+		if seat == 0 {
 			return ErrSlotTaken
 		}
 
-		return slotTaken(write(ctx))
+		if customerID != nil {
+			busy, err := customerBusy(ctx, vendor, *customerID, startsAt, startsAt.Add(length), ignoring)
+			if err != nil {
+				return err
+			}
+			if busy {
+				return ErrCustomerBusy
+			}
+		}
+
+		return slotTaken(write(ctx, seat))
 	})
+}
+
+// withinLimits holds a customer booking for themselves to the vendor's limits: bookings per day, and upcoming
+// bookings per customer. Requests waiting for an answer count toward both.
+func withinLimits(ctx context.Context, vendor models.Vendor, customerID int64, startsAt time.Time, ignoring []int64) error {
+	full, err := vendor.DayFull(ctx, startsAt, ignoring...)
+	if err != nil {
+		return err
+	}
+	if full {
+		return ErrDayFull
+	}
+
+	if vendor.MaxActivePerCustomer == nil {
+		return nil
+	}
+
+	held, err := model.Query[models.Appointment]().
+		WhereEq("vendor_id", vendor.ID).
+		WhereEq("user_id", customerID).
+		WhereIn("status", models.HoldingStatuses).
+		WhereGt("starts_at", date.Now(ctx)).
+		WhereNotIn("id", ignoring).
+		Count(ctx)
+	if err != nil {
+		return err
+	}
+	if held >= *vendor.MaxActivePerCustomer {
+		return ErrTooManyBookings
+	}
+
+	return nil
+}
+
+// customerBusy reports whether the customer has a booked appointment or request with the vendor overlapping start to end.
+func customerBusy(ctx context.Context, vendor models.Vendor, customerID int64, start, end time.Time, ignoring []int64) (bool, error) {
+	return model.Query[models.Appointment]().
+		WhereEq("vendor_id", vendor.ID).
+		WhereEq("user_id", customerID).
+		WhereIn("status", models.HoldingStatuses).
+		WhereLt("starts_at", end.UTC()).
+		WhereGt("ends_at", start.UTC()).
+		WhereNotIn("id", ignoring).
+		Exists(ctx)
 }
 
 func confirmedNow(ctx context.Context) *time.Time {
@@ -155,26 +247,43 @@ func RescheduleAppointment(ctx context.Context, appointment *models.Appointment,
 		return ErrSlotTaken
 	}
 
-	err := reserve(ctx, vendor, startsAt, length, by, []int64{appointment.ID}, func(ctx context.Context) error {
-		_, err := model.Query[models.Appointment]().WhereEq("id", appointment.ID).Increment(ctx, "revision", 1)
-		if err != nil {
+	endsAt := startsAt.Add(length)
+	remindedAt := reminderHandled(ctx, startsAt, appointment.ReminderMinutes)
+
+	var customerID *int64
+	if by == models.ByUser {
+		customerID = appointment.UserID
+	}
+
+	var seat int
+	err := reserve(ctx, vendor, startsAt, length, by, customerID, []int64{appointment.ID}, func(ctx context.Context, free int) error {
+		seat = free
+		if err := updateBooked(ctx, appointment.ID, db.Values{
+			"starts_at":        startsAt,
+			"ends_at":          endsAt,
+			"booked_starts_at": startsAt,
+			"seat":             seat,
+			"reminded_at":      remindedAt,
+		}); err != nil {
 			return err
 		}
-		appointment.Revision++
 
-		return model.Update(ctx, appointment, db.Values{
-			"starts_at":        startsAt,
-			"ends_at":          startsAt.Add(length),
-			"booked_starts_at": startsAt,
-			"reminded_at":      reminderHandled(ctx, startsAt, appointment.ReminderMinutes),
-		})
+		_, err := model.Query[models.Appointment]().WhereEq("id", appointment.ID).Increment(ctx, "revision", 1)
+
+		return err
 	})
 	if err != nil {
 		return err
 	}
 
-	RefreshAvailability(ctx, vendor.ID)
-	announce(ctx, events.AppointmentRescheduled{AppointmentID: appointment.ID, By: by, OldStartsAt: oldStartsAt.UTC()})
+	appointment.StartsAt = startsAt
+	appointment.EndsAt = endsAt
+	appointment.BookedStartsAt = &startsAt
+	appointment.Seat = &seat
+	appointment.RemindedAt = remindedAt
+	appointment.Revision++
+
+	announce(ctx, events.AppointmentRescheduled{AppointmentID: appointment.ID, VendorID: vendor.ID, By: by, OldStartsAt: oldStartsAt.UTC()})
 
 	return nil
 }
@@ -184,20 +293,29 @@ func ConfirmAppointment(ctx context.Context, appointment *models.Appointment) er
 	return model.Update(ctx, appointment, db.Values{"confirmed_at": date.Now(ctx)})
 }
 
-// CancelAppointment cancels a booked appointment and frees its slot. cancelledBy is
-// models.CancelledByUser or models.CancelledByVendor.
+// CancelAppointment cancels a booked appointment, or a request waiting for an answer, and frees its slot.
+// cancelledBy is models.CancelledByUser or models.CancelledByVendor.
 func CancelAppointment(ctx context.Context, appointment *models.Appointment, cancelledBy string) error {
-	err := model.Update(ctx, appointment, db.Values{
-		"status":           models.AppointmentCancelled,
-		"cancelled_by":     cancelledBy,
-		"booked_starts_at": nil,
-	})
+	changed, err := model.Query[models.Appointment]().
+		WhereEq("id", appointment.ID).
+		WhereIn("status", models.HoldingStatuses).
+		Update(ctx, cancelled(cancelledBy))
 	if err != nil {
 		return err
 	}
+	if changed == 0 {
+		return ErrNotBooked
+	}
 
-	RefreshAvailability(ctx, appointment.VendorID)
-	announce(ctx, events.AppointmentCancelled{AppointmentID: appointment.ID, By: cancelledBy})
+	appointment.Status = models.AppointmentCancelled
+	appointment.CancelledBy = &cancelledBy
+	appointment.BookedStartsAt = nil
+	appointment.Seat = nil
+	appointment.ExpiresAt = nil
+
+	announce(ctx, events.AppointmentCancelled{
+		AppointmentID: appointment.ID, VendorID: appointment.VendorID, StartsAt: appointment.StartsAt.UTC(), By: cancelledBy,
+	})
 
 	return nil
 }
@@ -215,10 +333,16 @@ func CloseAppointment(ctx context.Context, appointment *models.Appointment, outc
 		return ErrNotClosable
 	}
 
-	err := model.Update(ctx, appointment, db.Values{"status": outcome, "closed_at": now})
+	err := updateBooked(ctx, appointment.ID, db.Values{"status": outcome, "closed_at": now})
+	if errors.Is(err, ErrNotBooked) {
+		return ErrNotClosable
+	}
 	if err != nil {
 		return err
 	}
+
+	appointment.Status = outcome
+	appointment.ClosedAt = &now
 
 	blocked := false
 	if outcome == models.AppointmentNoShow {
@@ -249,9 +373,38 @@ func blockAfterNoShows(ctx context.Context, userID int64, now time.Time) (bool, 
 	changed, err := model.Query[models.User]().
 		WhereEq("id", userID).
 		WhereNull("blocked_at").
+		WhereNull("deleted_at").
 		Update(ctx, db.Values{"blocked_at": now})
 
 	return changed > 0, err
+}
+
+// cancelled are the values of an appointment that no longer takes its time.
+func cancelled(by string) db.Values {
+	return db.Values{
+		"status":           models.AppointmentCancelled,
+		"cancelled_by":     by,
+		"booked_starts_at": nil,
+		"seat":             nil,
+		"expires_at":       nil,
+	}
+}
+
+// updateBooked writes values only while the appointment is still booked, so a request holding a copy
+// loaded before another one cancelled, moved or closed it cannot act on it again.
+func updateBooked(ctx context.Context, id int64, values db.Values) error {
+	changed, err := model.Query[models.Appointment]().
+		WhereEq("id", id).
+		WhereEq("status", models.AppointmentBooked).
+		Update(ctx, values)
+	if err != nil {
+		return err
+	}
+	if changed == 0 {
+		return ErrNotBooked
+	}
+
+	return nil
 }
 
 // announce tells the listeners what happened. The change is already saved, so a

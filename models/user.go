@@ -9,6 +9,9 @@ import (
 	"go.laravel.com/mail"
 )
 
+// BlockedMessage tells a person why their account, its email or its phone cannot be used.
+const BlockedMessage = "Your account has been blocked because you did not show up to your appointments."
+
 type User struct {
 	ID              int64      `json:"id"`
 	Name            string     `json:"name"`
@@ -22,10 +25,17 @@ type User struct {
 	IsAdmin         bool       `json:"is_admin"`
 	// BlockedAt is set when the user reached models.NoShowLimit no-shows. A blocked user cannot log in.
 	BlockedAt *time.Time `json:"blocked_at"`
+	// DeletedAt is set when the user deleted their account. The row stays, with its personal data masked.
+	DeletedAt *time.Time `json:"-"`
 }
 
 var _ auth.Authenticatable = User{}
 var _ auth.MustVerifyEmail = User{}
+
+// Reachable reports whether there is someone to tell: a user who has not deleted their account.
+func (u *User) Reachable() bool {
+	return u != nil && u.DeletedAt == nil
+}
 
 func (u User) AuthIdentifier() string {
 	return strconv.FormatInt(u.ID, 10)

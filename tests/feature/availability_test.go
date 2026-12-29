@@ -277,3 +277,16 @@ func TestSeveralTimeOffBlocksOnOneDayAllApply(t *testing.T) {
 		t.Fatalf("slots = %v, want %v", got, want)
 	}
 }
+
+func TestSlotIsFreeReportsABadTimezone(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	if err := model.Update(client.Context(), &vendor, db.Values{"timezone": "Not/AZone"}); err != nil {
+		t.Fatal(err)
+	}
+
+	free, err := models.SlotIsFree(client.Context(), vendor, slotAStart, 30*time.Minute, models.ByUser)
+	if err == nil {
+		t.Fatalf("free = %v with no error, want the timezone error", free)
+	}
+}

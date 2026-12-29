@@ -66,7 +66,7 @@ func NotifyReviewReceived(ctx context.Context, e events.ReviewPublished) error {
 // NotifyReviewReplied tells the customer that the vendor answered their review.
 func NotifyReviewReplied(ctx context.Context, e events.ReviewReplied) error {
 	review, err := model.Query[models.Review]().WhereEq("id", e.ReviewID).With("vendor", "user").First(ctx)
-	if err != nil || review.User == nil {
+	if err != nil || !review.User.Reachable() {
 		if err != nil {
 			slog.ErrorContext(ctx, "reply notice skipped: review not found", "review", e.ReviewID, "error", err)
 		}
@@ -94,7 +94,7 @@ func NotifyReviewReplied(ctx context.Context, e events.ReviewReplied) error {
 // RemindToReview reminds the customer, once, to review a completed appointment.
 func RemindToReview(ctx context.Context, e events.ReviewReminderDue) error {
 	appointment, err := model.Query[models.Appointment]().WhereEq("id", e.AppointmentID).With("vendor", "user").First(ctx)
-	if err != nil || appointment.User == nil {
+	if err != nil || !appointment.User.Reachable() {
 		if err != nil {
 			slog.ErrorContext(ctx, "review reminder skipped: appointment not found", "appointment", e.AppointmentID, "error", err)
 		}

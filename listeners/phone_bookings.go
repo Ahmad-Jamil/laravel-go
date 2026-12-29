@@ -28,7 +28,7 @@ func NotifyBookedByVendor(ctx context.Context, e events.AppointmentBookedByVendo
 		return nil
 	}
 
-	if appointment.User == nil {
+	if !appointment.User.Reachable() {
 		return nil
 	}
 
@@ -73,6 +73,7 @@ func NotifyBookedByVendor(ctx context.Context, e events.AppointmentBookedByVendo
 	if appointment.Note != nil {
 		notice.Note = *appointment.Note
 	}
+	withEmailLinks(ctx, &notice, appointment, *appointment.Vendor)
 
 	if err := mail.To(*appointment.User).Queue(ctx, notice); err != nil {
 		slog.ErrorContext(ctx, "appointment email not queued", "appointment", appointment.ID, "error", err)

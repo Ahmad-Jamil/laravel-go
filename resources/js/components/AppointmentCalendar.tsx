@@ -7,6 +7,7 @@ import {
     daysIn,
     describeDate,
     isOpen,
+    lanesFor,
     localParts,
     move,
     rangeFor,
@@ -204,6 +205,7 @@ export default function AppointmentCalendar({ timezone, refreshKey }: { timezone
 /** Booked ones are filled, ones that need an outcome are outlined, and closed ones are quiet. */
 function bookingClass(item: AppointmentItem): string {
     if (item.status === 'completed' || item.status === 'no_show') return 'bg-paper text-muted hover:bg-line';
+    if (item.status === 'pending') return 'border-2 border-dashed border-lapis bg-white text-lapis hover:bg-paper';
     if (needsOutcome(item)) return 'border-2 border-lapis bg-white text-lapis hover:bg-paper';
 
     return 'bg-lapis text-white hover:bg-lapis-dark';
@@ -212,6 +214,7 @@ function bookingClass(item: AppointmentItem): string {
 function statusMark(item: AppointmentItem, t: (text: string) => string): string {
     if (item.status === 'completed') return ` · ${t('Done')}`;
     if (item.status === 'no_show') return ` · ${t('Not shown up')}`;
+    if (item.status === 'pending') return ` · ${t('Request')}`;
 
     return needsOutcome(item) ? ` · ${t('Needs an outcome')}` : '';
 }
@@ -234,6 +237,7 @@ function TimeGrid({
     const { locale } = usePage<{ locale: string }>().props;
     const rows = rowsFor(days, data);
     const step = Math.max(data.slot_minutes, 5);
+    const lanes = lanesFor(data.appointments);
 
     const booked = (date: string, start: number) =>
         data.appointments.filter((item) => {
@@ -294,29 +298,39 @@ function TimeGrid({
                         {days.map((date) => {
                             const items = booked(date, start);
                             const open = isOpen(date, start, data);
+                            const across = Math.max(1, ...items.map((item) => lanes.get(item.id)?.lanes ?? 1));
 
                             return (
                                 <td
                                     key={date}
                                     className={`border-b border-s border-line p-1 align-top ${open ? '' : 'bg-paper'}`}
                                 >
-                                    {items.map((item) => {
-                                        const at = localParts(item.starts_at, data.timezone);
-                                        const label = `${clock(at.minutes)}, ${item.name}${statusMark(item, t)}`;
+                                    {items.length > 0 && (
+                                        <div
+                                            className="grid gap-1"
+                                            style={{ gridTemplateColumns: `repeat(${across}, minmax(0, 1fr))` }}
+                                        >
+                                            {items.map((item) => {
+                                                const at = localParts(item.starts_at, data.timezone);
+                                                const name = item.name || t('Former customer');
+                                                const label = `${clock(at.minutes)}, ${name}${statusMark(item, t)}`;
 
-                                        return (
-                                            <button
-                                                key={item.id}
-                                                type="button"
-                                                aria-label={label}
-                                                onClick={(e) => onOpen(item, e.currentTarget)}
-                                                className={`block min-h-10 w-full truncate rounded-lg px-2 py-1.5 text-start text-sm font-semibold ${bookingClass(item)}`}
-                                            >
-                                                {days.length === 1 ? `${clock(at.minutes)} · ${item.name}` : item.name}
-                                                {statusMark(item, t)}
-                                            </button>
-                                        );
-                                    })}
+                                                return (
+                                                    <button
+                                                        key={item.id}
+                                                        type="button"
+                                                        aria-label={label}
+                                                        onClick={(e) => onOpen(item, e.currentTarget)}
+                                                        style={{ gridColumnStart: (lanes.get(item.id)?.lane ?? 0) + 1 }}
+                                                        className={`block min-h-10 w-full truncate rounded-lg px-2 py-1.5 text-start text-sm font-semibold ${bookingClass(item)}`}
+                                                    >
+                                                        {days.length === 1 ? `${clock(at.minutes)} · ${name}` : name}
+                                                        {statusMark(item, t)}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
                                     {items.length === 0 && open && (
                                         <span className="block min-h-10 px-2 py-1.5 text-sm text-muted">
                                             {days.length === 1 ? t('Free') : <span aria-hidden="true">·</span>}
