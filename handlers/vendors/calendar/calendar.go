@@ -3,6 +3,7 @@ package calendar
 import (
 	"time"
 
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
@@ -61,12 +62,12 @@ func Index(r *web.Request) *web.Response {
 	after = after.AddDate(0, 0, 1)
 
 	if !after.After(first) || after.Sub(first) > maxDays*24*time.Hour+3*time.Hour {
-		return web.Invalid("to", "The range must be between 1 and 42 days.")
+		return web.Invalid("to", lang.Get(r, "The range must be between 1 and 42 days."))
 	}
 
 	booked, err := model.Query[models.Appointment]().
 		WhereEq("vendor_id", vendor.ID).
-		WhereIn("status", []string{models.AppointmentBooked, models.AppointmentCompleted, models.AppointmentNoShow}).
+		WhereIn("status", []string{models.AppointmentPending, models.AppointmentBooked, models.AppointmentCompleted, models.AppointmentNoShow}).
 		WhereGe("starts_at", first.UTC()).
 		WhereLt("starts_at", after.UTC()).
 		With("vendor", "user", "vendor_customer").

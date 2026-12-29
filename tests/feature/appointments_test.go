@@ -360,3 +360,32 @@ func TestOnlyActiveVendorsHaveAppointmentsBookedWithThem(t *testing.T) {
 	client.ActingAs(&customer).Get("/appointments").AssertProp("booked_with_me", nil)
 	client.ActingAs(&pending).Get("/appointments").AssertProp("booked_with_me", nil)
 }
+
+func TestAVendorWithBookingOffCanStillMoveAnAppointment(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	appointment := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	if err := model.Update(client.Context(), &vendor, db.Values{"booking_enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&owner).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).
+		AssertRedirect("/appointments?tab=with-me")
+
+	if got := reload(t, client, appointment); got.StartsAt.Format(time.RFC3339) != slotB {
+		t.Errorf("starts at %s, want %s", got.StartsAt.Format(time.RFC3339), slotB)
+	}
+}
+
+func TestACustomerCannotMoveWhenBookingIsOff(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	appointment := bookedFor(t, client, vendor, customer, slotA)
+	if err := model.Update(client.Context(), &vendor, db.Values{"booking_enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&customer).Put(appointmentURL(appointment), url.Values{"starts_at": {slotB}}).AssertNotFound()
+}

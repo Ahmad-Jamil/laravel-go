@@ -14,6 +14,10 @@ const (
 	NotificationCancelled   = "appointment.cancelled"
 	NotificationCompleted   = "appointment.completed" // the vendor closed it as done: asks for a review
 	NotificationNoShow      = "appointment.no_show"   // the vendor closed it as not shown up
+	NotificationRequested   = "appointment.requested" // a customer asked a vendor who approves bookings
+	NotificationAccepted    = "appointment.accepted"  // the vendor accepted the request
+	NotificationDeclined    = "appointment.declined"  // the vendor declined the request
+	NotificationExpired     = "appointment.expired"   // the request lapsed unanswered
 
 	NotificationReviewReceived = "review.received" // a customer's review went live: tells the vendor
 	NotificationReviewReplied  = "review.replied"  // the vendor answered a review: tells the customer

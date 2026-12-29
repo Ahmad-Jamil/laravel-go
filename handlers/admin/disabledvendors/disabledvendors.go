@@ -1,6 +1,8 @@
 package disabledvendors
 
 import (
+	"net/http"
+
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
@@ -31,6 +33,11 @@ func Destroy(r *web.Request) *web.Response {
 	vendor, err := model.FromRoute[models.Vendor](r)
 	if err != nil {
 		return web.Fail(err)
+	}
+
+	// The owner deleted their account, so there is nobody to run the vendor.
+	if vendor.DeletedAt != nil {
+		return web.Abort(http.StatusNotFound)
 	}
 
 	status := models.VendorStatusPending

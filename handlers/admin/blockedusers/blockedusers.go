@@ -23,6 +23,7 @@ type BlockedUser struct {
 func Index(r *web.Request) *web.Response {
 	users, err := model.Query[models.User]().
 		WhereNotNull("blocked_at").
+		WhereNull("deleted_at").
 		OrderByDesc("blocked_at").
 		Get(r)
 	if err != nil {

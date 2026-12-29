@@ -52,9 +52,9 @@ export default function CustomerPage({
 
     return (
         <AppLayout width="form">
-            <Head title={customer.name} />
+            <Head title={customer.name || t('Former customer')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{customer.name}</h1>
+            <h1 className="font-display text-4xl font-bold sm:text-5xl">{customer.name || t('Former customer')}</h1>
             <p className="mt-3 text-base text-muted">
                 {t(':visits visits, :missed not shown up', { visits: customer.visits, missed: customer.no_shows })}
                 {customer.last_visit && ` · ${t('Last visit')}: ${formatMoment(customer.last_visit, timezone, locale)}`}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/mail"
@@ -22,6 +23,32 @@ import (
 func NotifyBooked(ctx context.Context, e events.AppointmentBooked) error {
 	notify(ctx, e.AppointmentID, models.NotificationBooked, models.ByUser, nil)
 	confirmBooking(ctx, e.AppointmentID)
+
+	return nil
+}
+
+// NotifyRequested tells a vendor who approves bookings that a customer asked for a time.
+func NotifyRequested(ctx context.Context, e events.AppointmentRequested) error {
+	notify(ctx, e.AppointmentID, models.NotificationRequested, models.ByUser, nil)
+
+	return nil
+}
+
+// NotifyAccepted tells the customer that the vendor accepted their request. The email carries the calendar
+// links, so it is the confirmation of the booking.
+func NotifyAccepted(ctx context.Context, e events.AppointmentAccepted) error {
+	notify(ctx, e.AppointmentID, models.NotificationAccepted, models.ByVendor, nil)
+
+	return nil
+}
+
+// NotifyRequestEnded tells the customer that their request was declined, or lapsed unanswered.
+func NotifyRequestEnded(ctx context.Context, e events.RequestEnded) error {
+	kind := models.NotificationDeclined
+	if e.Outcome == models.RequestExpired {
+		kind = models.NotificationExpired
+	}
+	notify(ctx, e.AppointmentID, kind, models.ByVendor, nil)
 
 	return nil
 }
@@ -68,8 +95,8 @@ func notify(ctx context.Context, appointmentID int64, kind, by string, oldStarts
 	// The vendor's side is told about what the user did, the user's side about what the vendor did.
 	audience, recipientID, to := models.AudienceVendor, appointment.Vendor.UserID, mail.To(*appointment.Vendor)
 	if by == models.ByVendor {
-		// A customer of the vendor who has no account has no one to tell.
-		if appointment.User == nil {
+		// A customer of the vendor who has no account, or who deleted it, has no one to tell.
+		if !appointment.User.Reachable() {
 			return
 		}
 
@@ -95,7 +122,7 @@ func notify(ctx context.Context, appointmentID int64, kind, by string, oldStarts
 	ctx = lang.WithLocale(ctx, code)
 
 	notice := appointmentNotice(ctx, kind, audience, data)
-	if audience == models.AudienceCustomer && kind != models.NotificationCancelled {
+	if audience == models.AudienceCustomer && (kind == models.NotificationRescheduled || kind == models.NotificationAccepted) {
 		withCalendar(ctx, &notice, appointment)
 	}
 	email, smsNumber := channels(ctx, audience, *appointment.Vendor)
@@ -160,6 +187,22 @@ func appointmentNotice(ctx context.Context, kind, audience string, data models.N
 		notice.Heading = lang.Get(ctx, "New appointment")
 		subject = lang.Get(ctx, "New appointment: :name, :when", "name", who, "when", when)
 		line = lang.Get(ctx, ":name booked :when.", "name", who, "when", when)
+	case kind == models.NotificationRequested:
+		notice.Heading = lang.Get(ctx, "New booking request")
+		subject = lang.Get(ctx, "Booking request: :name, :when", "name", who, "when", when)
+		line = lang.Get(ctx, ":name asks for :when. Accept or decline it in your appointments.", "name", who, "when", when)
+	case kind == models.NotificationAccepted:
+		notice.Heading = lang.Get(ctx, "Request accepted")
+		subject = lang.Get(ctx, ":name accepted your request: :when", "name", who, "when", when)
+		line = lang.Get(ctx, ":name accepted your request for :when. Your appointment is booked.", "name", who, "when", when)
+	case kind == models.NotificationDeclined:
+		notice.Heading = lang.Get(ctx, "Request declined")
+		subject = lang.Get(ctx, ":name declined your request", "name", who)
+		line = lang.Get(ctx, ":name could not take your request for :when.", "name", who, "when", when)
+	case kind == models.NotificationExpired:
+		notice.Heading = lang.Get(ctx, "Request expired")
+		subject = lang.Get(ctx, "Your request with :name expired", "name", who)
+		line = lang.Get(ctx, ":name did not answer your request for :when in time, so it was cancelled.", "name", who, "when", when)
 	case kind == models.NotificationRescheduled:
 		old := moment(*data.OldStartsAt, data.Timezone)
 		notice.Heading = lang.Get(ctx, "Appointment rescheduled")
@@ -188,9 +231,9 @@ func appointmentNotice(ctx context.Context, kind, audience string, data models.N
 	return notice
 }
 
-// noteFor keeps the customer's note only for a booking, the one notice that carries it.
+// noteFor keeps the customer's note only for a booking or a request, the notices that carry it.
 func noteFor(kind string, note *string) *string {
-	if kind != models.NotificationBooked || note == nil || *note == "" {
+	if (kind != models.NotificationBooked && kind != models.NotificationRequested) || note == nil || *note == "" {
 		return nil
 	}
 
@@ -203,6 +246,29 @@ func zoneOf(vendor models.Vendor) string {
 	}
 
 	return "UTC"
+}
+
+// withEmailLinks adds the links that confirm or cancel the appointment from the email: confirm while a vendor-booked
+// appointment waits for the customer, cancel while the vendor's cutoff still lets the customer change it.
+// A link that cannot be built is logged and left out: the email still names the appointment.
+func withEmailLinks(ctx context.Context, notice *mails.AppointmentNotice, appointment models.Appointment, vendor models.Vendor) {
+	link := func(action string) string {
+		url, err := actions.EmailLink(ctx, appointment, action)
+		if err != nil {
+			slog.ErrorContext(ctx, "email link not built", "appointment", appointment.ID, "action", action, "error", err)
+		}
+
+		return url
+	}
+
+	if appointment.BookedBy == models.BookedByVendor && appointment.ConfirmedAt == nil {
+		notice.ConfirmURL = link(actions.EmailLinkConfirm)
+		notice.ConfirmLabel = lang.Get(ctx, "Confirm appointment")
+	}
+	if vendor.CustomerMayChange(date.Now(ctx), appointment.StartsAt) {
+		notice.CancelURL = link(actions.EmailLinkCancel)
+		notice.CancelLabel = lang.Get(ctx, "Cancel appointment")
+	}
 }
 
 // moment is a time in the vendor's zone, such as "2027-03-08 09:00 (Europe/Athens)".

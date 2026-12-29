@@ -30,7 +30,7 @@ func confirmBooking(ctx context.Context, appointmentID int64) {
 		return
 	}
 
-	if appointment.User == nil {
+	if !appointment.User.Reachable() {
 		return
 	}
 

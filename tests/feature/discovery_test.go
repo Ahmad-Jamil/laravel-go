@@ -264,3 +264,16 @@ func TestSearchResultsNeverCarryContactDetails(t *testing.T) {
 	search(client, url.Values{}).AssertDontSee(vendor.Email)
 	client.Get("/").AssertDontSee(vendor.Email)
 }
+
+func TestSearchingForAPercentSignDoesNotMatchEveryone(t *testing.T) {
+	client := tests.New(t)
+	fx := newVendorFixtures(client)
+	area, plain := "Zone_1 100%", "Kolonaki"
+	listed(t, client, fx, models.VendorStatusActive, func(v *models.Vendor) { v.Name = "100% Plumbing"; v.Area = &area })
+	listed(t, client, fx, models.VendorStatusActive, func(v *models.Vendor) { v.Name = "Acme Plumbing"; v.Area = &plain })
+
+	for _, field := range []string{"q", "area"} {
+		search(client, url.Values{field: {"%"}}).AssertPropCount("vendors.data", 1)
+	}
+	search(client, url.Values{"area": {"_"}}).AssertPropCount("vendors.data", 1)
+}

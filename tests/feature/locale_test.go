@@ -126,3 +126,35 @@ func TestRemovingThePictureUsesThePreferredLanguage(t *testing.T) {
 	client.ActingAs(&user).DeleteJSON("/profile/picture").
 		AssertSessionHas("status", "تمت إزالة صورة الملف الشخصي.")
 }
+
+// speaks gives an existing user a profile in the language code.
+func speaks(t *testing.T, client *laraveltest.Client, user models.User, code string) {
+	t.Helper()
+
+	language := client.Create(factories.Language, func(l *models.Language) { l.Code = code })
+	if err := model.Create(client.Context(), &models.Profile{UserID: user.ID, LanguageID: &language.ID}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestATakenSlotIsReportedInArabic(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	customer := userSpeaking(t, client, "ar")
+
+	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).
+		AssertInvalidMessage("starts_at", "هذا الوقت لم يعد متاحًا.")
+}
+
+func TestVendorErrorsAreTranslated(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	speaks(t, client, owner, "el")
+
+	client.ActingAs(&owner).GetJSON("/vendor/customers/lookup?phone=6912345678").
+		AssertInvalidMessage("country_id", "Επιλέξτε τη χώρα του τηλεφώνου.")
+	client.ActingAs(&owner).GetJSON("/vendor/calendar?from=2027-03-01&to=2027-05-01").
+		AssertInvalidMessage("to", "Το διάστημα πρέπει να είναι από 1 έως 42 ημέρες.")
+}

@@ -1,6 +1,9 @@
 package profile
 
 import (
+	"context"
+	"log/slog"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -98,7 +101,9 @@ func (f *UpdateProfile) Rules(r *web.Request) (validation.Rules, error) {
 		),
 		rule.Field(&f.CountryID, rule.Required, model.Exists[models.Country]()),
 		// The country prefix is not typed by the user, so only digits are accepted.
-		rule.Field(&f.Phone, rule.Regex(`^[0-9]{4,15}$`)),
+		rule.Field(&f.Phone, rule.Regex(`^[0-9]{4,15}$`), rule.Func(func(ctx context.Context, field validation.Field) error {
+			return notABlockedPhone(ctx, field, user.ID, f.CountryID)
+		})),
 		rule.Field(&f.Street, rule.Max(255)),
 		rule.Field(&f.Area, rule.Max(255)),
 		rule.Field(&f.City, rule.Max(255)),
@@ -106,6 +111,25 @@ func (f *UpdateProfile) Rules(r *web.Request) (validation.Rules, error) {
 		rule.Field(&f.LanguageID, model.Exists[models.Language]()),
 		rule.Field(&f.Picture, rule.Image, rule.Max(2048)),
 	), nil
+}
+
+// notABlockedPhone refuses a phone that a blocked account holds in the same country, so a blocked
+// customer cannot start over under another account with the same number.
+func notABlockedPhone(ctx context.Context, field validation.Field, userID, countryID int64) error {
+	blocked, err := model.Query[models.User]().
+		WhereNotNull("blocked_at").
+		WhereEq("country_id", countryID).
+		WhereNe("id", userID).
+		WhereIn("id", db.Table("profiles").Select("user_id").WhereEq("phone", field.String())).
+		Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if blocked {
+		return field.Fail(models.BlockedMessage)
+	}
+
+	return nil
 }
 
 // POST /profile
@@ -167,9 +191,10 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// The new picture is saved, so an old file left behind is only an orphan.
 	if oldPicture != nil {
 		if err := storage.Use(pictureDisk).Delete(r, *oldPicture); err != nil {
-			return web.Fail(err)
+			slog.ErrorContext(r, "old profile picture not removed", "path", *oldPicture, "error", err)
 		}
 	}
 

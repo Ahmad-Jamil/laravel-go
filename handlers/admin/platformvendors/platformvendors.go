@@ -11,6 +11,7 @@ import (
 // GET /admin/vendors
 func Index(r *web.Request) *web.Response {
 	vendors, err := model.Query[models.Vendor]().
+		WhereNull("deleted_at").
 		With("category").
 		OrderBy("name").
 		OrderBy("id").

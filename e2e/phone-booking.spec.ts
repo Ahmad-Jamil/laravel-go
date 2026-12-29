@@ -87,3 +87,46 @@ test('the phone alone cannot book without finding the customer first', async ({ 
 
     await expect(vendor.getByRole('button', { name: 'Book appointment' })).toBeDisabled();
 });
+
+test('a vendor with two seats books two callers at the same time, and the calendar shows them side by side', async ({
+    vendor,
+}) => {
+    const setSeats = async (seats: number) => {
+        await vendor.goto('/vendor/settings');
+        await vendor.getByLabel('How many appointments at the same time').fill(String(seats));
+        await vendor.getByRole('button', { name: 'Save settings' }).click();
+        await expect(vendor.getByText(/^Settings saved\./)).toBeVisible();
+    };
+
+    await setSeats(2);
+    try {
+        for (const [phone, name] of [
+            ['6933333331', 'Eleni First'],
+            ['6933333332', 'Petros Second'],
+        ]) {
+            await vendor.goto('/vendor/appointments/create');
+            await vendor.getByLabel('Phone', { exact: true }).fill(phone);
+            await vendor.getByLabel('Name', { exact: true }).fill(name);
+            await vendor.getByRole('button', { name: 'Find customer' }).click();
+            await expect(vendor.getByRole('radio', { name: 'None of these, a new customer' })).toBeChecked();
+            // The first free time is the same for both: the second seat keeps it open.
+            await pickSlot(vendor, 21);
+            await vendor.getByRole('button', { name: 'Book appointment' }).click();
+            await expect(vendor.getByText(`Appointment booked for ${name}.`)).toBeVisible();
+        }
+
+        await vendor.goto('/appointments?tab=with-me&view=calendar');
+        await vendor.getByLabel('Go to date').fill(athensDate(21));
+        const first = vendor.getByRole('button', { name: /Eleni First$/ });
+        const second = vendor.getByRole('button', { name: /Petros Second$/ });
+        await expect(first).toBeVisible();
+        await expect(second).toBeVisible();
+
+        const [a, b] = [await first.boundingBox(), await second.boundingBox()];
+        expect(a && b).toBeTruthy();
+        expect(Math.abs(a!.y - b!.y)).toBeLessThan(2);
+        expect(Math.abs(a!.x - b!.x)).toBeGreaterThan(a!.width / 2);
+    } finally {
+        await setSeats(1);
+    }
+});

@@ -26,7 +26,7 @@ func RemindCustomer(ctx context.Context, e events.AppointmentReminderDue) error 
 		return nil
 	}
 
-	if appointment.User == nil {
+	if !appointment.User.Reachable() {
 		return nil
 	}
 
@@ -48,6 +48,7 @@ func RemindCustomer(ctx context.Context, e events.AppointmentReminderDue) error 
 	if appointment.Note != nil {
 		reminder.Note = *appointment.Note
 	}
+	withEmailLinks(ctx, &reminder, appointment, *appointment.Vendor)
 
 	if err := mail.To(*appointment.User).Queue(ctx, reminder); err != nil {
 		slog.ErrorContext(ctx, "reminder email not queued", "appointment", e.AppointmentID, "error", err)

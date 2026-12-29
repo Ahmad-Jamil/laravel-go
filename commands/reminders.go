@@ -26,3 +26,22 @@ func (*RemindAppointments) Run(ctx context.Context, c *console.Console) error {
 
 	return nil
 }
+
+// ExpireRequests cancels the booking requests vendors did not answer in time.
+type ExpireRequests struct{}
+
+func (*ExpireRequests) Name() string { return "appointments:expire" }
+func (*ExpireRequests) Description() string {
+	return "Cancel booking requests the vendor did not answer in time"
+}
+
+func (*ExpireRequests) Run(ctx context.Context, c *console.Console) error {
+	expired, err := actions.ExpireRequests(ctx)
+	if err != nil {
+		return err
+	}
+
+	c.Successf("Expired %d booking requests.", expired)
+
+	return nil
+}

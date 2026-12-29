@@ -11,7 +11,6 @@ import (
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
 
-	"app/events"
 	"app/locales"
 	"app/mails"
 	"app/models"
@@ -22,31 +21,9 @@ import (
 // short for their service, are passed over and do not count. Those left over are told by the next time that frees up.
 const waitlistBatch = 20
 
-// TellWaitlistOfCancellation tells the customers waiting for the day of a cancelled appointment that a time is free.
-func TellWaitlistOfCancellation(ctx context.Context, e events.AppointmentCancelled) error {
-	appointment, err := model.Query[models.Appointment]().WhereEq("id", e.AppointmentID).With("vendor").First(ctx)
-	if err != nil {
-		slog.ErrorContext(ctx, "waitlist skipped: appointment not found", "appointment", e.AppointmentID, "error", err)
-		return nil
-	}
-
-	tellWaitlist(ctx, *appointment.Vendor, appointment.StartsAt)
-
-	return nil
-}
-
-// TellWaitlistOfMove tells the customers waiting for the day an appointment moved away from that a time is free.
-func TellWaitlistOfMove(ctx context.Context, e events.AppointmentRescheduled) error {
-	appointment, err := model.Query[models.Appointment]().WhereEq("id", e.AppointmentID).With("vendor").First(ctx)
-	if err != nil {
-		slog.ErrorContext(ctx, "waitlist skipped: appointment not found", "appointment", e.AppointmentID, "error", err)
-		return nil
-	}
-
-	tellWaitlist(ctx, *appointment.Vendor, e.OldStartsAt)
-
-	return nil
-}
+// waitlistScanLimit is the most waiting entries read for one freed time, so a long list of customers who
+// cannot be told does not hold the worker.
+const waitlistScanLimit = 200
 
 // tellWaitlist notifies, once each, the customers waiting for the vendor's local day of freed, when the day
 // really has a time they can book now. Failures are logged: the change that freed the time is already saved.
@@ -62,10 +39,13 @@ func tellWaitlist(ctx context.Context, vendor models.Vendor, freed time.Time) {
 		WhereEq("date", day).
 		WhereNull("notified_at")
 
-	told := 0
+	told, scanned := 0, 0
 	for entry, err := range waiting.LazyByID(ctx, waitlistBatch) {
 		if err != nil {
 			slog.ErrorContext(ctx, "waitlist not read", "vendor", vendor.ID, "error", err)
+			return
+		}
+		if scanned++; scanned > waitlistScanLimit {
 			return
 		}
 
@@ -84,12 +64,14 @@ func tellWaiter(ctx context.Context, vendor models.Vendor, entry models.Waitlist
 		return false
 	}
 
+	// A waiter whose service was withdrawn or removed cannot book it, so the vendor's slot length would mislead.
 	length := vendor.SlotLength()
 	if entry.ServiceID != nil {
 		service, err := model.Query[models.VendorService]().WhereEq("id", *entry.ServiceID).WhereEq("active", true).First(ctx)
-		if err == nil {
-			length = service.Duration()
+		if err != nil {
+			return false
 		}
+		length = service.Duration()
 	}
 
 	free, err := models.FreeSlots(ctx, vendor, day, length, models.ByUser)
@@ -105,7 +87,7 @@ func tellWaiter(ctx context.Context, vendor models.Vendor, entry models.Waitlist
 		return false
 	}
 
-	user, err := model.Query[models.User]().WhereEq("id", entry.UserID).First(ctx)
+	user, err := model.Query[models.User]().WhereEq("id", entry.UserID).WhereNull("deleted_at").First(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "waitlist customer not found", "user", entry.UserID, "error", err)
 		return false
@@ -163,7 +145,7 @@ func holdsATime(ctx context.Context, vendor models.Vendor, userID int64, day str
 	return model.Query[models.Appointment]().
 		WhereEq("vendor_id", vendor.ID).
 		WhereEq("user_id", userID).
-		WhereEq("status", models.AppointmentBooked).
+		WhereIn("status", models.HoldingStatuses).
 		WhereGe("starts_at", from.UTC()).
 		WhereLt("starts_at", from.AddDate(0, 0, 1).UTC()).
 		Exists(ctx)

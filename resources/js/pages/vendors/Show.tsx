@@ -21,6 +21,7 @@ type PublicVendor = VendorCard & {
     booking_enabled: boolean;
     timezone: string | null;
     is_own: boolean;
+    is_favourite: boolean;
     contact: { email: string; phone_prefix: string; phone: string } | null;
     has_contact: boolean;
     reviews: ReviewItem[];
@@ -43,13 +44,17 @@ function Booking({ vendor, timezone }: { vendor: PublicVendor; timezone: string 
     const t = useTranslate();
     const { auth, errors } = usePage<{ auth: unknown; errors: Record<string, string> }>().props;
     const needsService = vendor.bookable_services.length > 0;
+    const { url } = usePage();
+    // "Book again" links carry the service booked last time, while the vendor still offers it.
+    const asked = Number(new URLSearchParams(url.split('?')[1] ?? '').get('service_id'));
+    const preselected = vendor.bookable_services.some((service) => service.id === asked) ? asked : null;
     const form = useForm<{
         service_id: number | null;
         starts_at: string;
         note: string;
         reminder_minutes: number | null;
     }>({
-        service_id: null,
+        service_id: preselected,
         starts_at: '',
         note: '',
         reminder_minutes: null,
@@ -436,6 +441,21 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
                         <Rating rating={vendor.rating} count={vendor.review_count} />
                     </p>
                 </div>
+
+                {auth !== null && !vendor.is_own && (
+                    <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-pressed={vendor.is_favourite}
+                        onClick={() =>
+                            vendor.is_favourite
+                                ? router.delete(`/vendors/${vendor.id}/favourite`, { preserveScroll: true })
+                                : router.post(`/vendors/${vendor.id}/favourite`, {}, { preserveScroll: true })
+                        }
+                    >
+                        <span aria-hidden="true">{vendor.is_favourite ? '♥' : '♡'}</span> {t('Favourite')}
+                    </Button>
+                )}
             </header>
 
             <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_22rem]">

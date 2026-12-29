@@ -112,7 +112,7 @@ func usersWithPhone(ctx context.Context, vendor models.Vendor, countryID int64, 
 	}
 
 	// A profile phone belongs to the user's own country, a business phone to the vendor's working country.
-	users, err := model.Query[models.User]().WhereIn("id", ids).WhereNull("blocked_at").OrderBy("name").OrderBy("id").Get(ctx)
+	users, err := model.Query[models.User]().WhereIn("id", ids).WhereNull("blocked_at").WhereNull("deleted_at").OrderBy("name").OrderBy("id").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -269,7 +269,7 @@ func withUser(ctx context.Context, vendor models.Vendor, record models.VendorCus
 	if user.ID == vendor.UserID {
 		return Customer{}, ErrOwnCustomer
 	}
-	if user.BlockedAt != nil {
+	if user.BlockedAt != nil || user.DeletedAt != nil {
 		return customer, nil
 	}
 

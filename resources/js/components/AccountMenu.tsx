@@ -92,6 +92,11 @@ export default function AccountMenu({ account }: { account: Account }) {
                             </Link>
                         </li>
                         <li>
+                            <Link href="/favourites" className={itemClass} onClick={() => setOpen(false)}>
+                                {t('Favourites')}
+                            </Link>
+                        </li>
+                        <li>
                             <Link href="/vendor" className={itemClass} onClick={() => setOpen(false)}>
                                 {t('Vendor')}
                             </Link>

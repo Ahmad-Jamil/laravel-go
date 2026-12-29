@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { closeAppointment, keepView, needsOutcome, NO_SHOW_LIMIT, NO_SHOW_WARNING } from '../lib/appointments';
 import type { AppointmentItem } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
-import { Details, Reschedule } from './AppointmentList';
+import { Details, RequestAnswer, Reschedule } from './AppointmentList';
 import AppointmentHistory from './AppointmentHistory';
 import { Button, buttonClass } from './ui';
 
@@ -115,6 +115,12 @@ export default function AppointmentPopup({ item, onClose }: { item: AppointmentI
                             {t('Duration')}: {t(':minutes minutes', { minutes })}
                         </p>
                     </div>
+
+                    {item.status === 'pending' && new Date(item.starts_at) > new Date() && (
+                        <div className="mt-6">
+                            <RequestAnswer item={item} onDone={onClose} />
+                        </div>
+                    )}
 
                     {upcoming && (
                         <div className="mt-6 flex flex-wrap gap-2">

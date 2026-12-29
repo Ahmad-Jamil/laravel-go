@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"time"
 
 	laravel "go.laravel.com"
@@ -13,6 +14,7 @@ import (
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
+	"app/actions"
 	"app/database/factories"
 	"app/models"
 )
@@ -74,6 +76,14 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 	if err := startedAppointments(ctx, vendor, customer); err != nil {
+		return err
+	}
+	// Someone of their own, so the appointment stays out of the lists the other tests read.
+	linked, err := create("Linked Lina", "linked@example.test")
+	if err != nil {
+		return err
+	}
+	if err := writeEmailLink(ctx, vendor, linked); err != nil {
 		return err
 	}
 	// The search for free vendors reads this, which the schedule keeps fresh in a running app.
@@ -186,6 +196,33 @@ func startedAppointments(ctx context.Context, vendor models.Vendor, customer mod
 	}
 
 	return model.CreateMany(ctx, started)
+}
+
+// E2EEmailLinkFile holds the confirm link of a vendor-booked appointment, which the browser tests open
+// the way a customer opens it from the email.
+const E2EEmailLinkFile = "e2e/.seed/email-link.txt"
+
+// writeEmailLink books the customer at night 40 days ahead, outside the hours the booking tests use.
+func writeEmailLink(ctx context.Context, vendor models.Vendor, customer models.User) error {
+	start := date.Now(ctx).UTC().Truncate(24*time.Hour).AddDate(0, 0, 40).Add(2 * time.Hour)
+	appointment := models.Appointment{
+		VendorID: vendor.ID, UserID: &customer.ID, BookedBy: models.BookedByVendor,
+		StartsAt: start, EndsAt: start.Add(30 * time.Minute),
+		Status: models.AppointmentBooked, BookedStartsAt: &start,
+	}
+	if err := model.Create(ctx, &appointment); err != nil {
+		return err
+	}
+
+	link, err := actions.EmailLink(ctx, appointment, actions.EmailLinkConfirm)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(E2EEmailLinkFile), 0o755); err != nil {
+		return err
+	}
+
+	return os.WriteFile(E2EEmailLinkFile, []byte(link), 0o644)
 }
 
 var _ laravel.Command = (*E2ESeed)(nil)

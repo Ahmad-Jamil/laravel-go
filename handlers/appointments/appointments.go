@@ -61,9 +61,36 @@ func ServiceProblem(ctx context.Context, err error) *web.Response {
 	return nil
 }
 
-func slotTaken() *web.Response {
+func slotTaken(r *web.Request) *web.Response {
 	var invalid validation.Errors
-	invalid.Add("starts_at", "That time is no longer available.")
+	invalid.Add("starts_at", lang.Get(r, "That time is no longer available."))
+
+	return web.InvalidErrors(invalid)
+}
+
+// customerBusy answers a customer who already has an appointment with the vendor at that time, which a vendor
+// with several seats could otherwise give them.
+func customerBusy(r *web.Request) *web.Response {
+	var invalid validation.Errors
+	invalid.Add("starts_at", lang.Get(r, "You already have an appointment at that time."))
+
+	return web.InvalidErrors(invalid)
+}
+
+// limitProblem answers a booking over one of the vendor's limits, or is nil for another error.
+func limitProblem(r *web.Request, err error) *web.Response {
+	var message string
+	switch err {
+	case actions.ErrDayFull:
+		message = lang.Get(r, "This vendor takes no more bookings that day.")
+	case actions.ErrTooManyBookings:
+		message = lang.Get(r, "You already hold the most bookings this vendor allows.")
+	default:
+		return nil
+	}
+
+	var invalid validation.Errors
+	invalid.Add("starts_at", message)
 
 	return web.InvalidErrors(invalid)
 }
@@ -123,6 +150,9 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if err := showReviews(r, *user, bookedByMe.Past); err != nil {
+		return web.Fail(err)
+	}
+	if err := showBookAgain(r, bookedByMe.Past); err != nil {
 		return web.Fail(err)
 	}
 
@@ -210,13 +240,27 @@ func Store(r *web.Request) *web.Response {
 
 	err = actions.BookAppointment(r, vendor, user.ID, service, form.start(), form.Note, form.ReminderMinutes)
 	if err == actions.ErrSlotTaken {
-		return slotTaken()
+		return slotTaken(r)
+	}
+	if err == actions.ErrCustomerBusy {
+		return customerBusy(r)
+	}
+	if problem := limitProblem(r, err); problem != nil {
+		return problem
 	}
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return web.Redirect(URLFor(models.ByUser, "")).With("status", lang.Get(r, "Appointment booked."))
+	status := lang.Get(r, "Appointment booked.")
+	if vendor.RequiresApproval {
+		status = lang.Get(r, "Request sent. The vendor has 24 hours to accept it.")
+		if form.start().Before(date.Now(r).Add(models.RequestWindow)) {
+			status = lang.Get(r, "Request sent. The vendor can accept it until it starts.")
+		}
+	}
+
+	return web.Redirect(URLFor(models.ByUser, "")).With("status", status)
 }
 
 // PUT /appointments/{id}
@@ -228,7 +272,9 @@ func Update(r *web.Request) *web.Response {
 
 	by := party(appointment, r.User[models.User]().ID)
 
-	if by == "" || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
+	// Online booking being off stops customers, not the vendor tidying up their own diary. A request is not
+	// moved: the customer cancels it and asks again, and the vendor answers it.
+	if by == "" || appointment.Status != models.AppointmentBooked || appointment.Vendor.Status != models.VendorStatusActive || (by == models.ByUser && !appointment.Vendor.BookingEnabled) {
 		return web.Abort(http.StatusNotFound)
 	}
 
@@ -243,7 +289,16 @@ func Update(r *web.Request) *web.Response {
 
 	err = actions.RescheduleAppointment(r, &appointment, *appointment.Vendor, form.start(), by)
 	if err == actions.ErrSlotTaken {
-		return slotTaken()
+		return slotTaken(r)
+	}
+	if err == actions.ErrCustomerBusy {
+		return customerBusy(r)
+	}
+	if problem := limitProblem(r, err); problem != nil {
+		return problem
+	}
+	if errors.Is(err, actions.ErrNotBooked) {
+		return web.Abort(http.StatusNotFound)
 	}
 	if err != nil {
 		return web.Fail(err)
@@ -260,15 +315,22 @@ func Destroy(r *web.Request) *web.Response {
 	}
 
 	by := party(appointment, r.User[models.User]().ID)
-	if by == "" {
+	request := appointment.Status == models.AppointmentPending
+	// The vendor answers a request rather than cancelling it.
+	if by == "" || (request && by == models.ByVendor) {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	if by == models.ByUser && !appointment.Vendor.CustomerMayChange(date.Now(r), appointment.StartsAt) {
+	// The cutoff protects the vendor's plans, which a request not yet accepted is not part of.
+	if by == models.ByUser && !request && !appointment.Vendor.CustomerMayChange(date.Now(r), appointment.StartsAt) {
 		return changesClosed(r)
 	}
 
-	if err := actions.CancelAppointment(r, &appointment, by); err != nil {
+	err = actions.CancelAppointment(r, &appointment, by)
+	if errors.Is(err, actions.ErrNotBooked) {
+		return web.Abort(http.StatusNotFound)
+	}
+	if err != nil {
 		return web.Fail(err)
 	}
 
@@ -292,7 +354,7 @@ func party(appointment models.Appointment, userID int64) string {
 func upcomingAppointment(r *web.Request) (models.Appointment, error) {
 	return model.Query[models.Appointment]().
 		WhereEq("id", r.PathValue("id")).
-		WhereEq("status", models.AppointmentBooked).
+		WhereIn("status", models.HoldingStatuses).
 		WhereGt("starts_at", date.Now(r)).
 		With("vendor").
 		First(r)

@@ -75,9 +75,13 @@ func Show(r *web.Request) *web.Response {
 		host = parsed.Hostname()
 	}
 
+	formerCustomer := lang.Get(r, "Former customer")
 	events := make([]calendar.Event, len(appointments))
 	for i, appointment := range appointments {
 		title := firstName(appointment.CustomerName())
+		if title == "" {
+			title = formerCustomer
+		}
 		if appointment.ServiceName != nil {
 			title += " · " + *appointment.ServiceName
 		}

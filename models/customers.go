@@ -69,8 +69,8 @@ const customersSelect = `select ` + personUser + ` as user_id, ` + personCustome
 	coalesce(sum(a.status = 'no_show'), 0) as no_shows,
 	max(case when a.status = 'completed' then a.starts_at end) as last_visit `
 
-// escapeLike makes text match itself in a LIKE pattern, so a search for "%" finds a percent sign and not everyone.
-func escapeLike(text string) string {
+// EscapeLike makes text match itself in a LIKE pattern, so a search for "%" finds a percent sign and not everyone.
+func EscapeLike(text string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text)
 }
 
@@ -80,7 +80,7 @@ func VendorCustomers(ctx context.Context, vendorID int64, search string, page pa
 	having, args := "", []any{vendorID}
 	if search = strings.TrimSpace(search); search != "" {
 		having = ` having coalesce(max(u.name), max(vc.name)) like ? escape '\\'`
-		args = append(args, "%"+escapeLike(search)+"%")
+		args = append(args, "%"+EscapeLike(search)+"%")
 	}
 	grouped := customersFrom + having
 

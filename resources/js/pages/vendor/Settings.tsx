@@ -22,6 +22,13 @@ type SettingsProps = {
         cancel_cutoff_minutes: number;
         buffer_minutes: number;
         booking_horizon_days: number;
+        /** How many appointments at the same time, one per seat. */
+        capacity: number;
+        requires_approval: boolean;
+        /** 0 is no limit. */
+        max_per_day: number;
+        /** 0 is no limit. */
+        max_active_per_customer: number;
         /** 0 is none. */
         default_reminder_minutes: number;
     };
@@ -96,6 +103,23 @@ export default function Settings({ settings, sms_phones, sms_ready, ical_url }: 
                                 />
                                 {t('Enable booking')}
                             </label>
+                            <label className="mt-2 flex min-h-10 items-start gap-3 text-base">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.requires_approval}
+                                    onChange={(e) => form.setData('requires_approval', e.target.checked)}
+                                    aria-describedby="requires_approval_hint"
+                                    className="mt-0.5 size-5 accent-lapis"
+                                />
+                                <span>
+                                    {t('Accept each booking myself')}
+                                    <span id="requires_approval_hint" className="block text-sm text-muted">
+                                        {t(
+                                            'Bookings wait for you to accept them. A request you do not answer within 24 hours is cancelled.',
+                                        )}
+                                    </span>
+                                </span>
+                            </label>
                         </Wide>
                     </FormSection>
 
@@ -160,6 +184,63 @@ export default function Settings({ settings, sms_phones, sms_ready, ical_url }: 
                                     </option>
                                 ))}
                             </select>
+                        </Field>
+
+                        <Field
+                            label={t('How many appointments at the same time')}
+                            htmlFor="capacity"
+                            error={form.errors.capacity}
+                            hint={t(
+                                'For example, one for each chair and person working. Each appointment takes one for its whole length.',
+                            )}
+                        >
+                            <input
+                                id="capacity"
+                                type="number"
+                                inputMode="numeric"
+                                min={1}
+                                max={20}
+                                required
+                                value={form.data.capacity}
+                                onChange={(e) => form.setData('capacity', Number(e.target.value))}
+                                className={inputClass}
+                            />
+                        </Field>
+
+                        <Field
+                            label={t('Most bookings a day')}
+                            htmlFor="max_per_day"
+                            error={form.errors.max_per_day}
+                            hint={t('0 is no limit. Requests waiting for an answer count.')}
+                        >
+                            <input
+                                id="max_per_day"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                max={100}
+                                value={form.data.max_per_day}
+                                onChange={(e) => form.setData('max_per_day', Number(e.target.value))}
+                                className={inputClass}
+                            />
+                        </Field>
+
+                        <Field
+                            label={t('Most upcoming bookings per customer')}
+                            htmlFor="max_active_per_customer"
+                            error={form.errors.max_active_per_customer}
+                            hint={t('0 is no limit.')}
+                        >
+                            <input
+                                id="max_active_per_customer"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                max={20}
+                                value={form.data.max_active_per_customer}
+                                onChange={(e) => form.setData('max_active_per_customer', Number(e.target.value))}
+                                className={inputClass}
+                            />
                         </Field>
 
                         <Field

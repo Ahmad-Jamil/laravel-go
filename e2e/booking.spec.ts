@@ -261,3 +261,68 @@ test('the calendar moves between days, weeks and months', async ({ vendor }) => 
     await vendor.getByRole('button', { name: 'Previous month' }).click();
     await expect(heading).toHaveText(month ?? '');
 });
+
+async function customerIn(
+    browser: import('@playwright/test').Browser,
+    baseURL: string | undefined,
+    timezoneId: string,
+) {
+    const context = await browser.newContext({ baseURL, storageState: 'e2e/.auth/customer.json', timezoneId });
+
+    return context.newPage();
+}
+
+test('a customer elsewhere sees the vendor’s zone and their own time beside it', async ({ browser, baseURL }) => {
+    const page = await customerIn(browser, baseURL, 'Europe/London');
+    await book(page, 12, 'Zone check from London');
+
+    const row = page.getByRole('listitem').filter({ hasText: 'Zone check from London' });
+    await expect(row.getByText(/(GMT\+2|EET)$/)).toBeVisible();
+    await expect(row.getByText(/^Your time: .*(GMT(\+0)?|UTC)$/)).toBeVisible();
+});
+
+test('a customer in the vendor’s zone sees no second time', async ({ browser, baseURL }) => {
+    const page = await customerIn(browser, baseURL, 'Europe/Athens');
+    await book(page, 13, 'Zone check from Athens');
+
+    const row = page.getByRole('listitem').filter({ hasText: 'Zone check from Athens' });
+    await expect(row.getByText(/(GMT\+2|EET)$/)).toBeVisible();
+    await expect(row.getByText(/Your time:/)).toHaveCount(0);
+});
+
+test('a vendor who approves bookings accepts a customer request', async ({ customer, vendor }) => {
+    const approval = async (on: boolean) => {
+        await vendor.goto('/vendor/settings');
+        await vendor.getByLabel('Accept each booking myself').setChecked(on);
+        await vendor.getByRole('button', { name: 'Save settings' }).click();
+        await expect(vendor.getByText(/^Settings saved\./)).toBeVisible();
+    };
+
+    await approval(true);
+    try {
+        await vendorPage(customer);
+        await chooseService(customer);
+        await customer.getByLabel('Day').fill(athensDate(23));
+        await customer.getByRole('list', { name: 'Free times' }).getByRole('button').first().click();
+        await customer.getByLabel('Note (optional)').fill('Please accept my request');
+        await customer.getByRole('button', { name: 'Book appointment' }).click();
+        await expect(customer.getByText('Request sent. The vendor has 24 hours to accept it.')).toBeVisible();
+
+        const mine = customer.getByRole('listitem').filter({ hasText: 'Please accept my request' });
+        await expect(mine.getByText('Request', { exact: true })).toBeVisible();
+        await expect(mine.getByRole('button', { name: 'Cancel request' })).toBeVisible();
+        await expect(mine.getByRole('button', { name: 'Change time' })).toHaveCount(0);
+
+        await vendor.goto('/appointments?tab=with-me&view=list');
+        const request = vendor.getByRole('listitem').filter({ hasText: 'Please accept my request' });
+        await request.getByRole('button', { name: 'Accept' }).click();
+        await expect(vendor.getByText('Request accepted.')).toBeVisible();
+        await expect(request.getByRole('button', { name: 'Accept' })).toHaveCount(0);
+
+        await customer.reload();
+        await expect(mine.getByText('Request', { exact: true })).toHaveCount(0);
+        await expect(mine.getByRole('button', { name: 'Cancel appointment' })).toBeVisible();
+    } finally {
+        await approval(false);
+    }
+});

@@ -45,6 +45,32 @@ func RememberBookedByVendor(ctx context.Context, e events.AppointmentBookedByVen
 	return nil
 }
 
+// RememberRequested adds a customer's request to a vendor who approves bookings.
+func RememberRequested(ctx context.Context, e events.AppointmentRequested) error {
+	remember(ctx, e.AppointmentID, models.ActorUser, models.EventRequested, nil, startsAt(ctx, e.AppointmentID))
+
+	return nil
+}
+
+// RememberAccepted adds the vendor's acceptance of a request.
+func RememberAccepted(ctx context.Context, e events.AppointmentAccepted) error {
+	remember(ctx, e.AppointmentID, models.ActorVendor, models.EventAccepted, nil, nil)
+
+	return nil
+}
+
+// RememberRequestEnded adds a request the vendor declined, or one that lapsed unanswered.
+func RememberRequestEnded(ctx context.Context, e events.RequestEnded) error {
+	actor, action := models.ActorVendor, models.EventDeclined
+	if e.Outcome == models.RequestExpired {
+		actor, action = models.ActorSystem, models.EventExpired
+	}
+	at := e.StartsAt
+	remember(ctx, e.AppointmentID, actor, action, &at, nil)
+
+	return nil
+}
+
 // RememberRescheduled adds a move to the history, with where it was and where it went.
 func RememberRescheduled(ctx context.Context, e events.AppointmentRescheduled) error {
 	old := e.OldStartsAt.UTC()

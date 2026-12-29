@@ -1,6 +1,9 @@
 package account
 
 import (
+	"errors"
+	"net/http"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/validation"
@@ -28,11 +31,21 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := actions.DeleteAccount(r, r.User[models.User]()); err != nil {
+	user := r.User[models.User]()
+	if user.BlockedAt != nil {
+		return web.Abort(http.StatusForbidden)
+	}
+
+	// Logging out first, because a logout gives the account a new remember token, which masking then clears.
+	if err := auth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
 
-	if err := auth.Logout(r); err != nil {
+	err := actions.DeleteAccount(r, user)
+	if errors.Is(err, actions.ErrAccountBlocked) {
+		return web.Abort(http.StatusForbidden)
+	}
+	if err != nil {
 		return web.Fail(err)
 	}
 

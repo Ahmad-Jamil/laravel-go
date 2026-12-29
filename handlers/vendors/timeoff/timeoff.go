@@ -109,7 +109,7 @@ func bookedInside(ctx context.Context, vendor models.Vendor, block models.Vendor
 
 	count, err := model.Query[models.Appointment]().
 		WhereEq("vendor_id", vendor.ID).
-		WhereEq("status", models.AppointmentBooked).
+		WhereIn("status", models.HoldingStatuses).
 		WhereLt("starts_at", until.UTC()).
 		WhereGt("ends_at", from.UTC()).
 		Count(ctx)

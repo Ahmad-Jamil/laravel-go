@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { formatTime } from '../lib/appointments';
+import { formatTime, localEquivalent, zoneName } from '../lib/appointments';
 import { useTranslate } from '../lib/i18n';
 import { inputClass } from './ui';
 
@@ -114,6 +114,15 @@ export default function SlotPicker({
                         </li>
                     ))}
                 </ul>
+            )}
+
+            {slots !== null && slots.length > 0 && (
+                <p className="mt-2 text-sm text-muted">
+                    {t('Times are in :zone.', { zone: zoneName(slots[0], timezone, locale) })}
+                    {value && localEquivalent(value, timezone, locale) && (
+                        <> {t('Your time: :time', { time: localEquivalent(value, timezone, locale)! })}</>
+                    )}
+                </p>
             )}
         </div>
     );

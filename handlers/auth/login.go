@@ -63,7 +63,7 @@ func StoreLogin(r *web.Request) *web.Response {
 			return web.Fail(err)
 		}
 
-		return web.Invalid("email", lang.Get(r, blockedMessage))
+		return web.Invalid("email", lang.Get(r, models.BlockedMessage))
 	}
 
 	// 4. Record login history
