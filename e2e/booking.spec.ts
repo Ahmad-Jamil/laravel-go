@@ -2,11 +2,12 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { athensDate, vendorPage } from './helpers';
+import { athensDate, chooseService, vendorPage } from './helpers';
 
 async function book(page: Page, daysAhead: number, note: string, reminder?: string) {
     await vendorPage(page);
 
+    await chooseService(page);
     await page.getByLabel('Day').fill(athensDate(daysAhead));
     const slots = page.getByRole('list', { name: 'Free times' }).getByRole('button');
     await expect(slots.first()).toBeVisible();
@@ -71,10 +72,11 @@ test('a booked slot is taken, and the vendor sees and cancels the appointment', 
 });
 
 test('a slot that was booked is no longer offered to anyone', async ({ customer, vendor }) => {
-    const slotsUrl = `/vendors/1/slots?date=${athensDate(5)}`;
+    const slotsUrl = `/vendors/1/slots?date=${athensDate(5)}&service_id=1`;
     const offered: { slots: string[] } = await customer.request.get(slotsUrl).then((r) => r.json());
 
     await vendorPage(customer);
+    await chooseService(customer);
     await customer.getByLabel('Day').fill(athensDate(5));
     await customer.getByRole('list', { name: 'Free times' }).getByRole('button').first().click();
     await customer.getByRole('button', { name: 'Book appointment' }).click();
@@ -175,6 +177,10 @@ test('a vendor can see appointments as a calendar by day, week and month, and ac
     expect(opened).not.toBeNull();
     await expect(selected.getByText('Calendar boiler check')).toBeVisible();
     await expect(selected.getByRole('button', { name: 'Change time' })).toBeVisible();
+
+    // The history of the booking is loaded when asked for.
+    await selected.getByRole('button', { name: 'Show history' }).click();
+    await expect(selected.getByRole('heading', { name: 'History' })).toBeVisible();
 
     // Escape closes it and puts focus back on the booking.
     await vendor.keyboard.press('Escape');

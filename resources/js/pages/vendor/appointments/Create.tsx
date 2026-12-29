@@ -2,6 +2,8 @@ import { Head, Link, useForm } from '@inertiajs/react';
 import { useState, type SyntheticEvent } from 'react';
 
 import SlotPicker from '../../../components/SlotPicker';
+import { spanLabel } from '../../../lib/appointments';
+import type { BookableService } from '../../../lib/appointments';
 import { Button, Field, inputClass, Notice, Sheet } from '../../../components/ui';
 import AppLayout from '../../../layouts/AppLayout';
 import { useTranslate } from '../../../lib/i18n';
@@ -19,14 +21,15 @@ type Candidate = {
     mine: boolean;
 };
 
-type CreateProps = { countries: Country[]; country_id: number; timezone: string };
+type CreateProps = { countries: Country[]; country_id: number; timezone: string; services: BookableService[] };
 
 type Found = { phone: string; name: string; country: number } | null;
 
 /** A vendor books an appointment for someone who phoned. The phone finds an existing customer, and a new one is added by name. */
-export default function Create({ countries, country_id, timezone }: CreateProps) {
+export default function Create({ countries, country_id, timezone, services }: CreateProps) {
     const t = useTranslate();
     const form = useForm({
+        service_id: null as number | null,
         starts_at: '',
         note: '',
         country_id,
@@ -56,7 +59,9 @@ export default function Create({ countries, country_id, timezone }: CreateProps)
         else if (nameOk) query.set('name', form.data.name.trim());
 
         try {
-            const response = await fetch(`/vendor/customers?${query}`, { headers: { Accept: 'application/json' } });
+            const response = await fetch(`/vendor/customers/lookup?${query}`, {
+                headers: { Accept: 'application/json' },
+            });
             if (!response.ok) throw new Error(String(response.status));
 
             const data: { candidates: Candidate[] } = await response.json();
@@ -253,13 +258,41 @@ export default function Create({ countries, country_id, timezone }: CreateProps)
                     <h2 className="font-display text-2xl font-bold">{t('When?')}</h2>
 
                     <div className="mt-4 space-y-4">
-                        <SlotPicker
-                            vendorId={0}
-                            slotsUrl="/vendor/slots"
-                            timezone={timezone}
-                            value={form.data.starts_at}
-                            onChange={(startsAt) => form.setData('starts_at', startsAt)}
-                        />
+                        {services.length > 0 && (
+                            <Field label={t('Service')} htmlFor="service" error={form.errors.service_id}>
+                                <select
+                                    id="service"
+                                    value={form.data.service_id ?? ''}
+                                    onChange={(e) =>
+                                        form.setData((data) => ({
+                                            ...data,
+                                            service_id: e.target.value ? Number(e.target.value) : null,
+                                            starts_at: '',
+                                        }))
+                                    }
+                                    className={inputClass}
+                                >
+                                    <option value="">{t('Choose a service')}</option>
+                                    {services.map((service) => (
+                                        <option key={service.id} value={service.id}>
+                                            {service.name} · {spanLabel(t, service.duration_minutes)}
+                                        </option>
+                                    ))}
+                                </select>
+                            </Field>
+                        )}
+
+                        {(services.length === 0 || form.data.service_id !== null) && (
+                            <SlotPicker
+                                key={form.data.service_id ?? 'none'}
+                                vendorId={0}
+                                slotsUrl="/vendor/slots"
+                                serviceId={form.data.service_id}
+                                timezone={timezone}
+                                value={form.data.starts_at}
+                                onChange={(startsAt) => form.setData('starts_at', startsAt)}
+                            />
+                        )}
 
                         {form.errors.starts_at && (
                             <p role="alert" className="text-sm font-semibold text-danger">

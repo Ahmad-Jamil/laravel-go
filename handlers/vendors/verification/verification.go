@@ -15,6 +15,7 @@ import (
 	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
+	"app/mails"
 	"app/models"
 )
 
@@ -33,12 +34,23 @@ func Send(r *web.Request, vendor *models.Vendor) error {
 		return err
 	}
 
-	return mail.To(vendor).Queue(r, mail.Message{
-		Subject: lang.Get(r, "Verify your business email"),
-		Text: lang.Get(r, "Verify the business email for :name to activate your vendor account.", "name", vendor.Name) + "\n\n" +
-			link + "\n\n" +
-			lang.Get(r, "The link works for :minutes minutes. If you didn't register a vendor, you can ignore this email.",
-				"minutes", int(linkLifetime.Minutes())),
+	return mail.To(vendor).Queue(r, mails.VendorVerification{
+		Subject:  lang.Get(r, "Confirm the business email for :name", "name", vendor.Name),
+		Heading:  lang.Get(r, "One step to open your bookings"),
+		Greeting: lang.Get(r, "Hello :name,", "name", vendor.Name),
+		Intro: lang.Get(r, "Thank you for registering :name. Confirm that this is your business email and your vendor account becomes active.",
+			"name", vendor.Name),
+		Button:    lang.Get(r, "Confirm business email"),
+		URL:       link,
+		NextTitle: lang.Get(r, "Once it is confirmed, you can:"),
+		Next: []string{
+			lang.Get(r, "Set your working hours, days off and services."),
+			lang.Get(r, "Let customers find you and book online, at any time."),
+			lang.Get(r, "Book customers who phone, and send them reminders."),
+		},
+		Expiry: lang.Get(r, "The link works for :minutes minutes. If you did not register a vendor, you can ignore this email.",
+			"minutes", int(linkLifetime.Minutes())),
+		Fallback: lang.Get(r, "If the button does not work, copy this address into your browser:"),
 	})
 }
 

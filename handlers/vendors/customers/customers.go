@@ -28,8 +28,8 @@ func (s *Search) Rules() validation.Rules {
 	)
 }
 
-// GET /vendor/customers
-func Index(r *web.Request) *web.Response {
+// GET /vendor/customers/lookup
+func Lookup(r *web.Request) *web.Response {
 	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)

@@ -12,6 +12,8 @@ export type AppointmentItem = {
     note: string | null;
     /** The customer's own reminder, in minutes before the start. Only on the appointments they booked. */
     reminder_minutes?: number | null;
+    /** The customer's own upcoming appointment is inside the vendor's cutoff, so it can no longer be changed online. */
+    changes_closed?: boolean;
     /** 'vendor' when the vendor booked it for a customer who phoned. */
     booked_by: 'user' | 'vendor';
     /** Whether the customer made or confirmed it. */
@@ -24,7 +26,24 @@ export type AppointmentItem = {
     rated: boolean;
     /** The customer's average from all vendors, once enough have rated them. Vendors only. */
     customer_rating: number | null;
+    /** The name of the service booked, as it was when booked. */
+    service: string | null;
 };
+
+/** A service a customer can choose when booking. */
+export type BookableService = {
+    id: number;
+    name: string;
+    duration_minutes: number;
+    /** In the smallest unit of the vendor's currency. Null when the vendor shows no price. */
+    price_cents: number | null;
+    description: string | null;
+};
+
+/** A price as a plain amount, such as 25.00. The currency is not modelled. */
+export function formatPrice(cents: number): string {
+    return (cents / 100).toFixed(2);
+}
 
 /** The minutes before an appointment that a customer can ask for an email reminder. Keep in step with models.ReminderChoices. */
 export const reminderChoices = [15, 30, 45, 60, 120, 1440];
@@ -38,6 +57,20 @@ export function reminderLabel(
     if (minutes === 1440) return t('1 day before');
 
     return t(':minutes minutes before', { minutes });
+}
+
+/** A span of minutes as the shortest whole unit: "None", "30 minutes", "2 hours", "3 days". */
+export function spanLabel(
+    t: (text: string, replacements?: Record<string, string | number>) => string,
+    minutes: number,
+) {
+    if (minutes === 0) return t('None');
+    if (minutes === 1440) return t('1 day');
+    if (minutes % 1440 === 0) return t(':days days', { days: minutes / 1440 });
+    if (minutes === 60) return t('1 hour');
+    if (minutes % 60 === 0) return t(':hours hours', { hours: minutes / 60 });
+
+    return t(':minutes minutes', { minutes });
 }
 
 /** A request path that carries the list view when the page shows it, so that after moving or cancelling the vendor comes back to it. The calendar is the default. */

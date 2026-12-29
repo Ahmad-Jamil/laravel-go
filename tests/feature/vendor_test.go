@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"html"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -9,11 +10,13 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
+	"app/mails"
 	"app/models"
 	"app/tests"
 )
@@ -56,7 +59,7 @@ func findVendor(t *testing.T, client *laraveltest.Client, userID int64) models.V
 	return vendor
 }
 
-var linkPattern = regexp.MustCompile(`https?://\S+`)
+var linkPattern = regexp.MustCompile(`https?://\S+/vendor/verify/\S+`)
 
 func vendorLink(t *testing.T, emails *mailtest.Fake) *url.URL {
 	t.Helper()
@@ -464,4 +467,21 @@ func TestTheVendorPageListsUpcomingBookings(t *testing.T) {
 		AssertProp("upcoming_total", 2).
 		AssertProp("upcoming.0.starts_at", slotA).
 		AssertProp("upcoming.0.name", customer.Name)
+}
+
+func TestTheBusinessEmailIsABrandedMessageWithAButtonAndAFallbackLink(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User)
+	fx := newVendorFixtures(client)
+
+	client.ActingAs(&user).Post("/vendor", fx.form("biz@example.com"))
+
+	emails.AssertQueued(func(m mails.VendorVerification, email mail.QueuedEmail) bool {
+		return email.HasTo("biz@example.com") &&
+			strings.Contains(email.HTML, `class="button button-primary"`) &&
+			strings.Count(email.HTML, html.EscapeString(m.URL)) >= 2 && // the button and the address to copy
+			strings.Contains(email.HTML, "Acme Plumbing") &&
+			strings.Contains(email.Text, m.URL)
+	})
 }

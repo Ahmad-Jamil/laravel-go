@@ -108,3 +108,15 @@ func TestTheCalendarRefusesBadRanges(t *testing.T) {
 
 	browser.GetJSON("/vendor/calendar?from=2027-02-01&to=2027-03-14").AssertOK() // 42 days
 }
+
+func TestTheCalendarShowsASplitShiftAsOneSpan(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client) // Mondays 09:00 to 11:00
+	owner := vendorOwner(t, client, vendor)
+	workOn(t, client, vendor, 1, "16:00", "20:00")
+
+	client.ActingAs(&owner).GetJSON("/vendor/calendar?from=2027-03-08&to=2027-03-08").
+		AssertOK().
+		AssertJSONPath("hours.1.opens_at", "09:00").
+		AssertJSONPath("hours.1.closes_at", "20:00")
+}

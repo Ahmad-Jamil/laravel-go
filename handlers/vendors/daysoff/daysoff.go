@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -75,6 +76,7 @@ func Store(r *web.Request) *web.Response {
 	if err := model.Create(r, &dayOff); err != nil {
 		return web.Fail(err)
 	}
+	actions.RefreshAvailability(r, vendor.ID)
 
 	return web.RedirectRoute("vendor.availability.edit").With("status", lang.Get(r, "Day off added."))
 }
@@ -97,6 +99,7 @@ func Destroy(r *web.Request) *web.Response {
 	if err := model.Delete(r, &dayOff); err != nil {
 		return web.Fail(err)
 	}
+	actions.RefreshAvailability(r, vendor.ID)
 
 	return web.RedirectRoute("vendor.availability.edit").With("status", lang.Get(r, "Day off removed."))
 }

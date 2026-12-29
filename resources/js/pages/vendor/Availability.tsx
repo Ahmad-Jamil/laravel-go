@@ -5,13 +5,20 @@ import { Button, buttonClass, Field, FormSection, inputClass, Notice, Sheet, Wid
 import AppLayout from '../../layouts/AppLayout';
 import { useTranslate } from '../../lib/i18n';
 
-type Day = { weekday: number; enabled: boolean; opens_at: string; closes_at: string };
+type Interval = { opens_at: string; closes_at: string };
+type Day = { weekday: number; enabled: boolean; intervals: Interval[] };
+
+/** How many intervals one weekday can have. Keep in step with availability.MaxIntervals. */
+const maxIntervals = 4;
 
 type DayOff = { id: number; date: string; reason: string | null };
+
+type TimeOff = { id: number; date: string; from_time: string; until_time: string; reason: string | null };
 
 type AvailabilityProps = {
     availability: { timezone: string; slot_minutes: number; hours: Day[] };
     days_off: DayOff[];
+    time_off: TimeOff[];
 };
 
 // Monday first, as most calendars show the week. Weekday 0 is Sunday.
@@ -25,7 +32,7 @@ function timezones(current: string): string[] {
     return current && !names.includes(current) ? [current, ...names] : names;
 }
 
-export default function Availability({ availability, days_off }: AvailabilityProps) {
+export default function Availability({ availability, days_off, time_off }: AvailabilityProps) {
     const t = useTranslate();
     const { status } = usePage<{ status?: string | null }>().props;
 
@@ -35,6 +42,7 @@ export default function Availability({ availability, days_off }: AvailabilityPro
         hours: availability.hours,
     });
     const dayOff = useForm({ date: '', reason: '' });
+    const away = useForm({ date: '', from_time: '', until_time: '', reason: '' });
 
     const setDay = (weekday: number, change: Partial<Day>) =>
         form.setData(
@@ -42,14 +50,45 @@ export default function Availability({ availability, days_off }: AvailabilityPro
             form.data.hours.map((day) => (day.weekday === weekday ? { ...day, ...change } : day)),
         );
 
+    const changeInterval = (weekday: number, position: number, change: Partial<Interval>) => {
+        const day = form.data.hours.find((d) => d.weekday === weekday)!;
+        setDay(weekday, {
+            intervals: day.intervals.map((interval, i) => (i === position ? { ...interval, ...change } : interval)),
+        });
+    };
+
+    const addInterval = (weekday: number) => {
+        const day = form.data.hours.find((d) => d.weekday === weekday)!;
+        const last = day.intervals[day.intervals.length - 1];
+        const opens = last.closes_at < '22:00' ? last.closes_at : '22:00';
+        const closes =
+            opens < '23:00' ? `${String(Number(opens.slice(0, 2)) + 1).padStart(2, '0')}:${opens.slice(3)}` : '23:59';
+        setDay(weekday, { intervals: [...day.intervals, { opens_at: opens, closes_at: closes }] });
+    };
+
+    const removeInterval = (weekday: number, position: number) => {
+        const day = form.data.hours.find((d) => d.weekday === weekday)!;
+        setDay(weekday, { intervals: day.intervals.filter((_, i) => i !== position) });
+    };
+
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
+        // A day off is sent without intervals, so what was typed in it is not kept.
+        form.transform((data) => ({
+            ...data,
+            hours: data.hours.map((day) => (day.enabled ? day : { ...day, intervals: [] })),
+        }));
         form.put('/vendor/availability', { preserveScroll: true });
     };
 
     const addDayOff = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         dayOff.post('/vendor/days-off', { preserveScroll: true, onSuccess: () => dayOff.reset() });
+    };
+
+    const addTimeOff = (e: SyntheticEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        away.post('/vendor/time-off', { preserveScroll: true, onSuccess: () => away.reset() });
     };
 
     return (
@@ -78,7 +117,14 @@ export default function Availability({ availability, days_off }: AvailabilityPro
                             </select>
                         </Field>
 
-                        <Field label={t('Appointment length')} htmlFor="slot_minutes" error={form.errors.slot_minutes}>
+                        <Field
+                            label={t('Appointment length')}
+                            htmlFor="slot_minutes"
+                            error={form.errors.slot_minutes}
+                            hint={t(
+                                'Without services, every appointment lasts this long. With services, each lasts as long as its service, and this is how often a time can start.',
+                            )}
+                        >
                             <select
                                 id="slot_minutes"
                                 value={form.data.slot_minutes}
@@ -103,12 +149,11 @@ export default function Availability({ availability, days_off }: AvailabilityPro
                                 {weekOrder.map((weekday) => {
                                     const day = form.data.hours.find((d) => d.weekday === weekday)!;
                                     const index = form.data.hours.indexOf(day);
-                                    const error =
-                                        form.errors[`hours.${index}.opens_at` as keyof typeof form.errors] ??
-                                        form.errors[`hours.${index}.closes_at` as keyof typeof form.errors];
+                                    const error = form.errors[`hours.${index}.intervals` as keyof typeof form.errors];
+                                    const name = t(weekdayNames[weekday]);
 
                                     return (
-                                        <li key={weekday} className="flex flex-wrap items-center gap-3">
+                                        <li key={weekday} className="flex flex-wrap items-start gap-3">
                                             <label className="flex min-h-10 w-40 items-center gap-3 text-base">
                                                 <input
                                                     type="checkbox"
@@ -116,34 +161,91 @@ export default function Availability({ availability, days_off }: AvailabilityPro
                                                     onChange={(e) => setDay(weekday, { enabled: e.target.checked })}
                                                     className="size-5 accent-lapis"
                                                 />
-                                                {t(weekdayNames[weekday])}
+                                                {name}
                                             </label>
 
-                                            <input
-                                                type="time"
-                                                aria-label={t('Opens at')}
-                                                value={day.opens_at}
-                                                disabled={!day.enabled}
-                                                onChange={(e) => setDay(weekday, { opens_at: e.target.value })}
-                                                className={`${inputClass} !w-32`}
-                                                dir="ltr"
-                                            />
-                                            <span aria-hidden>–</span>
-                                            <input
-                                                type="time"
-                                                aria-label={t('Closes at')}
-                                                value={day.closes_at}
-                                                disabled={!day.enabled}
-                                                onChange={(e) => setDay(weekday, { closes_at: e.target.value })}
-                                                className={`${inputClass} !w-32`}
-                                                dir="ltr"
-                                            />
+                                            <div className="space-y-2">
+                                                {day.intervals.map((interval, position) => {
+                                                    const problem =
+                                                        form.errors[
+                                                            `hours.${index}.intervals.${position}.opens_at` as keyof typeof form.errors
+                                                        ] ??
+                                                        form.errors[
+                                                            `hours.${index}.intervals.${position}.closes_at` as keyof typeof form.errors
+                                                        ];
 
-                                            {error && (
-                                                <p role="alert" className="w-full text-sm font-semibold text-danger">
-                                                    {error}
-                                                </p>
-                                            )}
+                                                    return (
+                                                        <div key={position}>
+                                                            <div className="flex flex-wrap items-center gap-3">
+                                                                <input
+                                                                    type="time"
+                                                                    aria-label={t(':day opens at', { day: name })}
+                                                                    value={interval.opens_at}
+                                                                    disabled={!day.enabled}
+                                                                    onChange={(e) =>
+                                                                        changeInterval(weekday, position, {
+                                                                            opens_at: e.target.value,
+                                                                        })
+                                                                    }
+                                                                    className={`${inputClass} !w-32`}
+                                                                    dir="ltr"
+                                                                />
+                                                                <span aria-hidden>–</span>
+                                                                <input
+                                                                    type="time"
+                                                                    aria-label={t(':day closes at', { day: name })}
+                                                                    value={interval.closes_at}
+                                                                    disabled={!day.enabled}
+                                                                    onChange={(e) =>
+                                                                        changeInterval(weekday, position, {
+                                                                            closes_at: e.target.value,
+                                                                        })
+                                                                    }
+                                                                    className={`${inputClass} !w-32`}
+                                                                    dir="ltr"
+                                                                />
+                                                                {day.enabled && day.intervals.length > 1 && (
+                                                                    <Button
+                                                                        variant="secondary"
+                                                                        size="sm"
+                                                                        onClick={() =>
+                                                                            removeInterval(weekday, position)
+                                                                        }
+                                                                    >
+                                                                        {t('Remove')}
+                                                                        <span className="sr-only"> {name}</span>
+                                                                    </Button>
+                                                                )}
+                                                            </div>
+                                                            {problem && (
+                                                                <p
+                                                                    role="alert"
+                                                                    className="text-sm font-semibold text-danger"
+                                                                >
+                                                                    {problem}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })}
+
+                                                {day.enabled && day.intervals.length < maxIntervals && (
+                                                    <Button
+                                                        variant="secondary"
+                                                        size="sm"
+                                                        onClick={() => addInterval(weekday)}
+                                                    >
+                                                        {t('Add another interval')}
+                                                        <span className="sr-only"> {name}</span>
+                                                    </Button>
+                                                )}
+
+                                                {error && (
+                                                    <p role="alert" className="text-sm font-semibold text-danger">
+                                                        {error}
+                                                    </p>
+                                                )}
+                                            </div>
                                         </li>
                                     );
                                 })}
@@ -204,6 +306,86 @@ export default function Availability({ availability, days_off }: AvailabilityPro
                                             }
                                         >
                                             {t('Remove')}
+                                        </Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Wide>
+                </FormSection>
+            </Sheet>
+
+            <Sheet className="mt-8">
+                <FormSection
+                    title={t('Time off')}
+                    description={t('Part of a day when nobody can book you, such as an errand.')}
+                >
+                    <Wide>
+                        <form onSubmit={addTimeOff} className="flex flex-wrap items-start gap-3">
+                            <Field label={t('Date')} htmlFor="time-off-date" error={away.errors.date}>
+                                <input
+                                    id="time-off-date"
+                                    type="date"
+                                    value={away.data.date}
+                                    onChange={(e) => away.setData('date', e.target.value)}
+                                    className={inputClass}
+                                />
+                            </Field>
+                            <Field label={t('From')} htmlFor="time-off-from" error={away.errors.from_time}>
+                                <input
+                                    id="time-off-from"
+                                    type="time"
+                                    value={away.data.from_time}
+                                    onChange={(e) => away.setData('from_time', e.target.value)}
+                                    className={`${inputClass} !w-32`}
+                                    dir="ltr"
+                                />
+                            </Field>
+                            <Field label={t('Until')} htmlFor="time-off-until" error={away.errors.until_time}>
+                                <input
+                                    id="time-off-until"
+                                    type="time"
+                                    value={away.data.until_time}
+                                    onChange={(e) => away.setData('until_time', e.target.value)}
+                                    className={`${inputClass} !w-32`}
+                                    dir="ltr"
+                                />
+                            </Field>
+                            <Field label={t('Reason (optional)')} htmlFor="time-off-reason" error={away.errors.reason}>
+                                <input
+                                    id="time-off-reason"
+                                    value={away.data.reason}
+                                    onChange={(e) => away.setData('reason', e.target.value)}
+                                    className={inputClass}
+                                />
+                            </Field>
+                            <Button type="submit" disabled={away.processing} className="mt-7">
+                                {t('Add time off')}
+                            </Button>
+                        </form>
+
+                        {time_off.length > 0 && (
+                            <ul className="mt-6 divide-y divide-line rounded-lg border border-line">
+                                {time_off.map((item) => (
+                                    <li key={item.id} className="flex items-center justify-between gap-3 px-4 py-2">
+                                        <span className="text-base">
+                                            <span dir="ltr">
+                                                {item.date} {item.from_time}–{item.until_time}
+                                            </span>
+                                            {item.reason && <span className="text-muted"> · {item.reason}</span>}
+                                        </span>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() =>
+                                                router.delete(`/vendor/time-off/${item.id}`, { preserveScroll: true })
+                                            }
+                                        >
+                                            {t('Remove')}
+                                            <span className="sr-only">
+                                                {' '}
+                                                {item.date} {item.from_time}
+                                            </span>
                                         </Button>
                                     </li>
                                 ))}

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { athensDate, vendorPage } from './helpers';
+import { athensDate, chooseService, vendorPage } from './helpers';
 
 const bell = (page: Page) => page.getByRole('button', { name: /^Notifications/ });
 const panel = (page: Page) => page.locator('#notifications-panel');
@@ -9,6 +9,7 @@ const panel = (page: Page) => page.locator('#notifications-panel');
 async function book(page: Page, daysAhead: number, note: string) {
     await vendorPage(page);
 
+    await chooseService(page);
     await page.getByLabel('Day').fill(athensDate(daysAhead));
     await page.getByRole('list', { name: 'Free times' }).getByRole('button').first().click();
     await page.getByLabel('Note (optional)').fill(note);

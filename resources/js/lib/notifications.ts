@@ -10,7 +10,8 @@ export type NotificationItem = {
         | 'appointment.no_show'
         | 'review.received'
         | 'review.replied'
-        | 'review.reminder';
+        | 'review.reminder'
+        | 'waitlist.slot_free';
     /** The side of the appointment the reader is on. */
     audience: 'vendor' | 'customer';
     data: {
@@ -72,6 +73,8 @@ export function describe(item: NotificationItem, t: Translate, locale: string): 
                     when,
                 },
             );
+        case 'waitlist.slot_free':
+            return t(':name has a free time on :when. Book it before someone else does.', { name, when });
         case 'review.received':
             return t(':name gave you :rating of 5 stars.', {
                 name: data.customer_name || t('A customer'),

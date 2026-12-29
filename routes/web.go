@@ -11,14 +11,17 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/account"
+	exportdata "app/handlers/account/export"
 	"app/handlers/admin"
 	"app/handlers/admin/blockedusers"
 	"app/handlers/admin/categories"
 	"app/handlers/admin/disabledvendors"
+	"app/handlers/admin/overview"
 	"app/handlers/admin/platformvendors"
 	"app/handlers/admin/reviewreports"
 	"app/handlers/appointments"
 	"app/handlers/appointments/confirmation"
+	"app/handlers/appointments/history"
 	"app/handlers/appointments/outcome"
 	"app/handlers/appointments/rating"
 	"app/handlers/appointments/review"
@@ -36,16 +39,23 @@ import (
 	"app/handlers/terms"
 	"app/handlers/vendors"
 	vendorappointments "app/handlers/vendors/appointments"
+	"app/handlers/vendors/appointmentsexport"
 	"app/handlers/vendors/availability"
 	"app/handlers/vendors/calendar"
+	"app/handlers/vendors/customernotes"
 	"app/handlers/vendors/customers"
+	"app/handlers/vendors/dashboard"
 	"app/handlers/vendors/daysoff"
+	"app/handlers/vendors/icalfeed"
 	vendorreviews "app/handlers/vendors/reviews"
 	"app/handlers/vendors/reviews/reply"
 	"app/handlers/vendors/reviews/report"
+	"app/handlers/vendors/services"
 	"app/handlers/vendors/settings"
+	"app/handlers/vendors/timeoff"
 	"app/handlers/vendors/verification"
 	"app/handlers/vendorslots"
+	"app/handlers/waitlist"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -54,6 +64,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/vendors", publicvendors.Index).Name("vendors.index")
 	route.Get("/vendors/{id}", publicvendors.Show).Name("vendors.show")
 	route.Get("/vendors/{id}/slots", vendorslots.Index).Name("vendors.slots.index")
+	route.Get("/ical/{file}", icalfeed.Show).Name("ical.show").Middleware(
+		middleware.Throttle{Limit: rate.PerMinute(30), Bucket: "ical-feed"},
+	)
 	route.Get("/terms", terms.Show).Name("terms.show")
 	route.Get("/privacy", privacy.Show).Name("privacy.show")
 
@@ -94,11 +107,18 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(laravelauth.Authenticate{}, laravelauth.RequireVerifiedEmail{}).Group(func(route *routing.Router) {
 		route.Get("/profile", profile.Edit).Name("profile.edit")
 		route.Post("/profile", profile.Update).Name("profile.update")
+		route.Post("/profile/export", exportdata.Store).Name("profile.export.store").Middleware(
+			middleware.Throttle{Limit: rate.PerHour(3), Bucket: "data-export"},
+		)
+		route.Get("/profile/export/{id}", exportdata.Show).Name("profile.export.show")
 		route.Put("/profile/password", password.Update).Name("profile.password.update")
 		route.Delete("/profile/picture", picture.Destroy).Name("profile.picture.destroy")
 
 		route.Post("/vendors/{id}/appointments", appointments.Store).Name("appointments.store")
+		route.Post("/vendors/{id}/waitlist", waitlist.Store).Name("waitlist.store")
+		route.Delete("/waitlist/{id}", waitlist.Destroy).Name("waitlist.destroy")
 		route.Get("/appointments", appointments.Index).Name("appointments.index")
+		route.Get("/appointments/{id}/history", history.Show).Name("appointments.history.show")
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
 		route.Put("/appointments/{id}/confirmation", confirmation.Update).Name("appointments.confirmation.update")
@@ -127,10 +147,17 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Middleware(web.MiddlewareFunc(vendors.RequireActive)).Group(func(route *routing.Router) {
 			route.Get("/vendor/settings", settings.Edit).Name("vendor.settings.edit")
 			route.Put("/vendor/settings", settings.Update).Name("vendor.settings.update")
+			route.Post("/vendor/ical", icalfeed.Update).Name("vendor.ical.update")
+			route.Delete("/vendor/ical", icalfeed.Destroy).Name("vendor.ical.destroy")
+
+			route.Get("/vendor/services", services.Edit).Name("vendor.services.edit")
+			route.Put("/vendor/services", services.Update).Name("vendor.services.update")
 
 			route.Get("/vendor/availability", availability.Edit).Name("vendor.availability.edit")
 			route.Put("/vendor/availability", availability.Update).Name("vendor.availability.update")
 			route.Get("/vendor/calendar", calendar.Index).Name("vendor.calendar.index")
+			route.Get("/vendor/dashboard", dashboard.Index).Name("vendor.dashboard.index")
+			route.Get("/vendor/appointments/export.csv", appointmentsexport.Show).Name("vendor.appointments.export")
 
 			route.Get("/vendor/reviews", vendorreviews.Index).Name("vendor.reviews.index")
 			route.Put("/vendor/reviews/{id}/reply", reply.Update).Name("vendor.reviews.reply.update")
@@ -139,14 +166,19 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Post("/appointments/{id}/rating", rating.Store).Name("appointments.rating.store")
 
 			route.Get("/vendor/slots", vendorslots.Own).Name("vendor.slots.index")
-			route.Get("/vendor/customers", customers.Index).Name("vendor.customers.index").Middleware(
+			route.Get("/vendor/customers/lookup", customers.Lookup).Name("vendor.customers.lookup").Middleware(
 				middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "vendor-customers"},
 			)
+			route.Get("/vendor/customers", customers.Index).Name("vendor.customers.index")
+			route.Get("/vendor/customers/{ref}", customers.Show).Name("vendor.customers.show")
+			route.Put("/vendor/customers/{ref}/note", customernotes.Update).Name("vendor.customers.note.update")
 			route.Get("/vendor/appointments/create", vendorappointments.Create).Name("vendor.appointments.create")
 			route.Post("/vendor/appointments", vendorappointments.Store).Name("vendor.appointments.store")
 
 			route.Post("/vendor/days-off", daysoff.Store).Name("vendor.days-off.store")
 			route.Delete("/vendor/days-off/{id}", daysoff.Destroy).Name("vendor.days-off.destroy")
+			route.Post("/vendor/time-off", timeoff.Store).Name("vendor.time-off.store")
+			route.Delete("/vendor/time-off/{id}", timeoff.Destroy).Name("vendor.time-off.destroy")
 		})
 
 		route.Post("/vendor/verification-notification", verification.Resend).Name("vendor.verification.send").Middleware(
@@ -160,6 +192,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	// Platform admin routes
 	route.Middleware(laravelauth.Authenticate{}, laravelauth.RequireVerifiedEmail{}, web.MiddlewareFunc(admin.Only)).Group(func(route *routing.Router) {
+		route.Get("/admin/overview", overview.Index).Name("admin.overview.index")
 		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index")
 		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store")
 		route.Delete("/admin/vendors/{vendor}/disabled", disabledvendors.Destroy).Name("admin.vendors.disabled.destroy")

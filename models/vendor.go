@@ -2,6 +2,9 @@ package models
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"slices"
 	"time"
 
 	"go.laravel.com/crypt"
@@ -52,6 +55,21 @@ type Vendor struct {
 	BookingEnabled  bool                     `json:"booking_enabled"`
 	SlotMinutes     int                      `json:"slot_minutes" db:",default"`
 	Timezone        *string                  `json:"timezone"`
+	// The booking policies. Minutes of notice before a slot can be booked, the window before an appointment
+	// in which a customer can no longer change it, free minutes kept after each appointment, and days ahead that can be booked.
+	MinNoticeMinutes    int `json:"min_notice_minutes" db:",default"`
+	CancelCutoffMinutes int `json:"cancel_cutoff_minutes" db:",default"`
+	BufferMinutes       int `json:"buffer_minutes" db:",default"`
+	BookingHorizonDays  int `json:"booking_horizon_days" db:",default"`
+	// DefaultReminderMinutes is the email reminder given to customers the vendor books for; nil means none.
+	DefaultReminderMinutes *int `json:"default_reminder_minutes"`
+	// IcalToken is the secret in the address of the vendor's calendar feed; nil means the feed is off.
+	IcalToken *string `json:"-"`
+	// NextFreeAt is the vendor's next bookable time and NextFreeOn its local date, as of AvailabilityCheckedAt.
+	// Searches read them; RefreshNextFree keeps them fresh.
+	NextFreeAt            *time.Time `json:"-"`
+	NextFreeOn            *string    `json:"-"`
+	AvailabilityCheckedAt *time.Time `json:"-"`
 	// ReviewCount and ReviewSum are the vendor's published reviews and the sum of their ratings.
 	ReviewCount    int       `json:"review_count" db:",default"`
 	ReviewSum      int       `json:"review_sum" db:",default"`
@@ -66,13 +84,25 @@ type Vendor struct {
 	Services  []VendorService `json:"services,omitzero" model:"has_many"`
 }
 
-// VendorService is one service a vendor offers, such as "Boiler repair".
+// VendorService is one service a vendor offers, such as "Boiler repair". A customer books one, which
+// sets how long the appointment lasts. PriceCents is in the smallest unit of the vendor's currency, which is
+// not modelled, and nil means the price is not shown. An inactive service is kept for the appointments
+// that refer to it, and cannot be booked.
 type VendorService struct {
-	ID        int64     `json:"id"`
-	VendorID  int64     `json:"vendor_id"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              int64     `json:"id"`
+	VendorID        int64     `json:"vendor_id"`
+	Name            string    `json:"name"`
+	DurationMinutes int       `json:"duration_minutes"`
+	PriceCents      *int      `json:"price_cents"`
+	Description     *string   `json:"description"`
+	Active          bool      `json:"active"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
+// Duration is how long an appointment for the service lasts.
+func (s VendorService) Duration() time.Duration {
+	return time.Duration(s.DurationMinutes) * time.Minute
 }
 
 // HasVerifiedEmail reports whether the business email has been verified.
@@ -119,27 +149,188 @@ func VendorFor(ctx context.Context, userID int64) (*Vendor, error) {
 	return &vendor, nil
 }
 
-// SetServices replaces the services the vendor offers with exactly names.
+// ServiceInput is one service as the vendor edits it. A nil ID is a new service.
+type ServiceInput struct {
+	ID              *int64
+	Name            string
+	DurationMinutes int
+	PriceCents      *int
+	Description     *string
+	Active          bool
+}
+
+// SetServices makes the vendor offer exactly the services called names. A service that already has a
+// name keeps its length, price and description, and a new one takes the vendor's slot length.
 func (v *Vendor) SetServices(ctx context.Context, names []string) error {
-	if _, err := db.Table("vendor_services").WhereEq("vendor_id", v.ID).Delete(ctx); err != nil {
+	stored, err := model.Query[VendorService]().WhereEq("vendor_id", v.ID).OrderBy("id").Get(ctx)
+	if err != nil {
 		return err
 	}
 
-	services := make([]VendorService, len(names))
-	for i, name := range names {
-		services[i] = VendorService{VendorID: v.ID, Name: name}
+	length := v.SlotMinutes
+	if length <= 0 {
+		length = 30
 	}
 
-	if len(services) == 0 {
+	keep := make(map[int64]bool, len(names))
+	var created []VendorService
+	for _, name := range names {
+		i := slices.IndexFunc(stored, func(s VendorService) bool { return s.Name == name && !keep[s.ID] })
+		if i < 0 {
+			created = append(created, VendorService{VendorID: v.ID, Name: name, DurationMinutes: length, Active: true})
+			continue
+		}
+
+		keep[stored[i].ID] = true
+		if !stored[i].Active {
+			if err := model.Update(ctx, &stored[i], db.Values{"active": true}); err != nil {
+				return err
+			}
+		}
+	}
+
+	for _, service := range stored {
+		if !keep[service.ID] {
+			if err := removeService(ctx, service); err != nil {
+				return err
+			}
+		}
+	}
+
+	if len(created) == 0 {
 		return nil
 	}
 
-	return model.CreateMany(ctx, services)
+	return model.CreateMany(ctx, created)
+}
+
+// SaveServices makes the vendor offer exactly the services in inputs. Every input with an ID must be one
+// of the vendor's services.
+func (v *Vendor) SaveServices(ctx context.Context, inputs []ServiceInput) error {
+	stored, err := model.Query[VendorService]().WhereEq("vendor_id", v.ID).Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	byID := make(map[int64]VendorService, len(stored))
+	for _, service := range stored {
+		byID[service.ID] = service
+	}
+
+	keep := make(map[int64]bool, len(inputs))
+	for _, input := range inputs {
+		if input.ID == nil {
+			service := VendorService{
+				VendorID: v.ID, Name: input.Name, DurationMinutes: input.DurationMinutes,
+				PriceCents: input.PriceCents, Description: input.Description, Active: input.Active,
+			}
+			if err := model.Create(ctx, &service); err != nil {
+				return err
+			}
+
+			continue
+		}
+
+		service, ok := byID[*input.ID]
+		if !ok {
+			return fmt.Errorf("service %d is not vendor %d's", *input.ID, v.ID)
+		}
+
+		keep[service.ID] = true
+		err := model.Update(ctx, &service, db.Values{
+			"name": input.Name, "duration_minutes": input.DurationMinutes,
+			"price_cents": input.PriceCents, "description": input.Description, "active": input.Active,
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	for _, service := range stored {
+		if !keep[service.ID] {
+			if err := removeService(ctx, service); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+// removeService deletes a service, or switches it off when appointments still refer to it.
+func removeService(ctx context.Context, service VendorService) error {
+	used, err := model.Query[Appointment]().WhereEq("service_id", service.ID).Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if used {
+		return model.Update(ctx, &service, db.Values{"active": false})
+	}
+
+	return model.Delete(ctx, &service)
+}
+
+var (
+	// ErrChooseService means the vendor offers services and none was chosen.
+	ErrChooseService = errors.New("choose a service")
+	// ErrUnknownService means the service is not one the vendor offers for booking.
+	ErrUnknownService = errors.New("the service cannot be booked")
+)
+
+// ActiveServices are the services the vendor offers for booking, in the order they were added.
+func ActiveServices(ctx context.Context, vendorID int64) ([]VendorService, error) {
+	return model.Query[VendorService]().
+		WhereEq("vendor_id", vendorID).
+		WhereEq("active", true).
+		OrderBy("id").
+		Get(ctx)
+}
+
+// BookableService finds the service a booking is for. A vendor with active services needs one of
+// them chosen; a vendor without any takes none, and the result is then nil.
+func BookableService(ctx context.Context, vendor Vendor, id *int64) (*VendorService, error) {
+	offered, err := ActiveServices(ctx, vendor.ID)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(offered) == 0 {
+		if id != nil {
+			return nil, ErrUnknownService
+		}
+
+		return nil, nil
+	}
+
+	if id == nil {
+		return nil, ErrChooseService
+	}
+
+	i := slices.IndexFunc(offered, func(s VendorService) bool { return s.ID == *id })
+	if i < 0 {
+		return nil, ErrUnknownService
+	}
+
+	return &offered[i], nil
 }
 
 // ActiveVendors is the query for vendors the public may see.
 func ActiveVendors() *model.Builder[Vendor] {
 	return model.Query[Vendor]().WhereEq("status", VendorStatusActive)
+}
+
+// VisibleVendors is the active vendors a viewer may find, open and book: those in the country the viewer
+// registered with, and the viewer's own vendor. A guest, an admin, or a user who never gave a country
+// sees every active vendor.
+func VisibleVendors(viewer *User) *model.Builder[Vendor] {
+	query := ActiveVendors()
+	if viewer == nil || viewer.CountryID == nil || viewer.IsAdmin {
+		return query
+	}
+
+	return query.WhereGroup(func(q *model.Builder[Vendor]) *model.Builder[Vendor] {
+		return q.WhereEq("country_id", *viewer.CountryID).OrWhereEq("user_id", viewer.ID)
+	})
 }
 
 // Rating is the average rating of the vendor's reviews, or 0 without any.

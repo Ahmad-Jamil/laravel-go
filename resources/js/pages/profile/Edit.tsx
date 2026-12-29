@@ -49,9 +49,11 @@ type EditProps = {
     picture_url: string | null;
     countries: Country[];
     languages: Language[];
+    /** The newest copy of the user's data that is on its way or can still be downloaded. */
+    data_export: { id: number; status: 'pending' | 'ready' | 'failed' } | null;
 };
 
-export default function Edit({ user, profile, picture_url, countries, languages }: EditProps) {
+export default function Edit({ user, profile, picture_url, countries, languages, data_export }: EditProps) {
     const { status } = usePage<{ status?: string | null }>().props;
 
     const form = useForm<{
@@ -148,6 +150,7 @@ export default function Edit({ user, profile, picture_url, countries, languages 
         { id: 'personal', label: t('Personal information') },
         { id: 'contact', label: t('Contact') },
         { id: 'password', label: t('Password') },
+        { id: 'data', label: t('My data') },
         { id: 'delete', label: t('Delete account') },
     ];
     const [tab, setTab] = useState('personal');
@@ -417,6 +420,35 @@ export default function Edit({ user, profile, picture_url, countries, languages 
                             </Wide>
                         </div>
                     </form>
+                </TabPanel>
+
+                <TabPanel id="data" active={tab}>
+                    <p className="mb-5 text-sm text-muted">
+                        {t(
+                            'You can get a copy of your profile, appointments, reviews, ratings and notifications as a file. We email you when it is ready, and the file is deleted after 24 hours.',
+                        )}
+                    </p>
+                    {data_export?.status === 'ready' && (
+                        <p className="mb-5">
+                            <a
+                                href={`/profile/export/${data_export.id}`}
+                                className="font-semibold text-lapis underline"
+                            >
+                                {t('Download my data')}
+                            </a>
+                        </p>
+                    )}
+                    {data_export?.status === 'pending' && (
+                        <p className="mb-5 text-base text-muted">{t('Your data is being collected.')}</p>
+                    )}
+                    {data_export?.status === 'failed' && (
+                        <p className="mb-5 text-base text-danger">
+                            {t('We could not collect your data. Please try again.')}
+                        </p>
+                    )}
+                    <Button onClick={() => router.post('/profile/export')}>
+                        {data_export?.status === 'failed' ? t('Try again') : t('Request a copy of my data')}
+                    </Button>
                 </TabPanel>
 
                 <TabPanel id="delete" active={tab}>

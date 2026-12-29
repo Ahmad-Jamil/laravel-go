@@ -1,5 +1,6 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 
+import HeroArt from '../components/HeroArt';
 import SearchForm from '../components/SearchForm';
 import { Avatar, buttonClass } from '../components/ui';
 import AppLayout from '../layouts/AppLayout';
@@ -19,6 +20,8 @@ type HomeProps = {
     categories: { id: number; name: string; vendors: Card[] }[];
     my_area: string | null;
     next: AppointmentItem | null;
+    has_vendor: boolean;
+    category_names: string[];
 };
 
 /** One entry in the directory: the name leads, like a headword. */
@@ -78,48 +81,197 @@ function NextAppointment({ next }: { next: AppointmentItem | null }) {
     );
 }
 
-export default function Home({ user, categories, my_area, next }: HomeProps) {
+/** A tick drawn in the brand colours, for lists of what the site does. */
+function Tick({ onDark = false }: { onDark?: boolean }) {
+    return (
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="mt-1 size-5 shrink-0">
+            <circle cx="10" cy="10" r="10" fill={onDark ? '#f2a900' : '#dbe4f6'} />
+            <path
+                d="m6 10.5 2.6 2.6L14.2 7.4"
+                fill="none"
+                stroke={onDark ? '#0f1b2d' : '#1e3a8a'}
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+        </svg>
+    );
+}
+
+function Benefits({ items, onDark = false }: { items: string[]; onDark?: boolean }) {
+    return (
+        <ul className="mt-6 space-y-4">
+            {items.map((item) => (
+                <li key={item} className="flex gap-3 text-base leading-relaxed">
+                    <Tick onDark={onDark} />
+                    <span>{item}</span>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+/** The three steps of a booking, in the order a customer meets them. */
+function HowBookingWorks() {
     const t = useTranslate();
+    const steps = [
+        {
+            title: t('Search'),
+            text: t('Look by service, name or area. You only see businesses in your own country.'),
+        },
+        {
+            title: t('Pick a free time'),
+            text: t('Every business keeps its own calendar here, so the times you see are really free.'),
+        },
+        {
+            title: t('Get a confirmation and a reminder'),
+            text: t(
+                'We email you the details with a calendar file and remind you before you go. Plans change? Cancel or move it from your appointments.',
+            ),
+        },
+    ];
+
+    return (
+        <section className="mt-20" aria-labelledby="how-booking-works">
+            <h2 id="how-booking-works" className="font-display text-3xl font-bold sm:text-4xl">
+                {t('How booking works')}
+            </h2>
+            <ol className="mt-8 grid gap-8 md:grid-cols-3 md:gap-10">
+                {steps.map((step, index) => (
+                    <li key={step.title} className="border-t-2 border-ink pt-4">
+                        <span className="font-display text-5xl font-bold leading-none text-lapis" aria-hidden="true">
+                            {index + 1}
+                        </span>
+                        <h3 className="mt-3 text-xl font-semibold">{step.title}</h3>
+                        <p className="mt-2 text-base leading-relaxed text-muted">{step.text}</p>
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+}
+
+/** What a business gets, with the way in: register first for a guest, the vendor form for a user. */
+function ForBusinesses({ signedIn }: { signedIn: boolean }) {
+    const t = useTranslate();
+
+    return (
+        <section
+            className="rounded-3xl bg-lapis-dark px-6 py-8 text-white sm:px-10 sm:py-10"
+            aria-labelledby="for-businesses"
+        >
+            <h2 id="for-businesses" className="font-display text-3xl font-bold">
+                {t('For businesses')}
+            </h2>
+            <p className="mt-3 max-w-[48ch] text-lg text-white/85">{t('Run all your bookings from one calendar.')}</p>
+            <Benefits
+                onDark
+                items={[
+                    t('Set your working hours, days off and services with their prices.'),
+                    t('Take bookings online and add the ones that come by phone.'),
+                    t('Reminders go out on their own, so fewer customers forget.'),
+                    t('See your busy hours, no-shows and each customer’s history.'),
+                ]}
+            />
+            <Link
+                href={signedIn ? '/vendor/create' : '/register'}
+                className="mt-8 inline-flex min-h-12 items-center justify-center rounded-lg bg-saffron px-6 text-base font-semibold text-ink hover:bg-white"
+            >
+                {t('List your business')}
+            </Link>
+        </section>
+    );
+}
+
+function ForCustomers() {
+    const t = useTranslate();
+
+    return (
+        <section className="py-2 sm:py-10" aria-labelledby="for-customers">
+            <h2 id="for-customers" className="font-display text-3xl font-bold">
+                {t('For customers')}
+            </h2>
+            <p className="mt-3 max-w-[48ch] text-lg text-muted">
+                {t('Book the people you need without phoning around.')}
+            </p>
+            <Benefits
+                items={[
+                    t('Book at any hour, from your phone or computer.'),
+                    t('Read reviews from people who had an appointment there.'),
+                    t('When a day is full, join the waiting list and hear when a time frees up.'),
+                    t('Keep all your appointments and their history in one place.'),
+                ]}
+            />
+        </section>
+    );
+}
+
+function CategoryChips({ categories }: { categories: HomeProps['categories'] }) {
+    const t = useTranslate();
+
+    if (categories.length === 0) {
+        return null;
+    }
+
+    return (
+        <ul className="mt-5 flex max-w-3xl flex-wrap gap-2" aria-label={t('Category')}>
+            {categories.map((category) => (
+                <li key={category.id}>
+                    <Link
+                        href={`/vendors?category=${category.id}`}
+                        className="inline-flex min-h-10 items-center rounded-full border border-edge bg-white px-4 text-sm font-semibold hover:border-lapis hover:text-lapis"
+                    >
+                        {t(category.name)}
+                    </Link>
+                </li>
+            ))}
+        </ul>
+    );
+}
+
+export default function Home({ user, categories, category_names, my_area, next, has_vendor }: HomeProps) {
+    const t = useTranslate();
+    const { name, locale } = usePage<{ name: string; locale: string }>().props;
+    const supported = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+        category_names.map((c) => t(c).toLocaleLowerCase(locale)),
+    );
 
     return (
         <AppLayout>
             <Head title={t('Home')} />
 
-            <section className="py-4 md:py-10">
-                <h1 className="font-display wrap-break-word max-w-[20ch] text-4xl font-bold leading-[1.05] min-[26rem]:text-5xl sm:text-6xl">
-                    {user ? t('What do you need today?') : t('Find a local professional. Book your appointment.')}
-                </h1>
-
-                <div className="mt-8 max-w-3xl">
-                    <SearchForm bar myArea={my_area} />
-                </div>
-
-                <ul className="mt-5 flex max-w-3xl flex-wrap gap-2" aria-label={t('Category')}>
-                    {categories.map((category) => (
-                        <li key={category.id}>
-                            <Link
-                                href={`/vendors?category=${category.id}`}
-                                className="inline-flex min-h-10 items-center rounded-full border border-edge bg-white px-4 text-sm font-semibold hover:border-lapis hover:text-lapis"
-                            >
-                                {t(category.name)}
-                            </Link>
-                        </li>
-                    ))}
-                </ul>
-
-                {user ? (
+            {user ? (
+                <section className="py-4 md:py-10">
+                    <h1 className="font-display wrap-break-word max-w-[20ch] text-4xl font-bold leading-[1.05] min-[26rem]:text-5xl sm:text-6xl">
+                        {t('What do you need today?')}
+                    </h1>
+                    <div className="mt-8 max-w-3xl">
+                        <SearchForm bar myArea={my_area} />
+                    </div>
+                    <CategoryChips categories={categories} />
                     <div className="mt-8">
                         <NextAppointment next={next} />
                     </div>
-                ) : (
-                    <>
-                        <p className="mt-6 max-w-[60ch] text-base text-muted">
-                            {t(
-                                'Plumbers, barbers, electricians and more, listed in one directory. Create an account to list your own service.',
-                            )}
+                </section>
+            ) : (
+                <section className="grid items-center gap-10 py-4 md:grid-cols-[minmax(0,1fr)_17rem] md:py-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
+                    <div className="min-w-0">
+                        <h1 className="font-display wrap-break-word max-w-[18ch] text-4xl font-bold leading-[1.05] min-[26rem]:text-5xl sm:text-6xl">
+                            {t('Find a local professional. Book your appointment.')}
+                        </h1>
+                        <p className="mt-6 max-w-[56ch] text-lg leading-relaxed text-muted">
+                            {category_names.length > 0 &&
+                                t(':app lists local businesses in :categories, with the times they are really free.', {
+                                    app: name,
+                                    categories: supported,
+                                })}{' '}
+                            {t('Choose a time, book it in a minute, and get a reminder before you go.')}
                         </p>
-
-                        <div className="mt-4 flex flex-wrap gap-3">
+                        <div className="mt-8 max-w-3xl">
+                            <SearchForm bar myArea={my_area} />
+                        </div>
+                        <CategoryChips categories={categories} />
+                        <div className="mt-6 flex flex-wrap gap-3">
                             <Link href="/register" className={buttonClass('primary', 'sm')}>
                                 {t('Create account')}
                             </Link>
@@ -127,9 +279,19 @@ export default function Home({ user, categories, my_area, next }: HomeProps) {
                                 {t('Log in')}
                             </Link>
                         </div>
-                    </>
-                )}
-            </section>
+                    </div>
+                    <HeroArt className="mx-auto hidden w-full max-w-xs md:block md:max-w-none" />
+                </section>
+            )}
+
+            {!user && <HowBookingWorks />}
+
+            {(!user || !has_vendor) && (
+                <div className={`mt-20 grid items-start gap-10 ${user ? '' : 'md:grid-cols-2'}`}>
+                    {!user && <ForCustomers />}
+                    <ForBusinesses signedIn={user !== null} />
+                </div>
+            )}
 
             {categories.map((category) => (
                 <section key={category.id} className="mt-14" aria-labelledby={`category-${category.id}`}>

@@ -65,4 +65,6 @@ export type SearchFilters = {
     type?: 'individual' | 'company' | null;
     area?: string | null;
     sort?: 'name' | 'rating' | null;
+    available?: 'today' | 'week' | null;
+    min_rating?: number | null;
 };

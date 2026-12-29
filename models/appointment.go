@@ -57,8 +57,15 @@ type Appointment struct {
 	ConfirmedAt     *time.Time `json:"-"`
 	ReminderMinutes *int       `json:"-"`
 	RemindedAt      *time.Time `json:"-"`
-	CreatedAt       time.Time  `json:"created_at"`
-	UpdatedAt       time.Time  `json:"updated_at"`
+	// ServiceID is what was booked, when the vendor offers services. ServiceName and PriceCents are copies
+	// taken at booking, so they stay as the customer saw them.
+	ServiceID   *int64  `json:"-"`
+	ServiceName *string `json:"service_name"`
+	PriceCents  *int    `json:"price_cents"`
+	// Revision counts the moves, and is the SEQUENCE of the appointment in a calendar.
+	Revision  int       `json:"-" db:",default"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 
 	Vendor *Vendor `json:"vendor,omitzero" model:"belongs_to"`
 	User   *User   `json:"user,omitzero" model:"belongs_to"`
@@ -103,4 +110,21 @@ type VendorDayOff struct {
 
 func (VendorDayOff) TableName() string {
 	return "vendor_days_off"
+}
+
+// VendorTimeOff is part of a local date (YYYY-MM-DD) with no bookings, from FromTime until
+// UntilTime as wall-clock "15:04" times in the vendor's timezone.
+type VendorTimeOff struct {
+	ID        int64     `json:"id"`
+	VendorID  int64     `json:"vendor_id"`
+	Date      string    `json:"date"`
+	FromTime  string    `json:"from_time"`
+	UntilTime string    `json:"until_time"`
+	Reason    *string   `json:"reason"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (VendorTimeOff) TableName() string {
+	return "vendor_time_off"
 }

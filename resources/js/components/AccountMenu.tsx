@@ -101,6 +101,9 @@ export default function AccountMenu({ account }: { account: Account }) {
                     {account.is_admin && (
                         <ul className="mt-2 space-y-0.5 border-t border-line pt-2">
                             <li>
+                                <Link href="/admin/overview" className={itemClass} onClick={() => setOpen(false)}>
+                                    {t('Platform overview')}
+                                </Link>
                                 <Link href="/admin/vendors" className={itemClass} onClick={() => setOpen(false)}>
                                     {t('Manage vendors')}
                                 </Link>

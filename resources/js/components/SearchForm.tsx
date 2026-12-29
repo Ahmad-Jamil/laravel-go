@@ -30,14 +30,22 @@ export default function SearchForm({
     const [type, setType] = useState<string>(filters.type ?? '');
     const [area, setArea] = useState(filters.area ?? '');
     const [sort, setSort] = useState<string>(filters.sort ?? '');
+    const [available, setAvailable] = useState<string>(filters.available ?? '');
+    const [minRating, setMinRating] = useState(filters.min_rating ? String(filters.min_rating) : '');
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
 
         const params = Object.fromEntries(
-            Object.entries({ q: q.trim(), category, type, area: area.trim(), sort }).filter(
-                ([, value]) => value !== '',
-            ),
+            Object.entries({
+                q: q.trim(),
+                category,
+                type,
+                area: area.trim(),
+                sort,
+                available,
+                min_rating: minRating,
+            }).filter(([, value]) => value !== ''),
         );
 
         router.get('/vendors', params);
@@ -117,6 +125,35 @@ export default function SearchForm({
                             <option value="">{t('All types')}</option>
                             <option value="company">{t('Company')}</option>
                             <option value="individual">{t('Individual')}</option>
+                        </select>
+                    </Field>
+
+                    <Field label={t('Availability')} htmlFor="available">
+                        <select
+                            id="available"
+                            value={available}
+                            onChange={(e) => setAvailable(e.target.value)}
+                            className={inputClass}
+                        >
+                            <option value="">{t('Any time')}</option>
+                            <option value="today">{t('Free today')}</option>
+                            <option value="week">{t('Free this week')}</option>
+                        </select>
+                    </Field>
+
+                    <Field label={t('Rating')} htmlFor="min_rating">
+                        <select
+                            id="min_rating"
+                            value={minRating}
+                            onChange={(e) => setMinRating(e.target.value)}
+                            className={inputClass}
+                        >
+                            <option value="">{t('Any rating')}</option>
+                            {[4, 3, 2, 1].map((stars) => (
+                                <option key={stars} value={stars}>
+                                    {t(':stars stars and up', { stars })}
+                                </option>
+                            ))}
                         </select>
                     </Field>
 

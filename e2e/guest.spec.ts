@@ -57,3 +57,17 @@ test('an unknown page shows the error page', async ({ page }) => {
 
     expect(response?.status()).toBe(404);
 });
+
+test('a guest narrows the search to vendors with a free time this week', async ({ page }) => {
+    await page.goto('/vendors');
+    await page.getByLabel('Availability').selectOption('week');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page).toHaveURL(/available=week/);
+
+    // The seeded vendor is open all day, every day.
+    await expect(page.getByRole('link', { name: /Athens Plumbing Co/ }).first()).toBeVisible();
+
+    await page.getByLabel('Rating').selectOption('4');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page).toHaveURL(/min_rating=4/);
+});

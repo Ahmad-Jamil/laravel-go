@@ -1,6 +1,8 @@
 package appointments
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -20,6 +22,8 @@ import (
 type SlotForm struct {
 	StartsAt string  `json:"starts_at"`
 	Note     *string `json:"note"`
+	// ServiceID is what is booked, for a vendor who offers services. Only booking reads it: a move keeps the service.
+	ServiceID *int64 `json:"service_id"`
 	// ReminderMinutes asks for an email reminder that long before the start. Only booking reads it.
 	ReminderMinutes *int `json:"reminder_minutes"`
 }
@@ -35,6 +39,26 @@ func (f *SlotForm) Rules() validation.Rules {
 func (f SlotForm) start() time.Time {
 	start, _ := time.Parse(time.RFC3339, f.StartsAt)
 	return start.UTC()
+}
+
+// changesClosed answers a customer who tries to move or cancel an appointment inside the vendor's cutoff.
+func changesClosed(r *web.Request) *web.Response {
+	var invalid validation.Errors
+	invalid.Add("starts_at", lang.Get(r, "This appointment can no longer be changed online. Please contact the vendor."))
+
+	return web.InvalidErrors(invalid)
+}
+
+// ServiceProblem is the answer to a booking whose service cannot be used, or nil when err is another error.
+func ServiceProblem(ctx context.Context, err error) *web.Response {
+	switch {
+	case errors.Is(err, models.ErrChooseService):
+		return web.Invalid("service_id", lang.Get(ctx, "Choose a service."))
+	case errors.Is(err, models.ErrUnknownService):
+		return web.Invalid("service_id", lang.Get(ctx, "That service cannot be booked."))
+	}
+
+	return nil
 }
 
 func slotTaken() *web.Response {
@@ -93,6 +117,9 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	if err := showReminders(r, bookedByMe.Upcoming); err != nil {
+		return web.Fail(err)
+	}
+	if err := showCutoffs(r, bookedByMe.Upcoming); err != nil {
 		return web.Fail(err)
 	}
 	if err := showReviews(r, *user, bookedByMe.Past); err != nil {
@@ -155,7 +182,7 @@ func Index(r *web.Request) *web.Response {
 
 // POST /vendors/{id}/appointments
 func Store(r *web.Request) *web.Response {
-	vendor, err := models.ActiveVendors().
+	vendor, err := models.VisibleVendors(r.User[models.User]()).
 		WhereEq("booking_enabled", true).
 		WhereEq("id", r.PathValue("id")).
 		First(r)
@@ -173,7 +200,15 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.BookAppointment(r, vendor, user.ID, form.start(), form.Note, form.ReminderMinutes)
+	service, err := models.BookableService(r, vendor, form.ServiceID)
+	if problem := ServiceProblem(r, err); problem != nil {
+		return problem
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	err = actions.BookAppointment(r, vendor, user.ID, service, form.start(), form.Note, form.ReminderMinutes)
 	if err == actions.ErrSlotTaken {
 		return slotTaken()
 	}
@@ -195,6 +230,10 @@ func Update(r *web.Request) *web.Response {
 
 	if by == "" || !appointment.Vendor.BookingEnabled || appointment.Vendor.Status != models.VendorStatusActive {
 		return web.Abort(http.StatusNotFound)
+	}
+
+	if by == models.ByUser && !appointment.Vendor.CustomerMayChange(date.Now(r), appointment.StartsAt) {
+		return changesClosed(r)
 	}
 
 	form, err := r.Validate[SlotForm]()
@@ -223,6 +262,10 @@ func Destroy(r *web.Request) *web.Response {
 	by := party(appointment, r.User[models.User]().ID)
 	if by == "" {
 		return web.Abort(http.StatusNotFound)
+	}
+
+	if by == models.ByUser && !appointment.Vendor.CustomerMayChange(date.Now(r), appointment.StartsAt) {
+		return changesClosed(r)
 	}
 
 	if err := actions.CancelAppointment(r, &appointment, by); err != nil {

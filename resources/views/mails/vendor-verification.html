@@ -1,0 +1,24 @@
+{{template "mail::layout" .}}
+
+{{define "head"}}<style>
+.content h1 { color: #0f1b2d; font-size: 26px; }
+.content p { color: #26324a; }
+.content .muted { color: #53607a; font-size: 14px; }
+.content ul { margin: 0; padding-left: 20px; }
+</style>{{end}}
+
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+<p>{{.Greeting}}</p>
+<p>{{.Intro}}</p>
+{{template "mail::button" (dict "Label" .Button "URL" .URL)}}
+{{template "mail::panel" (render "next" .)}}
+<p class="muted">{{.Expiry}}</p>
+{{end}}
+
+{{define "next"}}<strong>{{.NextTitle}}</strong>
+<ul>{{range .Next}}<li>{{.}}</li>{{end}}</ul>{{end}}
+
+{{define "subcopy"}}{{template "mail::subcopy" (render "link" .)}}{{end}}
+
+{{define "link"}}{{.Fallback}} <a href="{{.URL}}">{{.URL}}</a>{{end}}

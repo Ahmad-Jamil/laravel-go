@@ -28,6 +28,7 @@ type Form struct {
 	Name             string  `json:"name"`
 	UserID           *int64  `json:"user_id"`
 	VendorCustomerID *int64  `json:"vendor_customer_id"`
+	ServiceID        *int64  `json:"service_id"`
 }
 
 func (f *Form) Rules() validation.Rules {
@@ -57,10 +58,16 @@ func Create(r *web.Request) *web.Response {
 		zone = *vendor.Timezone
 	}
 
+	services, err := models.ActiveServices(r, vendor.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("vendor/appointments/Create", inertia.Props{
 		"countries":  countries,
 		"country_id": vendor.CountryID,
 		"timezone":   zone,
+		"services":   services,
 	})
 }
 
@@ -78,6 +85,14 @@ func Store(r *web.Request) *web.Response {
 
 	if form.UserID == nil && form.VendorCustomerID == nil && form.Name == "" {
 		return web.Invalid("name", lang.Get(r, "Enter the customer's name."))
+	}
+
+	service, err := models.BookableService(r, *vendor, form.ServiceID)
+	if problem := appointments.ServiceProblem(r, err); problem != nil {
+		return problem
+	}
+	if err != nil {
+		return web.Fail(err)
 	}
 
 	customer, err := actions.ResolveCustomer(r, *vendor, actions.CustomerChoice{
@@ -99,7 +114,7 @@ func Store(r *web.Request) *web.Response {
 
 	startsAt, _ := time.Parse(time.RFC3339, form.StartsAt)
 
-	_, err = actions.BookForCustomer(r, *vendor, customer, startsAt.UTC(), form.Note)
+	_, err = actions.BookForCustomer(r, *vendor, customer, service, startsAt.UTC(), form.Note)
 	if errors.Is(err, actions.ErrSlotTaken) {
 		return web.Invalid("starts_at", lang.Get(r, "That time is no longer available."))
 	}

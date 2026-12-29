@@ -1,9 +1,11 @@
 package publicvendors
 
 import (
+	"context"
 	"errors"
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
@@ -24,6 +26,10 @@ type Filters struct {
 	Area     *string `json:"area"`
 	// Sort is "name" (the default) or "rating".
 	Sort *string `json:"sort"`
+	// Available is "today" or "week": only vendors with a free time that soon, as of their last refresh.
+	Available *string `json:"available"`
+	// MinRating is the lowest average rating, from 1 to 5, counting published reviews only.
+	MinRating *int `json:"min_rating"`
 }
 
 func (f *Filters) Rules() validation.Rules {
@@ -33,10 +39,15 @@ func (f *Filters) Rules() validation.Rules {
 		rule.Field(&f.Type, rule.In(models.VendorTypeIndividual, models.VendorTypeCompany)),
 		rule.Field(&f.Area, rule.Max(100)),
 		rule.Field(&f.Sort, rule.In(SortName, SortRating)),
+		rule.Field(&f.Available, rule.In(AvailableToday, AvailableWeek)),
+		rule.Field(&f.MinRating, rule.Between(1, 5)),
 	)
 }
 
 const (
+	AvailableToday = "today"
+	AvailableWeek  = "week"
+
 	SortName   = "name"
 	SortRating = "rating"
 
@@ -52,7 +63,11 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	query := search(filters).With("category")
+	query, err := search(r, r.User[models.User](), filters)
+	if err != nil {
+		return web.Fail(err)
+	}
+	query = query.With("category")
 	if filters.Sort != nil && *filters.Sort == SortRating {
 		query = query.OrderByRaw(smoothedScore)
 	}
@@ -83,8 +98,8 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
-func search(filters Filters) *model.Builder[models.Vendor] {
-	query := models.ActiveVendors()
+func search(ctx context.Context, viewer *models.User, filters Filters) (*model.Builder[models.Vendor], error) {
+	query := models.VisibleVendors(viewer)
 
 	if filters.Q != nil {
 		query = query.WhereLike("name", "%"+*filters.Q+"%", false)
@@ -102,7 +117,52 @@ func search(filters Filters) *model.Builder[models.Vendor] {
 		})
 	}
 
-	return query
+	// A value that is not one of the choices is left out, as an unknown sort order is.
+	if filters.MinRating != nil && *filters.MinRating >= 1 && *filters.MinRating <= 5 {
+		// The average of the published reviews is at least the minimum, and a vendor without reviews has none.
+		query = query.WhereRaw("review_count > 0 and review_sum >= ? * review_count", *filters.MinRating)
+	}
+
+	if filters.Available != nil && (*filters.Available == AvailableToday || *filters.Available == AvailableWeek) {
+		var err error
+		if query, err = freeSoon(ctx, query, *filters.Available); err != nil {
+			return nil, err
+		}
+	}
+
+	return query, nil
+}
+
+// freeSoon keeps the vendors whose next free time falls today or within the week in their own timezone,
+// as stored by the last refresh. A date is compared per timezone, so a vendor in Tokyo and one in
+// New York are each judged by their own calendar.
+func freeSoon(ctx context.Context, query *model.Builder[models.Vendor], within string) (*model.Builder[models.Vendor], error) {
+	zones, err := models.ActiveVendors().WhereNotNull("timezone").Distinct().Pluck[string](ctx, "timezone")
+	if err != nil {
+		return nil, err
+	}
+
+	days := 0
+	if within == AvailableWeek {
+		days = 6
+	}
+
+	now := date.Now(ctx)
+
+	return query.WhereEq("booking_enabled", true).WhereNotNull("next_free_on").WhereGroup(func(q *model.Builder[models.Vendor]) *model.Builder[models.Vendor] {
+		// A vendor in a zone nobody is in matches nothing, which is what an empty group must do.
+		q = q.WhereRaw("1 = 0")
+		for _, zone := range zones {
+			loc, err := time.LoadLocation(zone)
+			if err != nil {
+				continue
+			}
+			last := now.In(loc).AddDate(0, 0, days).Format(time.DateOnly)
+			q = q.OrWhereRaw("(timezone = ? and next_free_on <= ?)", zone, last)
+		}
+
+		return q
+	}), nil
 }
 
 func myArea(r *web.Request) (*string, error) {
@@ -121,18 +181,29 @@ type Contact struct {
 	Phone       string `json:"phone"`
 }
 
+// BookableService is a service a customer can choose when booking.
+type BookableService struct {
+	ID              int64   `json:"id"`
+	Name            string  `json:"name"`
+	DurationMinutes int     `json:"duration_minutes"`
+	PriceCents      *int    `json:"price_cents"`
+	Description     *string `json:"description"`
+}
+
 // Page is a vendor's public page. The street, postal code, SIN and owner stay private.
 type Page struct {
 	Card
 
-	Country        string   `json:"country"`
-	Description    *string  `json:"description"`
-	Languages      []string `json:"languages"`
-	Services       []string `json:"services"`
-	BookingEnabled bool     `json:"booking_enabled"`
-	Timezone       *string  `json:"timezone"`
-	IsOwn          bool     `json:"is_own"`
-	Contact        *Contact `json:"contact"`
+	Country     string   `json:"country"`
+	Description *string  `json:"description"`
+	Languages   []string `json:"languages"`
+	Services    []string `json:"services"`
+	// BookableServices are the active services with their length and price, in the order the vendor added them.
+	BookableServices []BookableService `json:"bookable_services"`
+	BookingEnabled   bool              `json:"booking_enabled"`
+	Timezone         *string           `json:"timezone"`
+	IsOwn            bool              `json:"is_own"`
+	Contact          *Contact          `json:"contact"`
 	// HasContact tells a guest that signing in would reveal contact details.
 	HasContact bool `json:"has_contact"`
 	// Reviews are the latest published verified ones, and Breakdown counts their ratings from 1 to 5 star.
@@ -255,7 +326,7 @@ func addReviews(r *web.Request, page *Page, vendor models.Vendor) error {
 
 // GET /vendors/{vendor}
 func Show(r *web.Request) *web.Response {
-	vendor, err := models.ActiveVendors().
+	vendor, err := models.VisibleVendors(r.User[models.User]()).
 		With("category", "country", "languages", "services").
 		WhereEq("id", r.PathValue("id")).
 		First(r)
@@ -282,6 +353,8 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 		HasContact:     vendor.ShowContact,
 		Languages:      []string{},
 		Services:       []string{},
+
+		BookableServices: []BookableService{},
 	}
 
 	if vendor.Country != nil {
@@ -291,7 +364,15 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 		page.Languages = append(page.Languages, language.Name)
 	}
 	for _, service := range vendor.Services {
+		if !service.Active {
+			continue
+		}
+
 		page.Services = append(page.Services, service.Name)
+		page.BookableServices = append(page.BookableServices, BookableService{
+			ID: service.ID, Name: service.Name, DurationMinutes: service.DurationMinutes,
+			PriceCents: service.PriceCents, Description: service.Description,
+		})
 	}
 
 	if vendor.ShowContact && r.User[models.User]() != nil {

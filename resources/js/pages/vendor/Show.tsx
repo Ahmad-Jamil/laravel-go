@@ -192,8 +192,11 @@ export default function Show({ vendor, logo_url, upcoming, upcoming_total }: Sho
 
                             <nav aria-label={t('Vendor')}>
                                 <ul className="border-t border-line">
+                                    <MenuLink href="/vendor/dashboard" label={t('Dashboard')} />
+                                    <MenuLink href="/vendor/services" label={t('Services')} />
                                     <MenuLink href="/vendor/availability" label={t('Availability')} />
                                     <MenuLink href="/appointments" label={t('Appointments')} />
+                                    <MenuLink href="/vendor/customers" label={t('Customers')} />
                                     <MenuLink href="/vendor/reviews" label={t('Reviews')} />
                                     <MenuLink href="/vendor/settings" label={t('Settings')} />
                                 </ul>

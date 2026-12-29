@@ -2,6 +2,7 @@ package profile
 
 import (
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
@@ -44,7 +45,23 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// The newest request that can still be downloaded, is on its way, or failed and can be asked for again.
+	var dataExport *models.DataExport
+	latest, err := model.Query[models.DataExport]().
+		WhereEq("user_id", user.ID).
+		WhereIn("status", []string{models.ExportPending, models.ExportReady, models.ExportFailed}).
+		WhereGt("updated_at", date.Now(r).Add(-models.ExportLifetime)).
+		OrderByDesc("id").
+		First(r)
+	switch {
+	case err == nil:
+		dataExport = &latest
+	case !db.IsNotFound(err):
+		return web.Fail(err)
+	}
+
 	return inertia.Render("profile/Edit", inertia.Props{
+		"data_export": dataExport,
 		"user":        user,
 		"profile":     profile,
 		"picture_url": pictureURL,

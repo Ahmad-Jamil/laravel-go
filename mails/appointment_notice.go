@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"go.laravel.com/mail"
+
+	"app/calendar"
 )
 
 // AppointmentNotice tells someone that an appointment was booked, moved or
@@ -20,12 +22,24 @@ type AppointmentNotice struct {
 	VendorID int64
 	// Route, when set, is the name of the page the button opens instead of the appointments.
 	Route string
+	// Calendar, when set, adds "add to calendar" links and an .ics attachment for the appointment.
+	Calendar *calendar.Event
+	// AddToCalendar is the label that introduces the calendar links, already translated.
+	AddToCalendar string
 }
 
 func (m AppointmentNotice) Build(ctx context.Context) mail.Message {
-	return mail.Message{
+	message := mail.Message{
 		Subject: m.Subject,
 		View:    "mails.appointment-notice",
 		Data:    m,
 	}
+
+	if m.Calendar != nil {
+		message.Attachments = []mail.Attachment{
+			mail.AttachData(m.Calendar.ICS(), "appointment.ics").WithMime("text/calendar"),
+		}
+	}
+
+	return message
 }

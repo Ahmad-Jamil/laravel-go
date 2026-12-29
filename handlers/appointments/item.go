@@ -26,6 +26,8 @@ type Item struct {
 	Status      string    `json:"status"`
 	CancelledBy *string   `json:"cancelled_by"`
 	Note        *string   `json:"note"`
+	// Service is the name of the service booked, as it was when booked.
+	Service *string `json:"service"`
 	// BookedBy is models.BookedByUser, or models.BookedByVendor for a customer who phoned. Confirmed is
 	// whether the customer made or confirmed it.
 	BookedBy  string `json:"booked_by"`
@@ -39,6 +41,9 @@ type Item struct {
 	CanRate        bool     `json:"can_rate"`
 	Rated          bool     `json:"rated"`
 	CustomerRating *float64 `json:"customer_rating"`
+	// ChangesClosed is set on the customer's own upcoming appointments that are inside the vendor's cutoff,
+	// so they can no longer move or cancel them online.
+	ChangesClosed bool `json:"changes_closed"`
 	// ReminderMinutes is the customer's own reminder, and is left out of what vendors see.
 	ReminderMinutes *int `json:"reminder_minutes,omitempty"`
 }
@@ -98,6 +103,7 @@ func Items(appointments []models.Appointment, label func(models.Appointment) str
 			Status:      appointment.Status,
 			CancelledBy: appointment.CancelledBy,
 			Note:        appointment.Note,
+			Service:     appointment.ServiceName,
 			BookedBy:    appointment.BookedBy,
 			Confirmed:   appointment.ConfirmedAt != nil,
 		}
@@ -137,6 +143,35 @@ func showReminders(ctx context.Context, items []Item) error {
 
 	for i := range items {
 		items[i].ReminderMinutes = minutes[items[i].ID]
+	}
+
+	return nil
+}
+
+// showCutoffs marks the user's own upcoming appointments that are too close to change online.
+func showCutoffs(ctx context.Context, items []Item) error {
+	if len(items) == 0 {
+		return nil
+	}
+
+	ids := make([]int64, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+
+	found, err := model.Query[models.Appointment]().WhereIn("id", ids).With("vendor").Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	now := date.Now(ctx)
+	closed := make(map[int64]bool, len(found))
+	for _, appointment := range found {
+		closed[appointment.ID] = !appointment.Vendor.CustomerMayChange(now, appointment.StartsAt)
+	}
+
+	for i := range items {
+		items[i].ChangesClosed = closed[items[i].ID]
 	}
 
 	return nil
