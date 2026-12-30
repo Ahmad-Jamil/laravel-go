@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -167,8 +168,10 @@ func TestOnlyTheVendorAnswersARequest(t *testing.T) {
 	customer, request := requested(t, client, vendor, slotA)
 	stranger := client.Create(factories.User)
 
-	client.ActingAs(&customer).Put(approvalURL(request), url.Values{"decision": {"accept"}}).AssertNotFound()
-	client.ActingAs(&stranger).Put(approvalURL(request), url.Values{"decision": {"accept"}}).AssertNotFound()
+	rival := vendorOwner(t, client, availableVendor(t, client))
+	client.ActingAs(&customer).Put(approvalURL(request), url.Values{"decision": {"accept"}}).AssertRedirect("/vendor")
+	client.ActingAs(&stranger).Put(approvalURL(request), url.Values{"decision": {"accept"}}).AssertRedirect("/vendor")
+	client.ActingAs(&rival).Put(approvalURL(request), url.Values{"decision": {"accept"}}).AssertNotFound()
 	owner := vendorOwner(t, client, vendor)
 	client.ActingAs(&owner).Put(approvalURL(request), url.Values{"decision": {"maybe"}}).AssertInvalid("decision")
 
@@ -275,5 +278,40 @@ func TestTheCustomerCancelsAPendingRequest(t *testing.T) {
 	expire(client)
 	if kinds := typesOf(notificationsOf(t, client, customer)); len(kinds) != 0 {
 		t.Errorf("customer notifications = %v, want none", kinds)
+	}
+}
+
+func TestTurningApprovalOffAcceptsWaitingRequests(t *testing.T) {
+	client := tests.New(t)
+	vendor := approvingVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	first, one := requested(t, client, vendor, slotA)
+	second, two := requested(t, client, vendor, slotB)
+
+	client.ActingAs(&owner).Put("/vendor/settings", url.Values{"booking_enabled": {"1"}}).AssertRedirect("/vendor/settings")
+
+	for _, request := range []models.Appointment{one, two} {
+		if got := reload(t, client, request); got.Status != models.AppointmentBooked || got.ExpiresAt != nil {
+			t.Errorf("request %d = %s, expires %v, want booked with no expiry", request.ID, got.Status, got.ExpiresAt)
+		}
+	}
+	for _, customer := range []models.User{first, second} {
+		if kinds := typesOf(notificationsOf(t, client, customer)); !slices.Contains(kinds, models.NotificationAccepted) {
+			t.Errorf("notifications of %s = %v, want an acceptance", customer.Email, kinds)
+		}
+	}
+}
+
+func TestKeepingApprovalOnLeavesRequestsWaiting(t *testing.T) {
+	client := tests.New(t)
+	vendor := approvingVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	_, request := requested(t, client, vendor, slotA)
+
+	client.ActingAs(&owner).Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "requires_approval": {"1"}}).
+		AssertRedirect("/vendor/settings")
+
+	if got := reload(t, client, request); got.Status != models.AppointmentPending {
+		t.Errorf("status = %s, want pending", got.Status)
 	}
 }

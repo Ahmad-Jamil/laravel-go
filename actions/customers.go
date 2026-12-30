@@ -19,8 +19,9 @@ var ErrOwnCustomer = errors.New("a vendor cannot book itself")
 
 const maxCandidates = 5
 
-// Candidate is someone a phone call may be from. Registered users are shown masked: the vendor
-// confirms who is on the phone before anything is linked. The vendor's own customers are the
+// Candidate is someone a phone call may be from. Registered users are shown masked, and only when the vendor
+// already has an appointment history with them: to anyone else the name is empty, so a vendor cannot learn who
+// owns a number. The vendor confirms who is on the phone before anything is linked. The vendor's own customers are the
 // vendor's own records, so they are shown in full.
 type Candidate struct {
 	Kind             string `json:"kind"` // "user", "vendor" (a user who owns a vendor) or "customer" (the vendor's own)
@@ -46,8 +47,13 @@ func FindCandidates(ctx context.Context, vendor models.Vendor, countryID int64, 
 			return nil, err
 		}
 
+		known, err := withHistory(ctx, vendor, users)
+		if err != nil {
+			return nil, err
+		}
+
 		for _, user := range users {
-			found = append(found, userCandidate(user, phone, countryID))
+			found = append(found, userCandidate(user, phone, countryID, known[user.User.ID]))
 		}
 	}
 
@@ -137,12 +143,35 @@ func usersWithPhone(ctx context.Context, vendor models.Vendor, countryID int64, 
 	return matches, nil
 }
 
+// withHistory is the users among the matches that have had an appointment with the vendor, of any status.
+func withHistory(ctx context.Context, vendor models.Vendor, matches []userMatch) (map[int64]bool, error) {
+	known := map[int64]bool{}
+	if len(matches) == 0 {
+		return known, nil
+	}
+
+	ids := make([]int64, len(matches))
+	for i, match := range matches {
+		ids[i] = match.User.ID
+	}
+
+	met, err := model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID).WhereIn("user_id", ids).Pluck[int64](ctx, "user_id")
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range met {
+		known[id] = true
+	}
+
+	return known, nil
+}
+
 type userMatch struct {
 	User       models.User
 	VendorName string
 }
 
-func userCandidate(m userMatch, phone string, countryID int64) Candidate {
+func userCandidate(m userMatch, phone string, countryID int64, known bool) Candidate {
 	kind := "user"
 	if m.VendorName != "" {
 		kind = "vendor"
@@ -150,7 +179,12 @@ func userCandidate(m userMatch, phone string, countryID int64) Candidate {
 
 	id := m.User.ID
 
-	return Candidate{Kind: kind, UserID: &id, Name: MaskName(m.User.Name), Phone: maskPhone(phone), CountryID: countryID, VendorName: m.VendorName}
+	name := ""
+	if known {
+		name = MaskName(m.User.Name)
+	}
+
+	return Candidate{Kind: kind, UserID: &id, Name: name, Phone: maskPhone(phone), CountryID: countryID, VendorName: m.VendorName}
 }
 
 func ownCustomers(ctx context.Context, vendor models.Vendor, countryID int64, phone, name string) ([]models.VendorCustomer, error) {

@@ -43,3 +43,12 @@ export async function vendorPage(page: Page) {
 export async function chooseService(page: Page) {
     await page.getByRole('radio', { name: /Boiler repair/ }).check();
 }
+
+/** Picks a country in the searchable country field: type to filter, then choose the match. */
+export async function chooseCountry(page: Page, label: string) {
+    const field = page.getByLabel('Country');
+    await field.click();
+    await field.fill(label.split(' (')[0]);
+    await page.getByRole('option', { name: label }).click();
+    await expect(field).toHaveValue(label);
+}

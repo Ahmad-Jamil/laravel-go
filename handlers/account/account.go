@@ -36,16 +36,20 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Abort(http.StatusForbidden)
 	}
 
-	// Logging out first, because a logout gives the account a new remember token, which masking then clears.
-	if err := auth.Logout(r); err != nil {
-		return web.Fail(err)
-	}
-
 	err := actions.DeleteAccount(r, user)
 	if errors.Is(err, actions.ErrAccountBlocked) {
 		return web.Abort(http.StatusForbidden)
 	}
 	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Only now, so a deletion that fails leaves the user signed in to try again. The logout gives the account
+	// a new remember token, which has to be cleared again.
+	if err := auth.Logout(r); err != nil {
+		return web.Fail(err)
+	}
+	if err := actions.ForgetRememberToken(r, user.ID); err != nil {
 		return web.Fail(err)
 	}
 

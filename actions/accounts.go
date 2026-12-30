@@ -81,6 +81,13 @@ func DeleteAccount(ctx context.Context, user *models.User) error {
 	return nil
 }
 
+// ForgetRememberToken clears the remember token of a deleted account, which a logout has just replaced.
+func ForgetRememberToken(ctx context.Context, userID int64) error {
+	_, err := model.Query[models.User]().WhereEq("id", userID).Update(ctx, db.Values{"remember_token": nil})
+
+	return err
+}
+
 // cancelUpcoming cancels the booked appointments and requests of query that have not started. One cancelled meanwhile is
 // already done.
 func cancelUpcoming(ctx context.Context, query *model.Builder[models.Appointment], now time.Time, by string) error {

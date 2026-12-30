@@ -139,10 +139,5 @@ func Destroy(r *web.Request) *web.Response {
 }
 
 func save(r *web.Request, token *string) error {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return err
-	}
-
-	return model.Update(r, vendor, db.Values{"ical_token": token})
+	return model.Update(r, models.CurrentVendor(r), db.Values{"ical_token": token})
 }

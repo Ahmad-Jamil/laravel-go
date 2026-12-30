@@ -29,10 +29,7 @@ type Item struct {
 
 // Own is the signed-in user's vendor. Only an active vendor reaches these pages.
 func Own(r *web.Request) (models.Vendor, error) {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return models.Vendor{}, err
-	}
+	vendor := models.CurrentVendor(r)
 	if vendor == nil {
 		return models.Vendor{}, sql.ErrNoRows
 	}

@@ -414,6 +414,16 @@
     "Average rating": "Μέση βαθμολογία",
     "Busiest cities": "Πιο δραστήριες πόλεις",
     "Browse :category": "Περιήγηση: :category",
+    "Enter your password to confirm the new email.": "Εισαγάγετε τον κωδικό σας για να επιβεβαιώσετε το νέο email.",
+    "Your email address was changed": "Η διεύθυνση email σας άλλαξε",
+    "The email of your account was changed to :email. If this was not you, contact us right away.": "Το email του λογαριασμού σας άλλαξε σε :email. Αν δεν ήσασταν εσείς, επικοινωνήστε μαζί μας αμέσως.",
+    "You have :count appointments in that time: cancel or move them first.": {
+        "one": "Έχετε :count ραντεβού αυτή την ώρα: ακυρώστε το ή μετακινήστε το πρώτα.",
+        "other": "Έχετε :count ραντεβού αυτή την ώρα: ακυρώστε τα ή μετακινήστε τα πρώτα."
+    },
+    "Only the first :count upcoming appointments are listed.": "Εμφανίζονται μόνο τα πρώτα :count επερχόμενα ραντεβού.",
+    "Registered customer": "Εγγεγραμμένος πελάτης",
+    "You are already waiting for the most days allowed.": "Περιμένετε ήδη τον μέγιστο επιτρεπτό αριθμό ημερών.",
     "Select a category": "Επιλέξτε κατηγορία",
     "Select a country": "Επιλέξτε χώρα",
     "Select your country": "Επιλέξτε τη χώρα σας",
@@ -788,10 +798,6 @@
     "Time off added.": "Ο ελεύθερος χρόνος προστέθηκε.",
     "Time off removed.": "Ο ελεύθερος χρόνος αφαιρέθηκε.",
     "The :attribute must be after the start time.": "Το πεδίο :attribute πρέπει να είναι μετά την ώρα έναρξης.",
-    ":count appointments already booked in it were kept.": {
-        "one": ":count ραντεβού που έχει ήδη κλειστεί σε αυτόν διατηρήθηκε.",
-        "other": ":count ραντεβού που έχουν ήδη κλειστεί σε αυτόν διατηρήθηκαν."
-    },
     "Services": "Υπηρεσίες",
     "Choose a service": "Επιλέξτε υπηρεσία",
     "Choose a service.": "Επιλέξτε υπηρεσία.",

@@ -28,10 +28,7 @@ type Visit struct {
 
 // GET /vendor/customers
 func Index(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	filter, err := r.Query[Filter]()
 	if err != nil {
@@ -52,10 +49,7 @@ func Index(r *web.Request) *web.Response {
 
 // GET /vendor/customers/{ref}
 func Show(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	customer, appointments, err := models.CustomerHistory(r, vendor.ID, r.PathValue("ref"))
 	if err != nil {

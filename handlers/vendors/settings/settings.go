@@ -20,10 +20,7 @@ import (
 
 // GET /vendor/settings
 func Edit(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	business, err := vendor.SMSTarget(r, models.SMSPhoneBusiness)
 	if err != nil {
@@ -117,10 +114,9 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
+
+	wasApproving := vendor.RequiresApproval
 
 	// The vendor stays as stored, so the update below sees what changed.
 	chosen := *vendor
@@ -184,6 +180,13 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	actions.RefreshAvailability(r, vendor.ID)
+
+	// Without approval a waiting request has nobody to answer it, so it is accepted.
+	if wasApproving && !form.RequiresApproval {
+		if err := actions.AcceptWaitingRequests(r, vendor.ID); err != nil {
+			return web.Fail(err)
+		}
+	}
 
 	status := lang.Get(r, "Settings saved.")
 	used, err := seatsInUse(r, *vendor)

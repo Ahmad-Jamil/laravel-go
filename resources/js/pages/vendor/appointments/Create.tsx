@@ -203,7 +203,9 @@ export default function Create({ countries, country_id, timezone, services }: Cr
                                                 className="mt-1"
                                             />
                                             <span>
-                                                <span className="block font-semibold">{candidate.name}</span>
+                                                <span className="block font-semibold">
+                                                    {candidate.name || t('Registered customer')}
+                                                </span>
                                                 <span className="block text-sm text-muted">
                                                     {candidate.phone}
                                                     {candidate.kind === 'vendor' && candidate.vendor_name

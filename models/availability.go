@@ -64,7 +64,40 @@ func (v Vendor) SlotLength() time.Duration {
 // of that check, so one being moved does not block its own new time. The minimum notice and the booking
 // horizon are limits on customers: when by is ByVendor, any time that has not started yet is offered.
 func FreeSlots(ctx context.Context, vendor Vendor, day string, length time.Duration, by string, ignoring ...int64) ([]time.Time, error) {
-	if vendor.Timezone == nil || vendor.SlotMinutes <= 0 || length <= 0 {
+	if length <= 0 {
+		return nil, nil
+	}
+
+	plan, err := planDay(ctx, vendor, day, by, ignoring)
+	if err != nil || plan == nil {
+		return nil, err
+	}
+
+	var slots []time.Time
+	for _, interval := range plan.spans {
+		for start := interval.opens; !start.Add(length).After(interval.closes); start = start.Add(plan.step) {
+			if plan.offers(start, length) {
+				slots = append(slots, start.UTC())
+			}
+		}
+	}
+
+	return slots, nil
+}
+
+// dayPlan is what decides which times of one local day can be booked: the working intervals, the time off, the
+// appointments already there, and the limits on the asker.
+type dayPlan struct {
+	spans, away            []span
+	booked                 bookedTimes
+	now, horizon, earliest time.Time
+	step                   time.Duration
+}
+
+// planDay loads a day once. It is nil when nothing can be booked that day: no hours, a day off, or a day that
+// already has the vendor's MaxPerDay bookings, which customers cannot add to.
+func planDay(ctx context.Context, vendor Vendor, day, by string, ignoring []int64) (*dayPlan, error) {
+	if vendor.Timezone == nil || vendor.SlotMinutes <= 0 {
 		return nil, nil
 	}
 
@@ -144,47 +177,62 @@ func FreeSlots(ctx context.Context, vendor Vendor, day string, length time.Durat
 	}
 
 	now := date.Now(ctx)
-	horizon := now.AddDate(0, 0, vendor.BookingHorizonDays)
+	horizon := vendor.Horizon(now)
 	earliest := now.Add(time.Duration(vendor.MinNoticeMinutes) * time.Minute)
 	if by == ByVendor {
 		horizon, earliest = time.Time{}, time.Time{}
 	}
 	buffer := time.Duration(vendor.BufferMinutes) * time.Minute
-	step := vendor.SlotLength() + buffer
 
-	var slots []time.Time
-	for _, interval := range spans {
-		for start := interval.opens; !start.Add(length).After(interval.closes); start = start.Add(step) {
-			if !start.After(now) || start.Before(earliest) || (!horizon.IsZero() && start.After(horizon)) || !booked.hasFreeSeat(start, start.Add(length)) || overlapsAny(away, start, start.Add(length)) {
-				continue
-			}
+	return &dayPlan{
+		spans: spans, away: away, booked: booked,
+		now: now, horizon: horizon, earliest: earliest,
+		step: vendor.SlotLength() + buffer,
+	}, nil
+}
 
-			slots = append(slots, start.UTC())
+// offers says whether an appointment of that length starting at start can be booked, apart from whether start
+// is on the vendor's grid of start times.
+func (p *dayPlan) offers(start time.Time, length time.Duration) bool {
+	end := start.Add(length)
+
+	return start.After(p.now) && !start.Before(p.earliest) && (p.horizon.IsZero() || !start.After(p.horizon)) &&
+		p.booked.hasFreeSeat(start, end) && !overlapsAny(p.away, start, end)
+}
+
+// onGrid says whether start is a time FreeSlots would start an appointment of that length at.
+func (p *dayPlan) onGrid(start time.Time, length time.Duration) bool {
+	for _, interval := range p.spans {
+		if !start.Before(interval.opens) && !start.Add(length).After(interval.closes) && start.Sub(interval.opens)%p.step == 0 {
+			return true
 		}
 	}
 
-	return slots, nil
+	return false
+}
+
+// planAt is the plan of the vendor's local day that contains startsAt.
+func planAt(ctx context.Context, vendor Vendor, startsAt time.Time, length time.Duration, by string, ignoring []int64) (*dayPlan, error) {
+	if length <= 0 {
+		return nil, nil
+	}
+
+	loc, err := vendor.Location()
+	if err != nil {
+		return nil, err
+	}
+
+	return planDay(ctx, vendor, startsAt.In(loc).Format(dayLayout), by, ignoring)
 }
 
 // SlotIsFree reports whether startsAt is one of the free slots, as FreeSlots offers them to by, for an appointment of that length.
 func SlotIsFree(ctx context.Context, vendor Vendor, startsAt time.Time, length time.Duration, by string, ignoring ...int64) (bool, error) {
-	loc, err := vendor.Location()
-	if err != nil {
+	plan, err := planAt(ctx, vendor, startsAt, length, by, ignoring)
+	if err != nil || plan == nil {
 		return false, err
 	}
 
-	slots, err := FreeSlots(ctx, vendor, startsAt.In(loc).Format(dayLayout), length, by, ignoring...)
-	if err != nil {
-		return false, err
-	}
-
-	for _, slot := range slots {
-		if slot.Equal(startsAt) {
-			return true, nil
-		}
-	}
-
-	return false, nil
+	return plan.onGrid(startsAt, length) && plan.offers(startsAt, length), nil
 }
 
 // CustomerMayChange reports whether a customer can still move or cancel an appointment that starts
@@ -301,17 +349,25 @@ func (v Vendor) dayFull(ctx context.Context, midnight time.Time, ignoring []int6
 // FreeSeat is the seat an appointment of that length starting at startsAt would take, or 0 when the slot is
 // not one of the free slots FreeSlots offers to by. The appointments in ignoring are left out, as in FreeSlots.
 func FreeSeat(ctx context.Context, vendor Vendor, startsAt time.Time, length time.Duration, by string, ignoring ...int64) (int, error) {
-	free, err := SlotIsFree(ctx, vendor, startsAt, length, by, ignoring...)
-	if err != nil || !free {
+	plan, err := planAt(ctx, vendor, startsAt, length, by, ignoring)
+	if err != nil || plan == nil {
 		return 0, err
 	}
-
-	booked, err := bookedRanges(ctx, vendor, startsAt, startsAt.Add(length), ignoring)
-	if err != nil {
-		return 0, err
+	if !plan.onGrid(startsAt, length) || !plan.offers(startsAt, length) {
+		return 0, nil
 	}
 
-	seat, _ := booked.freeSeat(startsAt, startsAt.Add(length))
+	seat, _ := plan.booked.freeSeat(startsAt, startsAt.Add(length))
 
 	return seat, nil
+}
+
+// HoldingCount counts the vendor's booked appointments and waiting requests that overlap the range from..to.
+func HoldingCount(ctx context.Context, vendorID int64, from, to time.Time) (int, error) {
+	return model.Query[Appointment]().
+		WhereEq("vendor_id", vendorID).
+		WhereIn("status", HoldingStatuses).
+		WhereLt("starts_at", to.UTC()).
+		WhereGt("ends_at", from.UTC()).
+		Count(ctx)
 }

@@ -80,10 +80,10 @@ func customerBusy(r *web.Request) *web.Response {
 // limitProblem answers a booking over one of the vendor's limits, or is nil for another error.
 func limitProblem(r *web.Request, err error) *web.Response {
 	var message string
-	switch err {
-	case actions.ErrDayFull:
+	switch {
+	case errors.Is(err, actions.ErrDayFull):
 		message = lang.Get(r, "This vendor takes no more bookings that day.")
-	case actions.ErrTooManyBookings:
+	case errors.Is(err, actions.ErrTooManyBookings):
 		message = lang.Get(r, "You already hold the most bookings this vendor allows.")
 	default:
 		return nil
@@ -127,6 +127,8 @@ func URLFor(by, view string) string {
 type Section struct {
 	Upcoming []Item `json:"upcoming"`
 	Past     []Item `json:"past"`
+	// MoreUpcoming is set when more upcoming appointments exist than the list shows.
+	MoreUpcoming bool `json:"more_upcoming"`
 }
 
 // GET /appointments
@@ -239,10 +241,10 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = actions.BookAppointment(r, vendor, user.ID, service, form.start(), form.Note, form.ReminderMinutes)
-	if err == actions.ErrSlotTaken {
+	if errors.Is(err, actions.ErrSlotTaken) {
 		return slotTaken(r)
 	}
-	if err == actions.ErrCustomerBusy {
+	if errors.Is(err, actions.ErrCustomerBusy) {
 		return customerBusy(r)
 	}
 	if problem := limitProblem(r, err); problem != nil {
@@ -288,10 +290,10 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	err = actions.RescheduleAppointment(r, &appointment, *appointment.Vendor, form.start(), by)
-	if err == actions.ErrSlotTaken {
+	if errors.Is(err, actions.ErrSlotTaken) {
 		return slotTaken(r)
 	}
-	if err == actions.ErrCustomerBusy {
+	if errors.Is(err, actions.ErrCustomerBusy) {
 		return customerBusy(r)
 	}
 	if problem := limitProblem(r, err); problem != nil {

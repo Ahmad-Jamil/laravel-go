@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/models"
 )
 
@@ -18,7 +19,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Update(r, &vendor, db.Values{"status": models.VendorStatusDisabled}); err != nil {
+	if err := actions.DisableVendor(r, &vendor); err != nil {
 		return web.Fail(err)
 	}
 

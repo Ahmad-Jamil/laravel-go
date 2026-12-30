@@ -418,6 +418,19 @@
     "Average rating": "متوسط التقييم",
     "Busiest cities": "أكثر المدن نشاطًا",
     "Browse :category": "تصفح :category",
+    "Enter your password to confirm the new email.": "أدخل كلمة المرور لتأكيد البريد الجديد.",
+    "Your email address was changed": "تم تغيير عنوان بريدك الإلكتروني",
+    "The email of your account was changed to :email. If this was not you, contact us right away.": "تم تغيير بريد حسابك إلى :email. إذا لم تكن أنت، تواصل معنا فورًا.",
+    "You have :count appointments in that time: cancel or move them first.": {
+        "one": "لديك :count موعد في هذا الوقت: ألغِه أو انقله أولًا.",
+        "two": "لديك :count موعدان في هذا الوقت: ألغِهما أو انقلهما أولًا.",
+        "few": "لديك :count مواعيد في هذا الوقت: ألغِها أو انقلها أولًا.",
+        "many": "لديك :count موعدًا في هذا الوقت: ألغِها أو انقلها أولًا.",
+        "other": "لديك :count موعد في هذا الوقت: ألغِها أو انقلها أولًا."
+    },
+    "Only the first :count upcoming appointments are listed.": "تُعرض فقط أول :count مواعيد قادمة.",
+    "Registered customer": "عميل مسجّل",
+    "You are already waiting for the most days allowed.": "أنت تنتظر بالفعل أقصى عدد مسموح من الأيام.",
     "Select a category": "اختر فئة",
     "Select a country": "اختر دولة",
     "Select your country": "اختر دولتك",
@@ -796,13 +809,6 @@
     "Time off added.": "تمت إضافة وقت الإجازة.",
     "Time off removed.": "تمت إزالة وقت الإجازة.",
     "The :attribute must be after the start time.": "يجب أن يكون :attribute بعد وقت البدء.",
-    ":count appointments already booked in it were kept.": {
-        "one": "تم الإبقاء على :count موعد محجوز مسبقًا فيه.",
-        "two": "تم الإبقاء على :count موعدين محجوزين مسبقًا فيه.",
-        "few": "تم الإبقاء على :count مواعيد محجوزة مسبقًا فيه.",
-        "many": "تم الإبقاء على :count موعدًا محجوزًا مسبقًا فيه.",
-        "other": "تم الإبقاء على :count موعد محجوز مسبقًا فيه."
-    },
     "Services": "الخدمات",
     "Choose a service": "اختر خدمة",
     "Choose a service.": "اختر خدمة.",

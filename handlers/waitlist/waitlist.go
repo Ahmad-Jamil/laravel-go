@@ -16,6 +16,10 @@ import (
 	"app/models"
 )
 
+// maxWaiting is how many days one customer can wait for at once, so the list cannot be used to flood a vendor's
+// scans or to fill the table.
+const maxWaiting = 20
+
 // Form is the day a customer wants to wait for, and the service they would book.
 type Form struct {
 	Date      string `json:"date"`
@@ -62,6 +66,18 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	} else if problem != "" {
 		return web.Invalid("date", problem)
+	}
+
+	waitingFor, err := model.Query[models.WaitlistEntry]().
+		WhereEq("user_id", user.ID).
+		WhereNull("notified_at").
+		WhereGe("date", date.Now(r).Format(time.DateOnly)).
+		Count(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if waitingFor >= maxWaiting {
+		return web.Invalid("date", lang.Get(r, "You are already waiting for the most days allowed."))
 	}
 
 	entry := models.WaitlistEntry{VendorID: vendor.ID, UserID: user.ID, Date: form.Date}

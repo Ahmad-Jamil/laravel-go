@@ -39,6 +39,16 @@ The password for every account is `Passw0rd-demo`.
 | `yiannis@example.test` | Owner of a pending vendor |
 | `sara@example.test` | Owner of a disabled vendor |
 
+## Production settings
+
+Set these in the environment before the app serves real users:
+
+- `APP_ENV=production` and `APP_DEBUG=false`, so errors never show their details.
+- `APP_URL` is the public `https://` address. Links in emails and the calendar feed are built from it.
+- `SESSION_ENCRYPT=true` and `SESSION_SECURE_COOKIE=true`, and serve the site over HTTPS only, so the session cookie is never sent in the clear.
+- A real `MAIL_MAILER`, `QUEUE_CONNECTION` and `SESSION_DRIVER=database`, with the queue worker (`queue:work`) and the scheduler running.
+- Never run `e2e:seed` against it: the command refuses any database that is not meant for the browser tests.
+
 ## Learning Laravel
 
 Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).

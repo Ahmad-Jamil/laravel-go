@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 
 	"app/commands"
 	"app/database/factories"
@@ -52,6 +53,15 @@ func TestTheE2ESeedCommandCreatesABookableVendor(t *testing.T) {
 
 	client.Post("/login", url.Values{"email": {"customer@example.test"}, "password": {commands.E2EPassword}}).
 		AssertRedirect("/")
+}
+
+func TestTheE2ESeedCommandRefusesADatabaseThatIsNotForBrowserTests(t *testing.T) {
+	client := tests.New(t, laraveltest.Env(map[string]string{"APP_ENV": "local"}))
+	client.Seed("countries", "languages", "categories")
+
+	client.Command("e2e:seed").AssertFailed()
+
+	client.AssertDatabaseMissing("users", db.Values{"email": "customer@example.test"})
 }
 
 func TestThePruneCommandDeletesOnlyOldReadNotifications(t *testing.T) {

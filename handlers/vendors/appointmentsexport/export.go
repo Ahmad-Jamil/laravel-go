@@ -25,10 +25,7 @@ var header = []string{"Date", "Start", "End", "Customer", "Service", "Status", "
 //
 // The vendor's appointments that start in the range, as a spreadsheet, in the vendor's own timezone.
 func Show(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	period, err := r.Query[dashboard.Period]()
 	if err != nil {

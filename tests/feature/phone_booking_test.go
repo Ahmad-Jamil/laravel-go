@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -74,9 +75,40 @@ func TestThePhoneFindsTheUserWhoseProfileHasIt(t *testing.T) {
 		t.Fatalf("candidates = %+v, want Maria", found.Candidates)
 	}
 	got := found.Candidates[0]
-	if got.Kind != "user" || got.UserID == nil || *got.UserID != maria.ID || got.Name != "Maria K." || got.Phone != "•••••••678" {
-		t.Errorf("candidate = %+v, want Maria masked", got)
+	if got.Kind != "user" || got.UserID == nil || *got.UserID != maria.ID || got.Name != "" || got.Phone != "•••••••678" {
+		t.Errorf("candidate = %+v, want Maria found without her name, as she has never booked here", got)
 	}
+}
+
+func TestTheLookupNamesOnlyUsersTheVendorHasMet(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	maria := callerWithPhone(t, client, vendor, callerPhone, func(u *models.User) { u.Name = "Maria Kostopoulou" })
+	bookedFor(t, client, vendor, maria, slotA)
+
+	found := client.ActingAs(&owner).Get(lookupURL(vendor, "phone="+callerPhone)).AssertOK().JSON[candidates]()
+
+	if len(found.Candidates) != 1 || found.Candidates[0].Name != "Maria K." {
+		t.Fatalf("candidates = %+v, want Maria masked", found.Candidates)
+	}
+}
+
+func TestTheLookupHasADailyLimit(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	browser := client.ActingAs(&owner)
+	path := lookupURL(vendor, "phone="+callerPhone)
+
+	for i := range 100 {
+		if i%20 == 0 {
+			client.TravelTo(mondayMorning.Add(time.Duration(i) * time.Minute))
+		}
+		browser.Get(path).AssertOK()
+	}
+
+	browser.Get(path).AssertStatus(http.StatusTooManyRequests)
 }
 
 func TestTheLookupNeverShowsMoreThanItShould(t *testing.T) {
@@ -367,17 +399,25 @@ func TestAVendorCannotBlockSomeoneWithAppointmentsTheyNeverConfirmed(t *testing.
 
 func TestNoShowsTheCustomerConfirmedDoCountTowardBlocking(t *testing.T) {
 	client := tests.New(t)
+	// Two vendors report the no-shows: one vendor alone cannot block anyone.
 	vendor := availableVendor(t, client)
-	owner := vendorOwner(t, client, vendor)
+	other := availableVendor(t, client)
+	if err := model.Update(client.Context(), &other, db.Values{"country_id": vendor.CountryID}); err != nil {
+		t.Fatal(err)
+	}
 	maria := callerWithPhone(t, client, vendor, callerPhone)
-	browser := client.ActingAs(&owner)
+	slots := []struct {
+		vendor models.Vendor
+		at     string
+	}{{vendor, slotA}, {vendor, slotB}, {other, "2027-03-08T08:00:00Z"}}
 
-	for _, slot := range []string{slotA, slotB, "2027-03-08T08:00:00Z"} {
-		browser.Post("/vendor/appointments", phoneBooking(vendor, url.Values{"user_id": {strconv.FormatInt(maria.ID, 10)}, "starts_at": {slot}})).
+	for _, slot := range slots {
+		owner := vendorOwner(t, client, slot.vendor)
+		client.ActingAs(&owner).Post("/vendor/appointments", phoneBooking(slot.vendor, url.Values{"user_id": {strconv.FormatInt(maria.ID, 10)}, "starts_at": {slot.at}})).
 			AssertRedirect("/appointments?tab=with-me")
 	}
 
-	appointments, err := model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID).OrderBy("id").Get(client.Context())
+	appointments, err := model.Query[models.Appointment]().WhereEq("user_id", maria.ID).OrderBy("id").Get(client.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,8 +426,9 @@ func TestNoShowsTheCustomerConfirmedDoCountTowardBlocking(t *testing.T) {
 	}
 
 	client.TravelTo(slotAStart.Add(4 * time.Hour))
-	for _, appointment := range appointments {
-		browser.Put(outcomeURL(appointment), url.Values{"outcome": {"no_show"}}).AssertRedirect("/appointments?tab=with-me")
+	for i, appointment := range appointments {
+		owner := vendorOwner(t, client, slots[i].vendor)
+		client.ActingAs(&owner).Put(outcomeURL(appointment), url.Values{"outcome": {"no_show"}}).AssertRedirect("/appointments?tab=with-me")
 	}
 
 	blocked, err := model.Find[models.User](client.Context(), maria.ID)

@@ -361,6 +361,7 @@ export function Row({
 export default function AppointmentList({
     upcoming,
     past,
+    more_upcoming = false,
     canReschedule,
     canClose = false,
     customer = false,
@@ -368,6 +369,8 @@ export default function AppointmentList({
 }: {
     upcoming: AppointmentItem[];
     past: AppointmentItem[];
+    /** More upcoming appointments exist than the list shows. */
+    more_upcoming?: boolean;
     canReschedule: boolean;
     /** Show the vendor's "Needs an outcome" appointments, with their Done and Not shown up buttons. */
     canClose?: boolean;
@@ -402,6 +405,11 @@ export default function AppointmentList({
                             <Row key={item.id} item={item} canReschedule={canReschedule} customer={customer} upcoming />
                         ))}
                     </ul>
+                    {more_upcoming && (
+                        <p className="mt-3 text-sm text-muted">
+                            {t('Only the first :count upcoming appointments are listed.', { count: upcoming.length })}
+                        </p>
+                    )}
                 </section>
             )}
 

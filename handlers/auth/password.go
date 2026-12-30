@@ -4,6 +4,7 @@ import (
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/hash"
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -43,7 +44,7 @@ func SendResetLink(r *web.Request) *web.Response {
 	inertia.Flash(
 		r,
 		"status",
-		"If that email has an account, we've sent it a password reset link.",
+		lang.Get(r, "If that email has an account, we've sent it a password reset link."),
 	)
 
 	return web.Back()
@@ -93,13 +94,11 @@ func ShowResetPassword(r *web.Request) *web.Response {
 
 // POST /reset-password
 func ResetPassword(r *web.Request) *web.Response {
-	// 1. Validate submitted data
 	form, err := r.Validate[NewPasswordForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	// 2. Validate the token and update the password
 	user, err := laravelauth.ResetPassword[models.User](
 		r,
 		form.Email,
@@ -110,14 +109,11 @@ func ResetPassword(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// 3. Log the user in
 	if err := laravelauth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}
 
-	// 4. Record this login in the login history
 	recordLogin(r, user.ID)
 
-	// 5. Redirect to home
 	return laravelauth.RedirectIntendedRoute("home")
 }

@@ -142,13 +142,24 @@ func (v Vendor) MailAddress() mail.Address {
 	return mail.Address{Name: v.Name, Email: v.Email}
 }
 
-// VendorFor returns the user's vendor with its relationships loaded, or nil
-// when the user has not registered one.
+// VendorFor returns the user's vendor without its relationships, or nil when the user has not registered
+// one. Pages that show the category, country, languages or services use VendorWithRelations.
 func VendorFor(ctx context.Context, userID int64) (*Vendor, error) {
-	vendor, err := model.Query[Vendor]().
-		WhereEq("user_id", userID).
-		With("category", "country", "languages", "services").
-		First(ctx)
+	return findVendorFor(ctx, userID, false)
+}
+
+// VendorWithRelations is VendorFor with the category, country, languages and services loaded.
+func VendorWithRelations(ctx context.Context, userID int64) (*Vendor, error) {
+	return findVendorFor(ctx, userID, true)
+}
+
+func findVendorFor(ctx context.Context, userID int64, relations bool) (*Vendor, error) {
+	query := model.Query[Vendor]().WhereEq("user_id", userID)
+	if relations {
+		query = query.With("category", "country", "languages", "services")
+	}
+
+	vendor, err := query.First(ctx)
 	if db.IsNotFound(err) {
 		return nil, nil
 	}
@@ -157,6 +168,21 @@ func VendorFor(ctx context.Context, userID int64) (*Vendor, error) {
 	}
 
 	return &vendor, nil
+}
+
+type currentVendorKey struct{}
+
+// ContextWithVendor makes the vendor the one CurrentVendor returns, so a request loads its owner's vendor once.
+func ContextWithVendor(ctx context.Context, vendor *Vendor) context.Context {
+	return context.WithValue(ctx, currentVendorKey{}, vendor)
+}
+
+// CurrentVendor is the signed-in owner's vendor that the vendors.RequireActive middleware loaded, or nil
+// outside the routes it guards.
+func CurrentVendor(ctx context.Context) *Vendor {
+	vendor, _ := ctx.Value(currentVendorKey{}).(*Vendor)
+
+	return vendor
 }
 
 // ServiceInput is one service as the vendor edits it. A nil ID is a new service.
@@ -341,6 +367,11 @@ func VisibleVendors(viewer *User) *model.Builder[Vendor] {
 	return query.WhereGroup(func(q *model.Builder[Vendor]) *model.Builder[Vendor] {
 		return q.WhereEq("country_id", *viewer.CountryID).OrWhereEq("user_id", viewer.ID)
 	})
+}
+
+// Horizon is the latest moment customers can book, BookingHorizonDays after now.
+func (v Vendor) Horizon(now time.Time) time.Time {
+	return now.AddDate(0, 0, v.BookingHorizonDays)
 }
 
 // Rating is the average rating of the vendor's reviews, or 0 without any.

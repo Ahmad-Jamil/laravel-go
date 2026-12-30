@@ -161,6 +161,11 @@ export default function Availability({ availability, days_off, time_off }: Avail
                         )}
                     >
                         <Wide>
+                            {form.errors.hours && (
+                                <p role="alert" className="mb-3 text-sm font-semibold text-danger">
+                                    {form.errors.hours}
+                                </p>
+                            )}
                             <ul className="space-y-3">
                                 {weekOrder.map((weekday) => {
                                     const day = form.data.hours.find((d) => d.weekday === weekday)!;

@@ -56,19 +56,16 @@ func (f *SignUp) Rules() validation.Rules {
 
 // POST /register
 func Store(r *web.Request) *web.Response {
-	// 1. Validate submitted data
 	form, err := r.Validate[SignUp]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	// 2. Hash password
 	hashed, err := hash.Make(r, form.Password)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	// 3. Create user
 	user := models.User{
 		Name:      form.Name,
 		Email:     form.Email,
@@ -80,16 +77,13 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// 4. Log in the new user
 	if err := laravelauth.Login(r, &user, false); err != nil {
 		return web.Fail(err)
 	}
 
-	// 5. Send verification email
 	if err := laravelauth.SendVerificationLink(r, &user); err != nil {
 		return web.Fail(err)
 	}
 
-	// 6. Ask the user to check their inbox
 	return web.RedirectRoute("verification.notice")
 }

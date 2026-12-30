@@ -40,10 +40,7 @@ type Hours struct {
 // The vendor's booked appointments in a range of days, with what the grid needs to draw
 // them: the zone the days are in, the slot length, the weekly hours and the days off.
 func Index(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	days, err := r.Query[Range]()
 	if err != nil {

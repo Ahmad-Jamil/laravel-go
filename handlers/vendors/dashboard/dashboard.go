@@ -64,10 +64,7 @@ func (q Period) Bounds(r *web.Request, vendor *models.Vendor) (from, to time.Tim
 
 // GET /vendor/dashboard
 func Index(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	period, err := r.Query[Period]()
 	if err != nil {

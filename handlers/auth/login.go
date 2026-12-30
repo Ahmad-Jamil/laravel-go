@@ -1,8 +1,8 @@
 package auth
 
 import (
+	"go.laravel.com/date"
 	"log/slog"
-	"time"
 
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/inertia"
@@ -37,13 +37,11 @@ func (f *LoginForm) Rules() validation.Rules {
 
 // POST /login
 func StoreLogin(r *web.Request) *web.Response {
-	// 1. Validate submitted data
 	form, err := r.Validate[LoginForm]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	// 2. Authenticate user
 	err = laravelauth.AttemptThrottled(
 		r,
 		form.Email,
@@ -55,7 +53,6 @@ func StoreLogin(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// 3. Retrieve authenticated user
 	user := r.User[models.User]()
 
 	if user.BlockedAt != nil {
@@ -66,11 +63,8 @@ func StoreLogin(r *web.Request) *web.Response {
 		return web.Invalid("email", lang.Get(r, models.BlockedMessage))
 	}
 
-	// 4. Record login history
 	recordLogin(r, user.ID)
 
-	// 5. Return to the page they came from, such as a verification link they
-	// opened while signed out. Unverified users otherwise go to the notice page.
 	if user.EmailVerifiedAt == nil {
 		return laravelauth.RedirectIntendedRoute("verification.notice")
 	}
@@ -83,7 +77,7 @@ func StoreLogin(r *web.Request) *web.Response {
 func recordLogin(r *web.Request, userID int64) {
 	login := models.UserLastLogin{
 		UserID:        userID,
-		LastLoginAt:   time.Now().UTC(),
+		LastLoginAt:   date.Now(r).UTC(),
 		LoginPlatform: "web",
 		IPAddress:     optionalString(r.IP()),
 		UserAgent:     optionalString(r.Header.Get("User-Agent")),
@@ -105,14 +99,11 @@ func optionalString(value string) *string {
 
 // POST /logout
 func Logout(r *web.Request) *web.Response {
-	// 1. Log out the authenticated user
 	if err := laravelauth.Logout(r); err != nil {
 		return web.Fail(err)
 	}
 
-	// 2. Clear Inertia's browser history
 	inertia.ClearHistory(r)
 
-	// 3. Redirect to login
 	return web.RedirectRoute("login")
 }

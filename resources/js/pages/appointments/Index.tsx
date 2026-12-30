@@ -9,7 +9,7 @@ import AppLayout from '../../layouts/AppLayout';
 import { needsOutcome, type AppointmentItem } from '../../lib/appointments';
 import { useTranslate } from '../../lib/i18n';
 
-type Section = { upcoming: AppointmentItem[]; past: AppointmentItem[] };
+type Section = { upcoming: AppointmentItem[]; past: AppointmentItem[]; more_upcoming: boolean };
 
 type IndexProps = {
     booked_by_me: Section;

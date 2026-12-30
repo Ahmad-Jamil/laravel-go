@@ -66,7 +66,11 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	if r.PathValue("action") == actions.EmailLinkConfirm {
-		if err := actions.ConfirmAppointment(r, &appointment); err != nil {
+		err := actions.ConfirmAppointment(r, &appointment)
+		if errors.Is(err, actions.ErrNotBooked) {
+			return back
+		}
+		if err != nil {
 			return web.Fail(err)
 		}
 
