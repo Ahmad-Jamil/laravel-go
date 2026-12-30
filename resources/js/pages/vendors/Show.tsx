@@ -19,6 +19,7 @@ type PublicVendor = VendorCard & {
     services: string[];
     bookable_services: BookableService[];
     booking_enabled: boolean;
+    paused: boolean;
     timezone: string | null;
     is_own: boolean;
     is_favourite: boolean;
@@ -422,6 +423,12 @@ export default function Show({ vendor }: { vendor: PublicVendor }) {
             </Link>
 
             {status && <Notice className="mt-6">{status}</Notice>}
+
+            {vendor.paused && (
+                <Notice tone="warning" className="mt-6">
+                    {t('This business is paused and is not taking bookings.')}
+                </Notice>
+            )}
 
             <header className="mt-6 flex flex-wrap items-center gap-5 border-b-2 border-ink pb-6">
                 <Avatar src={vendor.logo_url} name={vendor.name} size="lg" shape="square" />

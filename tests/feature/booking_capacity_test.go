@@ -356,7 +356,7 @@ func TestLoweringCapacityKeepsExistingBookings(t *testing.T) {
 	first := mustBook(t, client, vendor, slotA)
 	second := mustBook(t, client, vendor, slotA)
 
-	client.ActingAs(&owner).Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "capacity": {"1"}}).
+	client.ActingAs(&owner).Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "listed": {"1"}, "capacity": {"1"}}).
 		AssertRedirect("/vendor/settings").
 		AssertSessionHas("status", "Settings saved. Upcoming appointments already take 2 at the same time. They stay booked: only new bookings see the new number.")
 
@@ -384,9 +384,9 @@ func TestCapacityIsValidated(t *testing.T) {
 	browser := client.ActingAs(&owner)
 
 	for _, value := range []string{"0", "21", "two"} {
-		browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "capacity": {value}}).AssertInvalid("capacity")
+		browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "listed": {"1"}, "capacity": {value}}).AssertInvalid("capacity")
 	}
-	browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "capacity": {"20"}}).AssertRedirect("/vendor/settings")
+	browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "listed": {"1"}, "capacity": {"20"}}).AssertRedirect("/vendor/settings")
 	browser.Get("/vendor/settings").AssertProp("settings.capacity", float64(20))
 }
 

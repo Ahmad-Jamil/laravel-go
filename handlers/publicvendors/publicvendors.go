@@ -99,7 +99,7 @@ func Index(r *web.Request) *web.Response {
 }
 
 func search(ctx context.Context, viewer *models.User, filters Filters) (*model.Builder[models.Vendor], error) {
-	query := models.VisibleVendors(viewer)
+	query := models.ListedVendors(viewer)
 
 	if filters.Q != nil {
 		query = query.WhereLike("name", "%"+models.EscapeLike(*filters.Q)+"%", false)
@@ -137,7 +137,7 @@ func search(ctx context.Context, viewer *models.User, filters Filters) (*model.B
 // as stored by the last refresh. A date is compared per timezone, so a vendor in Tokyo and one in
 // New York are each judged by their own calendar.
 func freeSoon(ctx context.Context, query *model.Builder[models.Vendor], within string) (*model.Builder[models.Vendor], error) {
-	zones, err := models.ActiveVendors().WhereNotNull("timezone").Distinct().Pluck[string](ctx, "timezone")
+	zones, err := models.ListedVendors(nil).WhereNotNull("timezone").Distinct().Pluck[string](ctx, "timezone")
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +201,7 @@ type Page struct {
 	// BookableServices are the active services with their length and price, in the order the vendor added them.
 	BookableServices []BookableService `json:"bookable_services"`
 	BookingEnabled   bool              `json:"booking_enabled"`
+	Paused           bool              `json:"paused"`
 	Timezone         *string           `json:"timezone"`
 	IsOwn            bool              `json:"is_own"`
 	IsFavourite      bool              `json:"is_favourite"`
@@ -356,6 +357,7 @@ func pageOf(r *web.Request, vendor models.Vendor) Page {
 		Card:           CardOf(r, vendor),
 		Description:    vendor.Description,
 		BookingEnabled: vendor.BookingEnabled,
+		Paused:         vendor.Paused(),
 		Timezone:       vendor.Timezone,
 		IsOwn:          isOwn(r, vendor),
 		HasContact:     vendor.ShowContact,

@@ -39,10 +39,12 @@ func Edit(r *web.Request) *web.Response {
 
 	return inertia.Render("vendor/Settings", inertia.Props{
 		// Empty when the calendar feed is off.
-		"ical_url": icalURL,
+		"ical_url":  icalURL,
+		"paused_at": vendor.PausedAt,
 		"settings": map[string]any{
 			"show_contact":     vendor.ShowContact,
 			"booking_enabled":  vendor.BookingEnabled,
+			"listed":           vendor.Listed,
 			"notify_by":        vendor.NotifyBy,
 			"sms_phone_source": vendor.SMSPhoneSource,
 
@@ -73,6 +75,7 @@ func Edit(r *web.Request) *web.Response {
 type UpdateSettings struct {
 	ShowContact    bool    `json:"show_contact"`
 	BookingEnabled bool    `json:"booking_enabled"`
+	Listed         bool    `json:"listed"`
 	NotifyBy       *string `json:"notify_by"`
 	SMSPhoneSource *string `json:"sms_phone_source"`
 
@@ -116,6 +119,12 @@ func Update(r *web.Request) *web.Response {
 
 	vendor := models.CurrentVendor(r)
 
+	// A paused vendor turns bookings and listing back on by resuming, not here.
+	if vendor.Paused() {
+		form.BookingEnabled = false
+		form.Listed = false
+	}
+
 	wasApproving := vendor.RequiresApproval
 
 	// The vendor stays as stored, so the update below sees what changed.
@@ -140,6 +149,7 @@ func Update(r *web.Request) *web.Response {
 	values := db.Values{
 		"show_contact":      form.ShowContact,
 		"booking_enabled":   form.BookingEnabled,
+		"listed":            form.Listed,
 		"requires_approval": form.RequiresApproval,
 		"notify_by":         chosen.NotifyBy,
 		"sms_phone_source":  chosen.SMSPhoneSource,
