@@ -408,6 +408,8 @@
     "Search": "بحث",
     "Search by name": "ابحث بالاسم",
     "See all": "عرض الكل",
+    "No countries found": "لم يتم العثور على دول",
+    "Days left unticked are days off every week. Hours set on Monday are applied to every ticked day; change any other day to override just that day.": "الأيام غير المحددة هي أيام عطلة أسبوعية. الساعات التي تضبطها يوم الاثنين تُطبَّق على كل الأيام المحددة؛ عدّل أي يوم آخر لتغيير ذلك اليوم فقط.",
     "Select a category": "اختر فئة",
     "Select a country": "اختر دولة",
     "Select your country": "اختر دولتك",

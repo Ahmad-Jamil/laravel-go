@@ -1,6 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import type { SyntheticEvent } from 'react';
 
+import CountrySelect from '../../components/CountrySelect';
 import { Button, Field, inputClass, TextLink } from '../../components/ui';
 import AuthLayout from '../../layouts/AuthLayout';
 import { useTranslate } from '../../lib/i18n';
@@ -68,21 +69,13 @@ export default function Register({ countries }: RegisterProps) {
                 </Field>
 
                 <Field label={t('Country')} htmlFor="country_id" error={errors.country_id}>
-                    <select
+                    <CountrySelect
                         id="country_id"
+                        countries={countries}
                         value={data.country_id}
-                        onChange={(e) => setData('country_id', e.target.value)}
-                        className={inputClass}
+                        onChange={(value) => setData('country_id', value)}
                         required
-                    >
-                        <option value="">{t('Select your country')}</option>
-
-                        {countries.map((country) => (
-                            <option key={country.id} value={country.id}>
-                                {country.country_name} ({country.country_code})
-                            </option>
-                        ))}
-                    </select>
+                    />
                 </Field>
 
                 <Field label={t('Password')} htmlFor="password" error={errors.password}>

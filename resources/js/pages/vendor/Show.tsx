@@ -29,24 +29,40 @@ function Row({ label, value }: { label: string; value: string | null | undefined
     );
 }
 
-function MenuLink({ href, label }: { href: string; label: string }) {
+const menuIcons = {
+    dashboard: 'M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z',
+    services: 'M4 7h16M4 12h16M4 17h10',
+    availability: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+    appointments: 'M7 3v4m10-4v4M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z',
+    customers:
+        'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.500V20m16 0v-1.500a3.5 3.5 0 0 0-2.5-3.350M15 4.200a3.5 3.5 0 0 1 0 6.600M13 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z',
+    reviews: 'm12 3 2.7 5.5 6 .9-4.4 4.2 1 6-5.3-2.800L6.7 19.600l1-6L3.3 9.400l6-.9L12 3Z',
+    settings:
+        'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm7.4-2a7.5 7.5 0 0 0 0-2l2-1.5-2-3.4-2.3.9a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.500a7.5 7.5 0 0 0-1.7 1l-2.3-.9-2 3.4 2 1.500a7.5 7.5 0 0 0 0 2l-2 1.5 2 3.4 2.3-.9c.5.4 1.1.7 1.7 1L11 21h4l.4-2.500c.6-.3 1.2-.6 1.7-1l2.3.9 2-3.4-2-1.500Z',
+} as const;
+
+function MenuLink({ href, label, icon }: { href: string; label: string; icon: keyof typeof menuIcons }) {
     return (
         <li>
             <Link
                 href={href}
-                className="flex items-center justify-between gap-3 border-b border-line py-4 font-display text-xl font-bold hover:text-lapis"
+                className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-base font-semibold text-ink transition-colors hover:bg-lapis/10 hover:text-lapis focus-visible:outline-2 focus-visible:outline-lapis"
             >
-                {label}
-                <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0 rtl:-scale-x-100">
+                <svg
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    className="size-5 shrink-0 text-muted group-hover:text-lapis"
+                >
                     <path
-                        d="m9 5 7 7-7 7"
+                        d={menuIcons[icon]}
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth="2.2"
+                        strokeWidth="1.8"
                         strokeLinecap="round"
                         strokeLinejoin="round"
                     />
                 </svg>
+                {label}
             </Link>
         </li>
     );
@@ -165,7 +181,26 @@ export default function Show({ vendor, logo_url, upcoming, upcoming_total }: Sho
                     </header>
 
                     {vendor.status === 'active' && (
-                        <div className="mt-8 grid items-start gap-10 lg:grid-cols-[1fr_18rem]">
+                        <div className="mt-8 grid items-start gap-10 lg:grid-cols-[16rem_1fr]">
+                            <nav
+                                aria-label={t('Vendor')}
+                                className="rounded-2xl border border-line bg-white p-2 lg:sticky lg:top-6"
+                            >
+                                <ul className="grid grid-cols-2 gap-1 lg:grid-cols-1">
+                                    <MenuLink href="/vendor/dashboard" icon="dashboard" label={t('Dashboard')} />
+                                    <MenuLink href="/vendor/services" icon="services" label={t('Services')} />
+                                    <MenuLink
+                                        href="/vendor/availability"
+                                        icon="availability"
+                                        label={t('Availability')}
+                                    />
+                                    <MenuLink href="/appointments" icon="appointments" label={t('Appointments')} />
+                                    <MenuLink href="/vendor/customers" icon="customers" label={t('Customers')} />
+                                    <MenuLink href="/vendor/reviews" icon="reviews" label={t('Reviews')} />
+                                    <MenuLink href="/vendor/settings" icon="settings" label={t('Settings')} />
+                                </ul>
+                            </nav>
+
                             <section aria-labelledby="upcoming-bookings">
                                 <div className="flex items-baseline justify-between gap-4 border-b border-line pb-2">
                                     <h2 id="upcoming-bookings" className="font-display text-2xl font-bold">
@@ -192,18 +227,6 @@ export default function Show({ vendor, logo_url, upcoming, upcoming_total }: Sho
                                     </ul>
                                 )}
                             </section>
-
-                            <nav aria-label={t('Vendor')}>
-                                <ul className="border-t border-line">
-                                    <MenuLink href="/vendor/dashboard" label={t('Dashboard')} />
-                                    <MenuLink href="/vendor/services" label={t('Services')} />
-                                    <MenuLink href="/vendor/availability" label={t('Availability')} />
-                                    <MenuLink href="/appointments" label={t('Appointments')} />
-                                    <MenuLink href="/vendor/customers" label={t('Customers')} />
-                                    <MenuLink href="/vendor/reviews" label={t('Reviews')} />
-                                    <MenuLink href="/vendor/settings" label={t('Settings')} />
-                                </ul>
-                            </nav>
                         </div>
                     )}
 

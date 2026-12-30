@@ -1,3 +1,4 @@
+import CountrySelect from '../../components/CountrySelect';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, SyntheticEvent } from 'react';
@@ -278,20 +279,13 @@ export default function Edit({ user, profile, picture_url, countries, languages,
                     <TabPanel id="contact" active={tab}>
                         <FormSection title={t('Contact')}>
                             <Field label={t('Country')} htmlFor="country_id" error={errors.country_id}>
-                                <select
+                                <CountrySelect
                                     id="country_id"
+                                    countries={countries}
                                     value={form.data.country_id}
-                                    onChange={(e) => form.setData('country_id', e.target.value)}
-                                    className={inputClass}
+                                    onChange={(value) => form.setData('country_id', value)}
                                     required
-                                >
-                                    <option value="">{t('Select your country')}</option>
-                                    {countries.map((country) => (
-                                        <option key={country.id} value={country.id}>
-                                            {country.country_name} ({country.country_code})
-                                        </option>
-                                    ))}
-                                </select>
+                                />
                             </Field>
 
                             <Field label={t('Phone number')} htmlFor="phone" error={errors.phone}>
