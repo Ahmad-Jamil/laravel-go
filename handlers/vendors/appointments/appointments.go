@@ -43,10 +43,7 @@ func (f *Form) Rules() validation.Rules {
 
 // GET /vendor/appointments/create
 func Create(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	countries, err := model.Query[models.Country]().OrderBy("country_name").Get(r)
 	if err != nil {
@@ -73,10 +70,7 @@ func Create(r *web.Request) *web.Response {
 
 // POST /vendor/appointments
 func Store(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	form, err := r.Validate[Form]()
 	if err != nil {

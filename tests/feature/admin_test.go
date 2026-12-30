@@ -3,12 +3,18 @@ package feature_test
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
+	"go.laravel.com/mailtest"
+	"go.laravel.com/model"
 
 	"app/database/factories"
+	"app/mails"
 	"app/models"
 	"app/tests"
 )
@@ -151,4 +157,67 @@ func TestACategoryInUseCannotBeDeleted(t *testing.T) {
 		AssertInvalid("category")
 
 	client.AssertDatabaseHas("categories", db.Values{"id": vendor.CategoryID})
+}
+
+func TestDisablingAVendorCancelsItsUpcomingAppointmentsAndTellsCustomers(t *testing.T) {
+	client := tests.New(t)
+	vendor := approvingVendor(t, client)
+	boss := admin(client)
+	requester, request := requested(t, client, vendor, slotA)
+
+	if err := model.Update(client.Context(), &vendor, db.Values{"requires_approval": false}); err != nil {
+		t.Fatal(err)
+	}
+	booker := client.Create(factories.User)
+	booked := bookedFor(t, client, vendor, booker, slotB)
+	emails := mailtest.New(client)
+
+	client.ActingAs(&boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{}).
+		AssertRedirect("/admin/vendors")
+
+	for _, appointment := range []models.Appointment{request, booked} {
+		client.AssertDatabaseHas("appointments", db.Values{"id": appointment.ID, "status": "cancelled", "cancelled_by": "vendor"})
+	}
+	for _, customer := range []models.User{requester, booker} {
+		if got := typesOf(notificationsOf(t, client, customer)); !slices.Contains(got, models.NotificationCancelled) {
+			t.Errorf("notifications of %s = %v, want a cancellation", customer.Email, got)
+		}
+		emails.AssertQueued(func(m mails.AppointmentNotice, email mail.QueuedEmail) bool {
+			return email.HasTo(customer.Email) && m.Heading == "Appointment cancelled"
+		})
+	}
+}
+
+func TestDisabledVendorsCannotAnswerRequestsOrCloseAppointments(t *testing.T) {
+	client := tests.New(t)
+	vendor := approvingVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	_, request := requested(t, client, vendor, slotA)
+
+	if err := model.Update(client.Context(), &vendor, db.Values{"requires_approval": false}); err != nil {
+		t.Fatal(err)
+	}
+	started := bookedFor(t, client, vendor, client.Create(factories.User), slotB)
+	client.TravelTo(slotAStart.Add(3 * time.Hour))
+	if err := model.Update(client.Context(), &vendor, db.Values{"status": models.VendorStatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&owner).Put(approvalURL(request), url.Values{"decision": {"accept"}}).AssertRedirect("/vendor")
+	client.ActingAs(&owner).Put(outcomeURL(started), url.Values{"outcome": {"completed"}}).AssertRedirect("/vendor")
+
+	client.AssertDatabaseHas("appointments", db.Values{"id": request.ID, "status": "pending"})
+	client.AssertDatabaseHas("appointments", db.Values{"id": started.ID, "status": "booked"})
+}
+
+func TestDisablingKeepsStartedAppointments(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	boss := admin(client)
+	started := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	client.TravelTo(slotAStart.Add(time.Hour))
+
+	client.ActingAs(&boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{})
+
+	client.AssertDatabaseHas("appointments", db.Values{"id": started.ID, "status": "booked"})
 }

@@ -1,7 +1,9 @@
 import { Head, Link, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import HeroArt from '../components/HeroArt';
 import SearchForm from '../components/SearchForm';
+import { TabList, TabPanel } from '../components/Tabs';
 import { Avatar, buttonClass } from '../components/ui';
 import AppLayout from '../layouts/AppLayout';
 import { momentPart } from '../lib/appointments';
@@ -15,6 +17,19 @@ type User = {
     email: string;
 };
 
+type Overview = {
+    users: number;
+    vendors: number;
+    categories: {
+        id: number;
+        name: string;
+        vendors: number;
+        reviews: number;
+        rating: number;
+        areas: { name: string; vendors: number }[];
+    }[];
+};
+
 type HomeProps = {
     user: User | null;
     categories: { id: number; name: string; vendors: Card[] }[];
@@ -22,6 +37,7 @@ type HomeProps = {
     next: AppointmentItem | null;
     has_vendor: boolean;
     category_names: string[];
+    overview: Overview;
 };
 
 /** One entry in the directory: the name leads, like a headword. */
@@ -229,7 +245,132 @@ function CategoryChips({ categories }: { categories: HomeProps['categories'] }) 
     );
 }
 
-export default function Home({ user, categories, category_names, my_area, next, has_vendor }: HomeProps) {
+/** Headline numbers for the platform, then one tab per category with that category's statistics. */
+function PlatformOverview({ overview }: { overview: Overview }) {
+    const t = useTranslate();
+    const { locale } = usePage<{ locale: string }>().props;
+    const [active, setActive] = useState(String(overview.categories[0]?.id ?? ''));
+    const number = new Intl.NumberFormat(locale);
+    const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
+    const decimal = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+    const headline = [
+        { label: t('Active users'), value: overview.users },
+        { label: t('Vendors'), value: overview.vendors },
+        { label: t('Categories'), value: overview.categories.length },
+    ];
+
+    return (
+        <section className="mt-16" aria-labelledby="platform-overview">
+            <h2 id="platform-overview" className="font-display text-3xl font-bold sm:text-4xl">
+                {t('Our community in numbers')}
+            </h2>
+
+            <dl className="mt-8 grid gap-4 sm:grid-cols-3">
+                {headline.map((item, index) => (
+                    <div
+                        key={item.label}
+                        className={`rounded-2xl border p-6 ${
+                            index === 0 ? 'border-lapis-dark bg-lapis-dark text-white' : 'border-line bg-white'
+                        }`}
+                    >
+                        <dt className={`text-sm font-semibold ${index === 0 ? 'text-white/80' : 'text-muted'}`}>
+                            {item.label}
+                        </dt>
+                        <dd className="mt-1 font-display text-5xl font-bold leading-none tabular-nums">
+                            {number.format(item.value)}
+                        </dd>
+                    </div>
+                ))}
+            </dl>
+
+            {overview.categories.length > 0 && (
+                <div className="mt-8 overflow-hidden rounded-2xl border border-line bg-white">
+                    <div className="px-4 pt-2 sm:px-6">
+                        <TabList
+                            label={t('Vendors by category')}
+                            active={active}
+                            onChange={setActive}
+                            tabs={overview.categories.map((c) => ({ id: String(c.id), label: t(c.name) }))}
+                        />
+                    </div>
+
+                    {overview.categories.map((category) => {
+                        const share = overview.vendors > 0 ? category.vendors / overview.vendors : 0;
+                        const most = Math.max(1, ...category.areas.map((a) => a.vendors));
+                        const figures = [
+                            { label: t('Vendors'), value: number.format(category.vendors) },
+                            {
+                                label: t('Share of all vendors'),
+                                value: percent.format(share),
+                            },
+                            {
+                                label: t('Average rating'),
+                                value: category.reviews > 0 ? `${decimal.format(category.rating)} / 5` : '—',
+                            },
+                            { label: t('Reviews'), value: number.format(category.reviews) },
+                        ];
+
+                        return (
+                            <TabPanel key={category.id} id={String(category.id)} active={active}>
+                                <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                                    <dl className="grid grid-cols-2 gap-x-6 gap-y-6">
+                                        {figures.map((figure) => (
+                                            <div key={figure.label} className="border-t-2 border-ink pt-3">
+                                                <dt className="text-sm font-semibold text-muted">{figure.label}</dt>
+                                                <dd className="mt-1 font-display text-4xl font-bold leading-none tabular-nums">
+                                                    {figure.value}
+                                                </dd>
+                                            </div>
+                                        ))}
+                                    </dl>
+
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-muted">{t('Busiest cities')}</h3>
+                                        {category.areas.length === 0 ? (
+                                            <p className="mt-3 text-base text-muted">{t('No vendors yet.')}</p>
+                                        ) : (
+                                            <ul className="mt-3 space-y-3">
+                                                {category.areas.map((area) => (
+                                                    <li key={area.name}>
+                                                        <span className="flex items-baseline justify-between gap-3 text-base">
+                                                            <span className="truncate font-semibold">{area.name}</span>
+                                                            <span className="font-semibold tabular-nums">
+                                                                {number.format(area.vendors)}
+                                                            </span>
+                                                        </span>
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="mt-1.5 block h-2 overflow-hidden rounded-full bg-edge/50"
+                                                        >
+                                                            <span
+                                                                className="block h-full rounded-full bg-lapis"
+                                                                style={{ width: `${(area.vendors / most) * 100}%` }}
+                                                            />
+                                                        </span>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        )}
+
+                                        <Link
+                                            href={`/vendors?category=${category.id}`}
+                                            className="mt-6 inline-block text-base font-semibold text-lapis underline underline-offset-4"
+                                        >
+                                            {t('Browse :category', { category: t(category.name) })}
+                                        </Link>
+                                    </div>
+                                </div>
+                            </TabPanel>
+                        );
+                    })}
+                </div>
+            )}
+        </section>
+    );
+}
+
+export default function Home({ user, categories, category_names, overview, my_area, next, has_vendor }: HomeProps) {
     const t = useTranslate();
     const { name, locale } = usePage<{ name: string; locale: string }>().props;
     const supported = new Intl.ListFormat(locale, { type: 'conjunction' }).format(
@@ -283,6 +424,8 @@ export default function Home({ user, categories, category_names, my_area, next, 
                     <HeroArt className="mx-auto hidden w-full max-w-xs md:block md:max-w-none" />
                 </section>
             )}
+
+            <PlatformOverview overview={overview} />
 
             {!user && <HowBookingWorks />}
 

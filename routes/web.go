@@ -67,7 +67,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", home.Show).Name("home")
 	route.Get("/vendors", publicvendors.Index).Name("vendors.index")
 	route.Get("/vendors/{id}", publicvendors.Show).Name("vendors.show")
-	route.Get("/vendors/{id}/slots", vendorslots.Index).Name("vendors.slots.index")
+	route.Get("/vendors/{id}/slots", vendorslots.Index).Name("vendors.slots.index").Middleware(
+		middleware.Throttle{Limit: rate.PerMinute(60), Bucket: "vendor-slots"},
+	)
 	route.Get("/ical/{file}", icalfeed.Show).Name("ical.show").Middleware(
 		middleware.Throttle{Limit: rate.PerMinute(30), Bucket: "ical-feed"},
 	)
@@ -136,8 +138,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/appointments/{id}", appointments.Update).Name("appointments.update")
 		route.Delete("/appointments/{id}", appointments.Destroy).Name("appointments.destroy")
 		route.Put("/appointments/{id}/confirmation", confirmation.Update).Name("appointments.confirmation.update")
-		route.Put("/appointments/{id}/approval", approval.Update).Name("appointments.approval.update")
-		route.Put("/appointments/{id}/outcome", outcome.Update).Name("appointments.outcome.update")
 		route.Get("/appointments/{id}/review", review.Create).Name("appointments.review.create")
 		route.Post("/appointments/{id}/review", review.Store).Name("appointments.review.store").Middleware(
 			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "appointment-review"},
@@ -160,6 +160,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/vendor/update", vendors.Update).Name("vendor.update")
 
 		route.Middleware(web.MiddlewareFunc(vendors.RequireActive)).Group(func(route *routing.Router) {
+			route.Put("/appointments/{id}/approval", approval.Update).Name("appointments.approval.update")
+			route.Put("/appointments/{id}/outcome", outcome.Update).Name("appointments.outcome.update")
+
 			route.Get("/vendor/settings", settings.Edit).Name("vendor.settings.edit")
 			route.Put("/vendor/settings", settings.Update).Name("vendor.settings.update")
 			route.Post("/vendor/ical", icalfeed.Update).Name("vendor.ical.update")
@@ -183,6 +186,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 			route.Get("/vendor/slots", vendorslots.Own).Name("vendor.slots.index")
 			route.Get("/vendor/customers/lookup", customers.Lookup).Name("vendor.customers.lookup").Middleware(
 				middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "vendor-customers"},
+				middleware.Throttle{Limit: rate.PerDay(100), Bucket: "vendor-customers-daily"},
 			)
 			route.Get("/vendor/customers", customers.Index).Name("vendor.customers.index")
 			route.Get("/vendor/customers/{ref}", customers.Show).Name("vendor.customers.show")

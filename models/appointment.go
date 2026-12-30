@@ -27,6 +27,13 @@ const (
 	// NoShowLimit is how many "Not shown up" outcomes block a customer's account.
 	NoShowLimit = 3
 
+	// NoShowVendorsMin is how many different vendors must have reported those no-shows, so one vendor alone
+	// can never block a customer from the platform.
+	NoShowVendorsMin = 2
+
+	// CloseWindow is how long after an appointment starts its vendor can still close it.
+	CloseWindow = 7 * 24 * time.Hour
+
 	// ByUser and ByVendor name the party of an appointment who acted on it.
 	ByUser   = "user"
 	ByVendor = "vendor"

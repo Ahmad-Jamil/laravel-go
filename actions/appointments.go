@@ -244,7 +244,7 @@ func RescheduleAppointment(ctx context.Context, appointment *models.Appointment,
 
 	// Moving an appointment to the time it already has is no move.
 	if startsAt.Equal(oldStartsAt) {
-		return ErrSlotTaken
+		return nil
 	}
 
 	endsAt := startsAt.Add(length)
@@ -288,9 +288,17 @@ func RescheduleAppointment(ctx context.Context, appointment *models.Appointment,
 	return nil
 }
 
-// ConfirmAppointment records that the customer agrees to an appointment the vendor booked for them.
+// ConfirmAppointment records that the customer agrees to an appointment the vendor booked for them. One
+// cancelled, moved to the past or closed meanwhile returns ErrNotBooked and is left as it is.
 func ConfirmAppointment(ctx context.Context, appointment *models.Appointment) error {
-	return model.Update(ctx, appointment, db.Values{"confirmed_at": date.Now(ctx)})
+	now := date.Now(ctx)
+	if err := updateBooked(ctx, appointment.ID, db.Values{"confirmed_at": now}); err != nil {
+		return err
+	}
+
+	appointment.ConfirmedAt = &now
+
+	return nil
 }
 
 // CancelAppointment cancels a booked appointment, or a request waiting for an answer, and frees its slot.
@@ -320,16 +328,19 @@ func CancelAppointment(ctx context.Context, appointment *models.Appointment, can
 	return nil
 }
 
-// ErrNotClosable means the appointment cannot be closed: it is not booked, or has not started.
+// ErrNotClosable means the appointment cannot be closed: it is not booked, has not started, or started
+// more than models.CloseWindow ago.
 var ErrNotClosable = errors.New("the appointment cannot be closed")
 
 // CloseAppointment records what happened at a booked appointment that has started: outcome is
-// models.AppointmentCompleted or models.AppointmentNoShow. The outcome is final. A customer whose
-// no-shows reach models.NoShowLimit is blocked from logging in. Only appointments the customer made or
-// confirmed count, so a vendor cannot block someone with appointments they never agreed to.
+// models.AppointmentCompleted or models.AppointmentNoShow, within models.CloseWindow of its start. The
+// outcome is final. A customer whose no-shows reach models.NoShowLimit, reported by at least
+// models.NoShowVendorsMin different vendors, is blocked from logging in. Only appointments the customer
+// made or confirmed count, so a vendor cannot block someone with appointments they never agreed to.
 func CloseAppointment(ctx context.Context, appointment *models.Appointment, outcome string) error {
 	now := date.Now(ctx)
-	if appointment.Status != models.AppointmentBooked || appointment.StartsAt.After(now) {
+	if appointment.Status != models.AppointmentBooked || appointment.StartsAt.After(now) ||
+		now.After(appointment.StartsAt.Add(models.CloseWindow)) {
 		return ErrNotClosable
 	}
 
@@ -359,15 +370,24 @@ func CloseAppointment(ctx context.Context, appointment *models.Appointment, outc
 	return nil
 }
 
-// blockAfterNoShows blocks the user when their no-shows reach the limit, and says whether this call did.
+// blockAfterNoShows blocks the user when their no-shows reach the limit at enough different vendors, and
+// says whether this call did.
 func blockAfterNoShows(ctx context.Context, userID int64, now time.Time) (bool, error) {
-	count, err := model.Query[models.Appointment]().
+	vendors, err := model.Query[models.Appointment]().
 		WhereEq("user_id", userID).
 		WhereEq("status", models.AppointmentNoShow).
 		WhereNotNull("confirmed_at").
-		Count(ctx)
-	if err != nil || count < models.NoShowLimit {
+		Pluck[int64](ctx, "vendor_id")
+	if err != nil {
 		return false, err
+	}
+
+	distinct := map[int64]struct{}{}
+	for _, id := range vendors {
+		distinct[id] = struct{}{}
+	}
+	if len(vendors) < models.NoShowLimit || len(distinct) < models.NoShowVendorsMin {
+		return false, nil
 	}
 
 	changed, err := model.Query[models.User]().

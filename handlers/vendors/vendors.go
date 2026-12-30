@@ -27,7 +27,7 @@ const (
 
 // GET /vendor
 func Show(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	vendor, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -71,7 +71,7 @@ func upcomingBookings(r *web.Request, vendor *models.Vendor) ([]appointments.Ite
 
 // GET /vendor/create
 func Create(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	vendor, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -84,7 +84,7 @@ func Create(r *web.Request) *web.Response {
 
 // GET /vendor/edit
 func Edit(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	vendor, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -152,7 +152,7 @@ type VendorForm struct {
 }
 
 func (f *VendorForm) Rules(r *web.Request) (validation.Rules, error) {
-	existing, err := models.VendorFor(r, r.User[models.User]().ID)
+	existing, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return validation.Rules{}, err
 	}
@@ -186,7 +186,7 @@ func (f *VendorForm) Rules(r *web.Request) (validation.Rules, error) {
 func Store(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 
-	existing, err := models.VendorFor(r, user.ID)
+	existing, err := models.VendorWithRelations(r, user.ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -249,7 +249,7 @@ func Store(r *web.Request) *web.Response {
 
 // POST /vendor/update
 func Update(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	vendor, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}

@@ -236,20 +236,78 @@ func TestVendorsCannotRemoveAnotherVendorsTimeOff(t *testing.T) {
 	client.AssertDatabaseCount("vendor_time_off", 1)
 }
 
-func TestTimeOffOverABookedAppointmentKeepsTheAppointment(t *testing.T) {
+func TestADayOffOverBookingsIsRefused(t *testing.T) {
 	client := tests.New(t)
 	vendor := availableVendor(t, client)
 	owner := vendorOwner(t, client, vendor)
-	customer := client.Create(factories.User)
-	appointment := bookedFor(t, client, vendor, customer, slotA)
+	bookedFor(t, client, vendor, client.Create(factories.User), slotA)
 
-	// The vendor is told that something is already booked in it.
+	client.ActingAs(&owner).Post("/vendor/days-off", url.Values{"date": {"2027-03-08"}}).AssertInvalid("date")
+
+	client.AssertDatabaseCount("vendor_days_off", 0)
+	client.ActingAs(&owner).Post("/vendor/days-off", url.Values{"date": {"2027-03-15"}}).AssertRedirect("/vendor/availability")
+}
+
+func TestADayOffSaysHowManyAppointmentsStandInTheWay(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	bookedFor(t, client, vendor, client.Create(factories.User), slotB)
+
+	client.ActingAs(&owner).Post("/vendor/days-off", url.Values{"date": {"2027-03-08"}}).
+		AssertInvalidMessage("date", "You have 2 appointments in that time: cancel or move them first.")
+}
+
+func TestADayOffOverCancelledAppointmentsIsAccepted(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	appointment := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	if err := model.Update(client.Context(), &appointment, db.Values{"status": models.AppointmentCancelled, "booked_starts_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.ActingAs(&owner).Post("/vendor/days-off", url.Values{"date": {"2027-03-08"}}).AssertRedirect("/vendor/availability")
+	client.AssertDatabaseCount("vendor_days_off", 1)
+}
+
+func TestTimeOffOverABookingIsRefused(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	appointment := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+
 	client.ActingAs(&owner).
 		Post("/vendor/time-off", url.Values{"date": {"2027-03-08"}, "from_time": {"09:00"}, "until_time": {"10:00"}}).
-		AssertRedirect("/vendor/availability").
-		AssertSessionHas("status", "Time off added. 1 appointment already booked in it was kept.")
+		AssertInvalid("date")
 
+	client.AssertDatabaseCount("vendor_time_off", 0)
 	if got := reload(t, client, appointment); got.Status != models.AppointmentBooked {
-		t.Fatalf("status = %s, the appointment was cancelled", got.Status)
+		t.Fatalf("status = %s, want booked", got.Status)
 	}
+
+	// An hour with nothing booked in it is fine.
+	client.ActingAs(&owner).
+		Post("/vendor/time-off", url.Values{"date": {"2027-03-08"}, "from_time": {"10:00"}, "until_time": {"11:00"}}).
+		AssertRedirect("/vendor/availability")
+}
+
+func TestRemovingHoursThatHoldABookingIsRefused(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	bookedFor(t, client, vendor, client.Create(factories.User), slotA) // Monday 09:00 in Athens
+
+	// Tuesdays only: the Monday booking would have no hours to stand in.
+	client.ActingAs(&owner).Put("/vendor/availability", availabilityForm("Europe/Athens", "30", [3]string{"2", "09:00", "11:00"})).
+		AssertInvalid("hours")
+	// Mondays from 10:00: the booking starts before opening.
+	client.ActingAs(&owner).Put("/vendor/availability", availabilityForm("Europe/Athens", "30", [3]string{"1", "10:00", "11:00"})).
+		AssertInvalid("hours")
+	client.AssertDatabaseHas("vendor_working_hours", db.Values{"vendor_id": vendor.ID, "weekday": 1, "opens_at": "09:00"})
+
+	// Hours that still cover it are saved.
+	client.ActingAs(&owner).Put("/vendor/availability", availabilityForm("Europe/Athens", "30", [3]string{"1", "08:00", "12:00"}, [3]string{"2", "09:00", "11:00"})).
+		AssertRedirect("/vendor/availability")
 }

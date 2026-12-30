@@ -108,23 +108,29 @@ func ReviewAppointment(ctx context.Context, user models.User, appointment models
 	return review, err
 }
 
-// PublishReview makes a pending review visible, updates the vendor's rating and tells the vendor.
+// PublishReview makes a pending review visible, updates the vendor's rating and tells the vendor. A review
+// published meanwhile is left alone, so nobody is told twice.
 func PublishReview(ctx context.Context, review *models.Review) error {
-	if review.Status == models.ReviewPublished {
-		return nil
-	}
-
+	published := false
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		if err := model.Update(ctx, review, db.Values{"status": models.ReviewPublished, "publish_at": nil}); err != nil {
+		changed, err := model.Query[models.Review]().
+			WhereEq("id", review.ID).
+			WhereEq("status", models.ReviewPending).
+			Update(ctx, db.Values{"status": models.ReviewPublished, "publish_at": nil})
+		if err != nil || changed == 0 {
 			return err
 		}
 
+		published = true
+
 		return models.RefreshRating(ctx, review.VendorID)
 	})
-	if err != nil {
+	if err != nil || !published {
 		return err
 	}
 
+	review.Status = models.ReviewPublished
+	review.PublishAt = nil
 	announce(ctx, events.ReviewPublished{ReviewID: review.ID})
 
 	return nil
@@ -214,10 +220,6 @@ func CanReviewVendor(ctx context.Context, user models.User, vendor models.Vendor
 
 // ReviewVendor saves a community review: published at once, since there is no appointment to wait for.
 func ReviewVendor(ctx context.Context, user models.User, vendor models.Vendor, input ReviewInput) (models.Review, error) {
-	if err := CanReviewVendor(ctx, user, vendor); err != nil {
-		return models.Review{}, err
-	}
-
 	review := models.Review{
 		VendorID:    vendor.ID,
 		UserID:      &user.ID,
@@ -227,7 +229,20 @@ func ReviewVendor(ctx context.Context, user models.User, vendor models.Vendor, i
 		Status:      models.ReviewPublished,
 		CreatedAt:   date.Now(ctx),
 	}
-	if err := model.Create(ctx, &review); err != nil {
+
+	// The user's row is locked while the limits are checked and the review saved, so two submissions at once
+	// cannot both pass the "already reviewed" and daily checks.
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := db.Table("users").WhereEq("id", user.ID).LockForUpdate().Value[int64](ctx, "id"); err != nil {
+			return err
+		}
+		if err := CanReviewVendor(ctx, user, vendor); err != nil {
+			return err
+		}
+
+		return model.Create(ctx, &review)
+	})
+	if err != nil {
 		return models.Review{}, err
 	}
 

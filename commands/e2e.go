@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/console"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -22,6 +25,33 @@ import (
 // E2EPassword is the password of every user that e2e:seed creates.
 const E2EPassword = "Passw0rd-e2e"
 
+// e2eAllowed says whether e2e:seed may write to the database: in the feature tests, whose databases are
+// created and thrown away for each test, or locally on a database named for the browser tests.
+func e2eAllowed(env, database string) bool {
+	switch env {
+	case string(config.Testing):
+		return true
+	case string(config.Local):
+		return strings.HasSuffix(database, "_e2e")
+	}
+
+	return false
+}
+
+// databaseName is the last path element of the connection URL, without its query.
+func databaseName(databaseURL string) string {
+	if i := strings.IndexByte(databaseURL, '?'); i >= 0 {
+		databaseURL = databaseURL[:i]
+	}
+
+	databaseURL = strings.TrimRight(databaseURL, "/")
+	if databaseURL == "" {
+		return ""
+	}
+
+	return path.Base(databaseURL)
+}
+
 // E2ESeed fills an empty, freshly migrated database with the users and the
 // vendor the browser tests sign in with. It needs the countries, languages and
 // categories seeders to have run.
@@ -31,8 +61,9 @@ func (*E2ESeed) Name() string        { return "e2e:seed" }
 func (*E2ESeed) Description() string { return "Create the users and vendor the browser tests use" }
 
 func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
-	if os.Getenv("APP_ENV") == "production" {
-		return errors.New("e2e:seed never runs in production")
+	cfg := config.From(ctx)
+	if !e2eAllowed(string(cfg.App.Env), databaseName(cfg.Database.URL)) {
+		return errors.New("e2e:seed runs only with APP_ENV local or testing on a database whose name ends in _e2e")
 	}
 
 	hashed, err := hash.Make(ctx, E2EPassword)

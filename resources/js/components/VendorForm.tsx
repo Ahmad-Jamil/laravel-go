@@ -4,6 +4,7 @@ import type { ChangeEvent, ReactNode, SyntheticEvent } from 'react';
 
 import { useTranslate } from '../lib/i18n';
 import { TabList, TabPanel } from './Tabs';
+import CountrySelect from './CountrySelect';
 import { Avatar, Button, buttonClass, Field, FormSection, inputClass, Sheet, Wide } from './ui';
 
 import type { Category, Country, Language, Vendor } from '../types/vendor';
@@ -210,20 +211,14 @@ export default function VendorForm({ vendor, logoUrl, sinMasked, categories, cou
                         </Field>
 
                         <Field label={t('Working country')} htmlFor="country_id" error={errors.country_id}>
-                            <select
+                            <CountrySelect
                                 id="country_id"
+                                countries={countries}
                                 value={data.country_id}
-                                onChange={(e) => setData('country_id', e.target.value)}
-                                className={inputClass}
+                                onChange={(value) => setData('country_id', value)}
+                                placeholder={t('Select a country')}
                                 required
-                            >
-                                <option value="">{t('Select a country')}</option>
-                                {countries.map((country) => (
-                                    <option key={country.id} value={country.id}>
-                                        {country.country_name} ({country.country_code})
-                                    </option>
-                                ))}
-                            </select>
+                            />
                         </Field>
 
                         <fieldset className="sm:col-span-2">

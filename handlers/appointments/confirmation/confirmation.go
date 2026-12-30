@@ -1,6 +1,7 @@
 package confirmation
 
 import (
+	"errors"
 	"go.laravel.com/date"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
@@ -27,7 +28,11 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	if appointment.ConfirmedAt == nil {
-		if err := actions.ConfirmAppointment(r, &appointment); err != nil {
+		err := actions.ConfirmAppointment(r, &appointment)
+		if errors.Is(err, actions.ErrNotBooked) {
+			return web.Redirect(appointments.URLFor(models.ByUser, ""))
+		}
+		if err != nil {
 			return web.Fail(err)
 		}
 	}

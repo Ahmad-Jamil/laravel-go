@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
+	"go.laravel.com/mail"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
@@ -16,6 +17,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/locales"
+	"app/mails"
 	"app/models"
 )
 
@@ -86,6 +88,8 @@ type UpdateProfile struct {
 	PostalCode *string     `json:"postal_code"`
 	LanguageID *int64      `json:"language_id"`
 	Picture    *web.Upload `json:"picture"`
+	// CurrentPassword is asked only when the email changes, so a stolen session cannot take the account over.
+	CurrentPassword string `json:"current_password"`
 }
 
 func (f *UpdateProfile) Rules(r *web.Request) (validation.Rules, error) {
@@ -110,6 +114,7 @@ func (f *UpdateProfile) Rules(r *web.Request) (validation.Rules, error) {
 		rule.Field(&f.PostalCode, rule.Max(20)),
 		rule.Field(&f.LanguageID, model.Exists[models.Language]()),
 		rule.Field(&f.Picture, rule.Image, rule.Max(2048)),
+		rule.Field(&f.CurrentPassword, rule.When(f.Email != user.Email, rule.Required, auth.CurrentPassword)),
 	), nil
 }
 
@@ -146,7 +151,6 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// 1. Store the new picture
 	values := db.Values{
 		"phone":       form.Phone,
 		"street":      form.Street,
@@ -169,8 +173,9 @@ func Update(r *web.Request) *web.Response {
 		}
 	}
 
-	// 2. Update the account. A new email must be verified again.
+	// A new email must be verified again.
 	emailChanged := form.Email != user.Email
+	oldEmail := user.Email
 
 	account := db.Values{
 		"name":       form.Name,
@@ -185,7 +190,6 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	// 3. Create or update the profile
 	_, _, err = model.UpdateOrCreate[models.Profile](r, db.Values{"user_id": user.ID}, values)
 	if err != nil {
 		return web.Fail(err)
@@ -198,9 +202,11 @@ func Update(r *web.Request) *web.Response {
 		}
 	}
 
-	// 4. Ask the user to verify a changed email
 	if emailChanged {
 		if err := auth.SendVerificationLink(r, user); err != nil {
+			return web.Fail(err)
+		}
+		if err := notifyEmailChanged(r, user, oldEmail, form.Email); err != nil {
 			return web.Fail(err)
 		}
 
@@ -241,4 +247,14 @@ func pictureURL(r *web.Request, profile *models.Profile) (*string, error) {
 	}
 
 	return &url, nil
+}
+
+// notifyEmailChanged warns the old address, which still reaches the owner if somebody else changed it.
+func notifyEmailChanged(r *web.Request, user *models.User, oldEmail, newEmail string) error {
+	return mail.To(mail.Address{Name: user.Name, Email: oldEmail}).Queue(r, mails.EmailChanged{
+		Subject:  lang.Get(r, "Your email address was changed"),
+		Heading:  lang.Get(r, "Your email address was changed"),
+		Line:     lang.Get(r, "The email of your account was changed to :email. If this was not you, contact us right away.", "email", newEmail),
+		NewEmail: newEmail,
+	})
 }

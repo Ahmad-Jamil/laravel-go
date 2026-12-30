@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/mailtest"
+	"go.laravel.com/model"
 
 	"app/actions"
 	"app/database/factories"
@@ -124,5 +125,26 @@ func TestHistoryRecordsOneCancellation(t *testing.T) {
 
 	if n := historyRows(t, client, stale, "cancelled"); n != 1 {
 		t.Errorf("cancel rows = %d, want 1", n)
+	}
+}
+
+func TestConfirmingACancelledAppointmentChangesNothing(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	stale := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
+	if err := model.Update(client.Context(), &stale, db.Values{"confirmed_at": nil}); err != nil {
+		t.Fatal(err)
+	}
+	fresh := reload(t, client, stale)
+	if err := actions.CancelAppointment(client.Context(), &fresh, models.CancelledByVendor); err != nil {
+		t.Fatal(err)
+	}
+
+	err := actions.ConfirmAppointment(client.Context(), &stale)
+	if !errors.Is(err, actions.ErrNotBooked) {
+		t.Fatalf("err = %v, want ErrNotBooked", err)
+	}
+	if got := reload(t, client, stale); got.ConfirmedAt != nil {
+		t.Errorf("confirmed_at = %v, want nil on a cancelled appointment", got.ConfirmedAt)
 	}
 }

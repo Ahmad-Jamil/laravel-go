@@ -20,10 +20,7 @@ func (f *Form) Rules() validation.Rules {
 
 // PUT /vendor/customers/{ref}/note
 func Update(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	// Only a customer the vendor has appointments with can have a note.
 	customer, _, err := models.CustomerHistory(r, vendor.ID, r.PathValue("ref"))

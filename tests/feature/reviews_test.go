@@ -1,8 +1,10 @@
 package feature_test
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
+	"sync"
 	"testing"
 	"time"
 
@@ -680,4 +682,71 @@ func TestLowRatingsNeverBlockOrRefuseACustomer(t *testing.T) {
 	client.AssertDatabaseHas("users", db.Values{"id": customer.ID, "blocked_at": nil})
 	vendor := availableVendor(t, client)
 	client.ActingAs(&customer).Post(bookURL(vendor), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
+}
+
+func TestPublishingTwiceSendsOneNotice(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	customer := client.Create(factories.User)
+	appointment := completedAppointment(t, client, vendor, customer, slotA)
+	if _, err := actions.ReviewAppointment(client.Context(), customer, appointment, actions.ReviewInput{Rating: 5}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := model.Query[models.Review]().WhereEq("appointment_id", appointment.ID).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := first
+
+	if err := actions.PublishReview(client.Context(), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.PublishReview(client.Context(), &second); err != nil {
+		t.Fatal(err)
+	}
+
+	received := 0
+	for _, n := range notificationsOf(t, client, owner) {
+		if n.Type == models.NotificationReviewReceived {
+			received++
+		}
+	}
+	if received != 1 {
+		t.Errorf("the vendor got %d review notices, want 1", received)
+	}
+	if rated := vendorNow(t, client, vendor); rated.ReviewCount != 1 {
+		t.Errorf("review count = %d, want 1", rated.ReviewCount)
+	}
+}
+
+func TestConcurrentCommunityReviewsSaveOnlyOne(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	visitor := communityReviewer(t, client)
+
+	// As in the booking races, the test database takes the writes in turns, so this checks the outcome
+	// of two submissions rather than their interleaving.
+	errs := make([]error, 2)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() {
+			_, errs[i] = actions.ReviewVendor(db.Concurrent(client.Context()), visitor, vendor, actions.ReviewInput{Rating: 4})
+		})
+	}
+	wg.Wait()
+
+	saved := 0
+	for _, err := range errs {
+		var refused actions.Refused
+		if err == nil {
+			saved++
+		} else if !errors.As(err, &refused) {
+			t.Fatalf("unexpected error %v", err)
+		}
+	}
+	if saved != 1 {
+		t.Fatalf("%d reviews saved (%v), want 1", saved, errs)
+	}
+	client.AssertDatabaseCount("reviews", 1)
 }

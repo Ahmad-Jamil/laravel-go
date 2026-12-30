@@ -4,6 +4,7 @@ import { useState, type SyntheticEvent } from 'react';
 import SlotPicker from '../../../components/SlotPicker';
 import { spanLabel } from '../../../lib/appointments';
 import type { BookableService } from '../../../lib/appointments';
+import CountrySelect from '../../../components/CountrySelect';
 import { Button, Field, inputClass, Notice, Sheet } from '../../../components/ui';
 import AppLayout from '../../../layouts/AppLayout';
 import { useTranslate } from '../../../lib/i18n';
@@ -132,18 +133,13 @@ export default function Create({ countries, country_id, timezone, services }: Cr
 
                     <div className="mt-4 grid gap-4 sm:grid-cols-2">
                         <Field label={t('Country of the phone')} htmlFor="country_id" error={form.errors.country_id}>
-                            <select
+                            <CountrySelect
                                 id="country_id"
-                                value={form.data.country_id}
-                                onChange={(e) => form.setData('country_id', Number(e.target.value))}
-                                className={inputClass}
-                            >
-                                {countries.map((country) => (
-                                    <option key={country.id} value={country.id}>
-                                        {country.country_name} ({country.phone_extension})
-                                    </option>
-                                ))}
-                            </select>
+                                countries={countries}
+                                value={String(form.data.country_id)}
+                                onChange={(value) => form.setData('country_id', Number(value))}
+                                suffix="phone_extension"
+                            />
                         </Field>
 
                         <Field label={t('Phone')} htmlFor="phone" error={form.errors.phone}>
@@ -207,7 +203,9 @@ export default function Create({ countries, country_id, timezone, services }: Cr
                                                 className="mt-1"
                                             />
                                             <span>
-                                                <span className="block font-semibold">{candidate.name}</span>
+                                                <span className="block font-semibold">
+                                                    {candidate.name || t('Registered customer')}
+                                                </span>
                                                 <span className="block text-sm text-muted">
                                                     {candidate.phone}
                                                     {candidate.kind === 'vendor' && candidate.vendor_name

@@ -23,6 +23,7 @@ type AvailabilityProps = {
 
 // Monday first, as most calendars show the week. Weekday 0 is Sunday.
 const weekOrder = [1, 2, 3, 4, 5, 6, 0];
+const templateDay = 1;
 const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const slotLengths = Array.from({ length: 22 }, (_, i) => 15 + i * 5);
 
@@ -50,26 +51,39 @@ export default function Availability({ availability, days_off, time_off }: Avail
             form.data.hours.map((day) => (day.weekday === weekday ? { ...day, ...change } : day)),
         );
 
-    const changeInterval = (weekday: number, position: number, change: Partial<Interval>) => {
-        const day = form.data.hours.find((d) => d.weekday === weekday)!;
-        setDay(weekday, {
-            intervals: day.intervals.map((interval, i) => (i === position ? { ...interval, ...change } : interval)),
-        });
-    };
+    // Monday is the template: its intervals are copied to every ticked day. Editing any other day changes only that day.
+    const setIntervals = (weekday: number, intervals: Interval[]) =>
+        form.setData(
+            'hours',
+            form.data.hours.map((day) =>
+                day.weekday === weekday || (weekday === templateDay && day.enabled)
+                    ? { ...day, intervals: intervals.map((interval) => ({ ...interval })) }
+                    : day,
+            ),
+        );
+
+    const dayOf = (weekday: number) => form.data.hours.find((d) => d.weekday === weekday)!;
+
+    const changeInterval = (weekday: number, position: number, change: Partial<Interval>) =>
+        setIntervals(
+            weekday,
+            dayOf(weekday).intervals.map((interval, i) => (i === position ? { ...interval, ...change } : interval)),
+        );
 
     const addInterval = (weekday: number) => {
-        const day = form.data.hours.find((d) => d.weekday === weekday)!;
-        const last = day.intervals[day.intervals.length - 1];
+        const { intervals } = dayOf(weekday);
+        const last = intervals[intervals.length - 1];
         const opens = last.closes_at < '22:00' ? last.closes_at : '22:00';
         const closes =
             opens < '23:00' ? `${String(Number(opens.slice(0, 2)) + 1).padStart(2, '0')}:${opens.slice(3)}` : '23:59';
-        setDay(weekday, { intervals: [...day.intervals, { opens_at: opens, closes_at: closes }] });
+        setIntervals(weekday, [...intervals, { opens_at: opens, closes_at: closes }]);
     };
 
-    const removeInterval = (weekday: number, position: number) => {
-        const day = form.data.hours.find((d) => d.weekday === weekday)!;
-        setDay(weekday, { intervals: day.intervals.filter((_, i) => i !== position) });
-    };
+    const removeInterval = (weekday: number, position: number) =>
+        setIntervals(
+            weekday,
+            dayOf(weekday).intervals.filter((_, i) => i !== position),
+        );
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -142,9 +156,16 @@ export default function Availability({ availability, days_off, time_off }: Avail
 
                     <FormSection
                         title={t('Working hours')}
-                        description={t('Days left unticked are days off every week.')}
+                        description={t(
+                            'Days left unticked are days off every week. Hours set on Monday are applied to every ticked day; change any other day to override just that day.',
+                        )}
                     >
                         <Wide>
+                            {form.errors.hours && (
+                                <p role="alert" className="mb-3 text-sm font-semibold text-danger">
+                                    {form.errors.hours}
+                                </p>
+                            )}
                             <ul className="space-y-3">
                                 {weekOrder.map((weekday) => {
                                     const day = form.data.hours.find((d) => d.weekday === weekday)!;

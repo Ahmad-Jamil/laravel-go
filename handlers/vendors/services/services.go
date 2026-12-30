@@ -62,7 +62,7 @@ func (f *Form) Rules() validation.Rules {
 
 // GET /vendor/services
 func Edit(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	vendor, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -83,7 +83,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
+	vendor, err := models.VendorWithRelations(r, r.User[models.User]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}

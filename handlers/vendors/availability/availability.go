@@ -4,7 +4,9 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
@@ -83,7 +85,9 @@ type Form struct {
 	Hours       []Day  `json:"hours"`
 }
 
-func (f *Form) Rules() validation.Rules {
+func (f *Form) Rules(r *web.Request) (validation.Rules, error) {
+	vendor := models.CurrentVendor(r)
+
 	return validation.For(f,
 		rule.Field(&f.Timezone, rule.Required, rule.Timezone),
 		rule.Field(&f.SlotMinutes, rule.Required, rule.Between(models.MinSlotMinutes, models.MaxSlotMinutes), rule.Func(func(_ context.Context, field validation.Field) error {
@@ -103,16 +107,71 @@ func (f *Form) Rules() validation.Rules {
 			}
 
 			return nil
+		}), rule.Func(func(ctx context.Context, field validation.Field) error {
+			stranded, err := f.stranded(ctx, vendor.ID)
+			if err != nil {
+				return err
+			}
+			if stranded > 0 {
+				return field.Fail(actions.BookingsInTheWayText(ctx, stranded))
+			}
+
+			return nil
 		})),
-	)
+	), nil
+}
+
+// stranded counts the upcoming appointments and requests that the new weekly hours leave without a stretch
+// of working time to stand in. The hours are read in the new timezone, so a timezone change counts too.
+func (f *Form) stranded(ctx context.Context, vendorID int64) (int, error) {
+	loc, err := time.LoadLocation(f.Timezone)
+	if err != nil {
+		return 0, nil // the timezone rule reports it
+	}
+
+	upcoming, err := model.Query[models.Appointment]().
+		WhereEq("vendor_id", vendorID).
+		WhereIn("status", models.HoldingStatuses).
+		WhereGt("starts_at", date.Now(ctx)).
+		Get(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	stranded := 0
+	for _, appointment := range upcoming {
+		if !f.covers(appointment.StartsAt.In(loc), appointment.EndsAt.In(loc)) {
+			stranded++
+		}
+	}
+
+	return stranded, nil
+}
+
+// covers says whether one interval of an enabled weekday holds the whole stretch from start to end.
+func (f *Form) covers(start, end time.Time) bool {
+	if end.Format(time.DateOnly) != start.Format(time.DateOnly) {
+		return false
+	}
+
+	for _, day := range f.Hours {
+		if !day.Enabled || day.Weekday != int(start.Weekday()) {
+			continue
+		}
+
+		for _, interval := range day.Intervals {
+			if interval.OpensAt <= start.Format("15:04") && end.Format("15:04") <= interval.ClosesAt {
+				return true
+			}
+		}
+	}
+
+	return false
 }
 
 // GET /vendor/availability
 func Edit(r *web.Request) *web.Response {
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	stored, err := model.Query[models.VendorWorkingHours]().WhereEq("vendor_id", vendor.ID).Get(r)
 	if err != nil {
@@ -178,10 +237,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	vendor, err := models.VendorFor(r, r.User[models.User]().ID)
-	if err != nil {
-		return web.Fail(err)
-	}
+	vendor := models.CurrentVendor(r)
 
 	err = db.Transaction(r, func(ctx context.Context) error {
 		err := model.Update(ctx, vendor, db.Values{

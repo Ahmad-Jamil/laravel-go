@@ -39,6 +39,9 @@ func tellWaitlist(ctx context.Context, vendor models.Vendor, freed time.Time) {
 		WhereEq("date", day).
 		WhereNull("notified_at")
 
+	// Waiters who need the same length see the same free times, so each length is worked out once.
+	free := map[time.Duration]bool{}
+
 	told, scanned := 0, 0
 	for entry, err := range waiting.LazyByID(ctx, waitlistBatch) {
 		if err != nil {
@@ -49,7 +52,7 @@ func tellWaitlist(ctx context.Context, vendor models.Vendor, freed time.Time) {
 			return
 		}
 
-		if tellWaiter(ctx, vendor, entry, day, freed) {
+		if tellWaiter(ctx, vendor, entry, day, freed, free) {
 			if told++; told == waitlistBatch {
 				return
 			}
@@ -58,7 +61,7 @@ func tellWaitlist(ctx context.Context, vendor models.Vendor, freed time.Time) {
 }
 
 // tellWaiter tells one waiting customer and says whether it did.
-func tellWaiter(ctx context.Context, vendor models.Vendor, entry models.WaitlistEntry, day string, freed time.Time) bool {
+func tellWaiter(ctx context.Context, vendor models.Vendor, entry models.WaitlistEntry, day string, freed time.Time, free map[time.Duration]bool) bool {
 	holds, err := holdsATime(ctx, vendor, entry.UserID, day)
 	if err != nil || holds {
 		return false
@@ -74,8 +77,17 @@ func tellWaiter(ctx context.Context, vendor models.Vendor, entry models.Waitlist
 		length = service.Duration()
 	}
 
-	free, err := models.FreeSlots(ctx, vendor, day, length, models.ByUser)
-	if err != nil || len(free) == 0 {
+	offered, known := free[length]
+	if !known {
+		slots, err := models.FreeSlots(ctx, vendor, day, length, models.ByUser)
+		if err != nil {
+			return false
+		}
+
+		offered = len(slots) > 0
+		free[length] = offered
+	}
+	if !offered {
 		return false
 	}
 

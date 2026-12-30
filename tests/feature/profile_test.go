@@ -9,12 +9,14 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
+	"app/mails"
 	"app/models"
 	"app/tests"
 )
@@ -96,6 +98,22 @@ func TestUsersCanUpdateAndClearTheirProfile(t *testing.T) {
 	client.AssertDatabaseHas("profiles", db.Values{"user_id": user.ID, "city": nil})
 }
 
+func TestChangingTheEmailRequiresTheCurrentPassword(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+
+	form := profileForm(user, country.ID)
+	form.Set("email", "new@example.com")
+
+	client.ActingAs(&user).Post("/profile", form).AssertInvalid("current_password")
+
+	form.Set("current_password", "not-the-password")
+	client.ActingAs(&user).Post("/profile", form).AssertInvalid("current_password")
+
+	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "email": user.Email})
+}
+
 func TestChangingTheEmailRequiresVerificationAgain(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
@@ -104,6 +122,7 @@ func TestChangingTheEmailRequiresVerificationAgain(t *testing.T) {
 
 	form := profileForm(user, country.ID)
 	form.Set("email", "New@Example.com")
+	form.Set("current_password", "password")
 
 	client.ActingAs(&user).Post("/profile", form).AssertRedirect("/email/verify")
 
@@ -118,6 +137,40 @@ func TestChangingTheEmailRequiresVerificationAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.ActingAs(&reloaded).Get("/profile").AssertRedirect("/email/verify")
+}
+
+func TestChangingTheEmailTellsTheOldAddress(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+
+	form := profileForm(user, country.ID)
+	form.Set("email", "new@example.com")
+	form.Set("current_password", "password")
+	client.ActingAs(&user).Post("/profile", form).AssertRedirect("/email/verify")
+
+	if got := len(emails.Queued[mails.EmailChanged]()); got != 1 {
+		t.Fatalf("queued %d email-changed notices, want 1", got)
+	}
+	emails.AssertQueued(func(m mails.EmailChanged, email mail.QueuedEmail) bool {
+		return email.HasTo(user.Email) && !email.HasTo("new@example.com") && m.NewEmail == "new@example.com"
+	})
+}
+
+func TestChangingOnlyTheEmailCaseNeedsNoPassword(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+
+	form := profileForm(user, country.ID)
+	form.Set("email", strings.ToUpper(user.Email))
+	client.ActingAs(&user).Post("/profile", form).AssertRedirect("/profile")
+
+	if got := len(emails.Queued[mails.EmailChanged]()); got != 0 {
+		t.Fatalf("queued %d email-changed notices, want 0", got)
+	}
 }
 
 func TestKeepingTheEmailKeepsTheUserVerified(t *testing.T) {
@@ -211,6 +264,15 @@ func TestProfilePictureMustBeAnImage(t *testing.T) {
 	client.ActingAs(&user).
 		Upload("/profile", profileForm(user, country.ID), webtest.FakeFile("picture", "me.pdf", 10)).
 		AssertInvalid("picture")
+}
+
+func TestProfilePictureCannotBeAnSVG(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk("public"))
+	user := client.Create(factories.User)
+	country := client.Create(factories.Country)
+	svg := webtest.File{Field: "picture", Name: "me.png", Content: []byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>`)}
+
+	client.ActingAs(&user).Upload("/profile", profileForm(user, country.ID), svg).AssertInvalid("picture")
 }
 
 func storedPicture(t *testing.T, client *laraveltest.Client, userID int64) string {

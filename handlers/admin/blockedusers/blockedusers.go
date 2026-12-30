@@ -1,6 +1,8 @@
 package blockedusers
 
 import (
+	"time"
+
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
@@ -30,17 +32,30 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	list := make([]BlockedUser, len(users))
+	ids := make([]int64, len(users))
 	for i, user := range users {
+		ids[i] = user.ID
+	}
+
+	// Only the no-shows the customer confirmed count toward a block, so only they are shown.
+	missed := map[int64]int{}
+	if len(ids) > 0 {
 		noShows, err := model.Query[models.Appointment]().
-			WhereEq("user_id", user.ID).
+			WhereIn("user_id", ids).
 			WhereEq("status", models.AppointmentNoShow).
-			Count(r)
+			WhereNotNull("confirmed_at").
+			Pluck[int64](r, "user_id")
 		if err != nil {
 			return web.Fail(err)
 		}
+		for _, id := range noShows {
+			missed[id]++
+		}
+	}
 
-		list[i] = BlockedUser{ID: user.ID, Name: user.Name, Email: user.Email, BlockedAt: user.BlockedAt.UTC().Format("2006-01-02T15:04:05Z"), NoShows: noShows}
+	list := make([]BlockedUser, len(users))
+	for i, user := range users {
+		list[i] = BlockedUser{ID: user.ID, Name: user.Name, Email: user.Email, BlockedAt: user.BlockedAt.UTC().Format(time.RFC3339), NoShows: missed[user.ID]}
 	}
 
 	return inertia.Render("admin/BlockedUsers", inertia.Props{"users": list, "limit": models.NoShowLimit})

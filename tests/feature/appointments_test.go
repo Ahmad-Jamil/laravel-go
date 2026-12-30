@@ -214,6 +214,58 @@ func TestSlotsForADayAreListed(t *testing.T) {
 	client.GetJSON(fmt.Sprintf("/vendors/%d/slots", vendor.ID)).AssertStatus(http.StatusBadRequest)
 }
 
+func TestPublicSlotsAreThrottled(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	path := fmt.Sprintf("/vendors/%d/slots?date=2027-03-08", vendor.ID)
+
+	for range 60 {
+		client.GetJSON(path).AssertOK()
+	}
+
+	client.GetJSON(path).AssertStatus(http.StatusTooManyRequests)
+}
+
+func TestPublicSlotsBeyondTheHorizonAreEmptyWithoutLookingAtServices(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	if err := model.Update(client.Context(), &vendor, db.Values{"booking_horizon_days": 7}); err != nil {
+		t.Fatal(err)
+	}
+	addService(t, client, vendor, "Cut", 30, 2000)
+
+	// Inside the horizon a vendor with services needs one chosen, so the question is not answerable.
+	client.GetJSON(fmt.Sprintf("/vendors/%d/slots?date=2027-03-08", vendor.ID)).AssertStatus(422)
+
+	client.GetJSON(fmt.Sprintf("/vendors/%d/slots?date=2027-03-15", vendor.ID)).
+		AssertOK().
+		AssertJSONCount("slots", 0)
+}
+
+func TestThePublicSlotsOfAVendorWithoutATimezoneAreEmpty(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	if err := model.Update(client.Context(), &vendor, db.Values{"timezone": nil}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.GetJSON(fmt.Sprintf("/vendors/%d/slots?date=2027-03-08", vendor.ID)).AssertOK().AssertJSONCount("slots", 0)
+}
+
+func TestReschedulingToTheSameTimeChangesNothing(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	appointment := bookedFor(t, client, vendor, customer, slotA)
+
+	client.ActingAs(&customer).Put(appointmentURL(appointment), url.Values{"starts_at": {slotA}}).AssertRedirect("/appointments?tab=by-me")
+
+	got := reload(t, client, appointment)
+	if got.StartsAt.UTC().Format(time.RFC3339) != slotA || got.Revision != 0 || got.Status != models.AppointmentBooked {
+		t.Errorf("appointment = %+v, want it unchanged", got)
+	}
+}
+
 func TestUsersRescheduleTheirOwnAppointments(t *testing.T) {
 	client := tests.New(t)
 	vendor := availableVendor(t, client)
@@ -235,7 +287,6 @@ func TestUsersRescheduleTheirOwnAppointments(t *testing.T) {
 	}
 
 	browser.Put(appointmentURL(mine), url.Values{"starts_at": {"2027-03-08T08:00:00Z"}}).AssertInvalid("starts_at")
-	browser.Put(appointmentURL(mine), url.Values{"starts_at": {slotB}}).AssertInvalid("starts_at")
 	browser.Put(appointmentURL(theirs), url.Values{"starts_at": {slotA}}).AssertNotFound()
 
 	if got := reload(t, client, theirs).StartsAt.UTC().Format(time.RFC3339); got != "2027-03-08T08:00:00Z" {

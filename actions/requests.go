@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -29,6 +30,26 @@ func AcceptRequest(ctx context.Context, appointment *models.Appointment) error {
 	appointment.ExpiresAt = nil
 
 	announce(ctx, events.AppointmentAccepted{AppointmentID: appointment.ID, VendorID: appointment.VendorID})
+
+	return nil
+}
+
+// AcceptWaitingRequests accepts every request of the vendor that is still waiting, for a vendor who stopped
+// approving bookings. One answered or lapsed meanwhile is already settled.
+func AcceptWaitingRequests(ctx context.Context, vendorID int64) error {
+	waiting := model.Query[models.Appointment]().
+		WhereEq("vendor_id", vendorID).
+		WhereEq("status", models.AppointmentPending)
+
+	for request, err := range waiting.LazyByID(ctx, 100) {
+		if err != nil {
+			return err
+		}
+
+		if err := AcceptRequest(ctx, &request); err != nil && !errors.Is(err, ErrNotPending) {
+			return err
+		}
+	}
 
 	return nil
 }

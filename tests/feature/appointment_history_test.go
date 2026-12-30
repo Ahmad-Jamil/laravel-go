@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
@@ -67,6 +68,7 @@ func TestHistoryRecordsAVendorBookingAndTheOutcome(t *testing.T) {
 	// An appointment made outside the website has no history until something happens to it.
 	client.ActingAs(&owner).GetJSON(historyURL(appointment)).AssertOK().AssertJSONCount("events", 0)
 
+	client.TravelTo(appointment.StartsAt.Add(time.Hour))
 	client.ActingAs(&owner).Put(outcomeURL(appointment), url.Values{"outcome": {"no_show"}}).AssertRedirect("/appointments?tab=with-me")
 
 	client.ActingAs(&owner).GetJSON(historyURL(appointment)).AssertOK().

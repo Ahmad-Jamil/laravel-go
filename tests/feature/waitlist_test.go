@@ -323,3 +323,24 @@ func TestAWaiterForAWithdrawnServiceIsNotTold(t *testing.T) {
 		t.Errorf("notifications = %+v, want none for a withdrawn service", got)
 	}
 }
+
+func TestACustomerCannotWaitForMoreThanTwentyDays(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	fullDay(t, client, vendor)
+	waiter := client.Create(factories.User)
+
+	for i := range 20 {
+		waiting(t, client, vendor, waiter, mondayMorning.AddDate(0, 0, 10+i).Format("2006-01-02"))
+	}
+
+	client.ActingAs(&waiter).Post(waitlistURL(vendor), url.Values{"date": {"2027-03-08"}}).AssertInvalid("date")
+	client.AssertDatabaseCount("waitlist_entries", 20)
+
+	// A day that was told about no longer counts.
+	if _, err := model.Query[models.WaitlistEntry]().WhereEq("user_id", waiter.ID).WhereEq("date", "2027-03-11").
+		Update(client.Context(), db.Values{"notified_at": mondayMorning}); err != nil {
+		t.Fatal(err)
+	}
+	client.ActingAs(&waiter).Post(waitlistURL(vendor), url.Values{"date": {"2027-03-08"}}).AssertRedirect(fmt.Sprintf("/vendors/%d", vendor.ID))
+}

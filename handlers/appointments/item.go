@@ -15,6 +15,9 @@ import (
 
 const pastLimit = 50
 
+// upcomingLimit is how many upcoming appointments a list shows. Section.MoreUpcoming says when there are more.
+const upcomingLimit = 200
+
 // Item is one appointment in a list. Times are UTC; Timezone is the vendor's,
 // which is the zone the slot is shown in.
 type Item struct {
@@ -52,17 +55,27 @@ type Item struct {
 	// BookAgainURL is set on the customer's own completed appointments with a vendor who still takes bookings:
 	// the vendor's page, with the same service chosen while it is still offered.
 	BookAgainURL *string `json:"book_again_url"`
+
+	// appointment is the row the item was made from, with its vendor, so the helpers below need no second query.
+	appointment models.Appointment
 }
 
 func section(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (Section, error) {
-	upcoming, past, err := Lists(ctx, query, label)
+	upcoming, past, more, err := lists(ctx, query, label)
 
-	return Section{Upcoming: upcoming, Past: past}, err
+	return Section{Upcoming: upcoming, Past: past, MoreUpcoming: more}, err
 }
 
 // Lists splits the appointments of query into upcoming booked ones and requests, and past or
 // cancelled ones. Both lists run from the earliest time to the latest. label names the other party of each appointment.
 func Lists(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (upcoming, past []Item, err error) {
+	upcoming, past, _, err = lists(ctx, query, label)
+
+	return upcoming, past, err
+}
+
+// lists is Lists, and says whether more upcoming appointments exist than the upcomingLimit it returns.
+func lists(ctx context.Context, query func() *model.Builder[models.Appointment], label func(models.Appointment) string) (upcoming, past []Item, more bool, err error) {
 	now := date.Now(ctx)
 
 	coming, err := query().
@@ -71,9 +84,13 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 		With("vendor", "user", "vendor_customer").
 		OrderBy("starts_at").
 		OrderBy("id").
+		Limit(upcomingLimit + 1).
 		Get(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
+	}
+	if more = len(coming) > upcomingLimit; more {
+		coming = coming[:upcomingLimit]
 	}
 
 	gone, err := query().
@@ -86,13 +103,13 @@ func Lists(ctx context.Context, query func() *model.Builder[models.Appointment],
 		Limit(pastLimit).
 		Get(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 
 	// The limit keeps the latest ones, which are then listed earliest first like the upcoming list.
 	slices.Reverse(gone)
 
-	return Items(coming, label), Items(gone, label), nil
+	return Items(coming, label), Items(gone, label), more, nil
 }
 
 // Items turns appointments, loaded with their vendor, into list items. label names the other party.
@@ -113,10 +130,21 @@ func Items(appointments []models.Appointment, label func(models.Appointment) str
 			BookedBy:    appointment.BookedBy,
 			Confirmed:   appointment.ConfirmedAt != nil,
 			ExpiresAt:   appointment.ExpiresAt,
+			appointment: appointment,
 		}
 	}
 
 	return list
+}
+
+// loaded is the appointments the items were made from.
+func loaded(items []Item) []models.Appointment {
+	found := make([]models.Appointment, len(items))
+	for i, item := range items {
+		found[i] = item.appointment
+	}
+
+	return found
 }
 
 func timezoneOf(appointment models.Appointment) string {
@@ -133,16 +161,7 @@ func showReminders(ctx context.Context, items []Item) error {
 		return nil
 	}
 
-	ids := make([]int64, len(items))
-	for i, item := range items {
-		ids[i] = item.ID
-	}
-
-	found, err := model.Query[models.Appointment]().WhereIn("id", ids).Get(ctx)
-	if err != nil {
-		return err
-	}
-
+	found := loaded(items)
 	minutes := make(map[int64]*int, len(found))
 	for _, appointment := range found {
 		minutes[appointment.ID] = appointment.ReminderMinutes
@@ -161,16 +180,7 @@ func showCutoffs(ctx context.Context, items []Item) error {
 		return nil
 	}
 
-	ids := make([]int64, len(items))
-	for i, item := range items {
-		ids[i] = item.ID
-	}
-
-	found, err := model.Query[models.Appointment]().WhereIn("id", ids).With("vendor").Get(ctx)
-	if err != nil {
-		return err
-	}
-
+	found := loaded(items)
 	now := date.Now(ctx)
 	closed := make(map[int64]bool, len(found))
 	for _, appointment := range found {
@@ -189,19 +199,17 @@ func showCutoffs(ctx context.Context, items []Item) error {
 // which have one.
 func showReviews(ctx context.Context, user models.User, items []Item) error {
 	var ids []int64
+	var found []models.Appointment
 	for _, item := range items {
 		if item.Status == models.AppointmentCompleted {
 			ids = append(ids, item.ID)
+			found = append(found, item.appointment)
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
 
-	found, err := model.Query[models.Appointment]().WhereIn("id", ids).With("vendor").Get(ctx)
-	if err != nil {
-		return err
-	}
 	reviews, err := model.Query[models.Review]().WhereIn("appointment_id", ids).Get(ctx)
 	if err != nil {
 		return err
@@ -226,19 +234,14 @@ func showReviews(ctx context.Context, user models.User, items []Item) error {
 
 // showBookAgain fills in the "Book again" link of the customer's own completed appointments.
 func showBookAgain(ctx context.Context, items []Item) error {
-	var ids []int64
+	var found []models.Appointment
 	for _, item := range items {
 		if item.Status == models.AppointmentCompleted {
-			ids = append(ids, item.ID)
+			found = append(found, item.appointment)
 		}
 	}
-	if len(ids) == 0 {
+	if len(found) == 0 {
 		return nil
-	}
-
-	found, err := model.Query[models.Appointment]().WhereIn("id", ids).With("vendor").Get(ctx)
-	if err != nil {
-		return err
 	}
 
 	var serviceIDs []int64
@@ -293,10 +296,7 @@ func ShowCustomerRatings(ctx context.Context, vendor models.Vendor, items []Item
 		ids[i] = item.ID
 	}
 
-	found, err := model.Query[models.Appointment]().WhereIn("id", ids).Get(ctx)
-	if err != nil {
-		return err
-	}
+	found := loaded(items)
 	rated, err := model.Query[models.CustomerRating]().WhereIn("appointment_id", ids).Get(ctx)
 	if err != nil {
 		return err

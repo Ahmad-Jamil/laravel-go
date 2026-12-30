@@ -94,11 +94,13 @@ func TestOnlyTheVendorMayCloseAnAppointmentAndOnlyOnce(t *testing.T) {
 	owner := vendorOwner(t, client, vendor)
 	customer := client.Create(factories.User)
 	stranger := client.Create(factories.User)
+	rival := vendorOwner(t, client, availableVendor(t, client))
 	appointment := startedAppointment(t, client, vendor, customer, slotA)
 	done := url.Values{"outcome": {"completed"}}
 
-	client.ActingAs(&customer).Put(outcomeURL(appointment), done).AssertNotFound()
-	client.ActingAs(&stranger).Put(outcomeURL(appointment), done).AssertNotFound()
+	client.ActingAs(&customer).Put(outcomeURL(appointment), done).AssertRedirect("/vendor")
+	client.ActingAs(&stranger).Put(outcomeURL(appointment), done).AssertRedirect("/vendor")
+	client.ActingAs(&rival).Put(outcomeURL(appointment), done).AssertNotFound()
 	client.ActingAs(&owner).Put(outcomeURL(appointment), url.Values{"outcome": {"cancelled"}}).AssertInvalid("outcome")
 	client.AssertDatabaseHas("appointments", db.Values{"id": appointment.ID, "status": "booked"})
 
@@ -127,27 +129,42 @@ func TestAnAppointmentCannotBeClosedBeforeItStartsOrOnceCancelled(t *testing.T) 
 	client.AssertDatabaseHas("appointments", db.Values{"id": cancelled.ID, "status": "cancelled"})
 }
 
-func TestThirdNoShowBlocksTheCustomerWhoCanNoLongerLogIn(t *testing.T) {
-	client := tests.New(t)
-	vendor := availableVendor(t, client)
-	owner := vendorOwner(t, client, vendor)
-	customer := client.Create(factories.User)
-	slots := []string{slotA, slotB, "2027-03-08T08:00:00Z"}
-	var appointments []models.Appointment
-	for _, slot := range slots {
-		appointments = append(appointments, bookedFor(t, client, vendor, customer, slot))
+// noShowsAtTwoVendors books three appointments for the customer, the first two at vendor a and the third at
+// vendor b, and moves the clock past all of them.
+func noShowsAtTwoVendors(t *testing.T, client *laraveltest.Client, customer models.User) (a, b models.Vendor, closed []models.Appointment) {
+	t.Helper()
+
+	a = availableVendor(t, client)
+	b = availableVendor(t, client)
+	closed = []models.Appointment{
+		bookedFor(t, client, a, customer, slotA),
+		bookedFor(t, client, a, customer, slotB),
+		bookedFor(t, client, b, customer, "2027-03-08T08:00:00Z"),
 	}
 	client.TravelTo(slotAStart.Add(4 * time.Hour))
+
+	return a, b, closed
+}
+
+func noShow(t *testing.T, client *laraveltest.Client, vendor models.Vendor, appointment models.Appointment) {
+	t.Helper()
+
+	owner := vendorOwner(t, client, vendor)
+	client.ActingAs(&owner).Put(outcomeURL(appointment), url.Values{"outcome": {"no_show"}}).
+		AssertRedirect("/appointments?tab=with-me")
+}
+
+func TestThirdNoShowAtASecondVendorBlocksTheCustomerWhoCanNoLongerLogIn(t *testing.T) {
+	client := tests.New(t)
+	customer := client.Create(factories.User)
+	a, b, closed := noShowsAtTwoVendors(t, client, customer)
 	emails := mailtest.New(client)
 
-	for _, appointment := range appointments[:2] {
-		client.ActingAs(&owner).Put(outcomeURL(appointment), url.Values{"outcome": {"no_show"}}).
-			AssertRedirect("/appointments?tab=with-me")
-		client.AssertDatabaseHas("users", db.Values{"id": customer.ID, "blocked_at": nil})
-	}
+	noShow(t, client, a, closed[0])
+	noShow(t, client, a, closed[1])
+	client.AssertDatabaseHas("users", db.Values{"id": customer.ID, "blocked_at": nil})
 
-	client.ActingAs(&owner).Put(outcomeURL(appointments[2]), url.Values{"outcome": {"no_show"}}).
-		AssertRedirect("/appointments?tab=with-me")
+	noShow(t, client, b, closed[2])
 
 	blocked, err := model.Find[models.User](client.Context(), customer.ID)
 	if err != nil {
@@ -158,7 +175,7 @@ func TestThirdNoShowBlocksTheCustomerWhoCanNoLongerLogIn(t *testing.T) {
 	}
 	emails.AssertQueued(func(m mails.AppointmentNotice, email mail.QueuedEmail) bool {
 		return email.HasTo(customer.Email) && m.Heading == "Appointment closed" &&
-			m.Line == "Your appointment with "+vendor.Name+" on 2027-03-08 10:00 (Europe/Athens) was closed because you did not show up. You have not shown up to 3 appointments, so your account has been blocked."
+			m.Line == "Your appointment with "+b.Name+" on 2027-03-08 10:00 (Europe/Athens) was closed because you did not show up. You have not shown up to 3 appointments, so your account has been blocked."
 	})
 
 	// A blocked user cannot log in, and one with a session is logged out.
@@ -166,6 +183,65 @@ func TestThirdNoShowBlocksTheCustomerWhoCanNoLongerLogIn(t *testing.T) {
 		AssertInvalid("email").
 		AssertGuest()
 	client.WithoutRedirects().ActingAs(&blocked).Get("/appointments").AssertRedirect("/login")
+}
+
+func TestOneVendorAloneCannotBlockACustomer(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	slots := []string{slotA, slotB, "2027-03-08T08:00:00Z"}
+	var appointments []models.Appointment
+	for _, slot := range slots {
+		appointments = append(appointments, bookedFor(t, client, vendor, customer, slot))
+	}
+	client.TravelTo(slotAStart.Add(4 * time.Hour))
+
+	for _, appointment := range appointments {
+		noShow(t, client, vendor, appointment)
+	}
+
+	client.AssertDatabaseHas("users", db.Values{"id": customer.ID, "blocked_at": nil})
+	client.NewBrowser().Post("/login", url.Values{"email": {customer.Email}, "password": {"password"}}).AssertAuthenticatedAs(&customer)
+}
+
+func TestNoShowsAtADisabledVendorStillCount(t *testing.T) {
+	client := tests.New(t)
+	customer := client.Create(factories.User)
+	a, b, closed := noShowsAtTwoVendors(t, client, customer)
+
+	noShow(t, client, a, closed[0])
+	noShow(t, client, a, closed[1])
+	if err := model.Update(client.Context(), &a, db.Values{"status": models.VendorStatusDisabled}); err != nil {
+		t.Fatal(err)
+	}
+
+	noShow(t, client, b, closed[2])
+
+	blocked, err := model.Find[models.User](client.Context(), customer.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if blocked.BlockedAt == nil {
+		t.Fatal("no-shows at a disabled vendor were not counted")
+	}
+}
+
+func TestAnAppointmentCannotBeClosedAfterTheWindow(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	customer := client.Create(factories.User)
+	late := bookedFor(t, client, vendor, customer, slotA)
+	inTime := bookedFor(t, client, vendor, customer, slotB)
+	noShowForm := url.Values{"outcome": {"no_show"}}
+
+	client.TravelTo(slotAStart.Add(models.CloseWindow + time.Minute))
+	client.ActingAs(&owner).Put(outcomeURL(late), noShowForm).AssertInvalid("outcome")
+	client.AssertDatabaseHas("appointments", db.Values{"id": late.ID, "status": "booked"})
+
+	client.TravelTo(inTime.StartsAt.Add(models.CloseWindow - time.Minute))
+	client.ActingAs(&owner).Put(outcomeURL(inTime), noShowForm).AssertRedirect("/appointments?tab=with-me")
+	client.AssertDatabaseHas("appointments", db.Values{"id": inTime.ID, "status": "no_show"})
 }
 
 func TestAdminsUnblockUsersWhoCanThenLogInAgain(t *testing.T) {

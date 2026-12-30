@@ -3,6 +3,7 @@ package vendorslots
 import (
 	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -47,6 +48,16 @@ func Index(r *web.Request) *web.Response {
 }
 
 func slotsOf(r *web.Request, vendor models.Vendor, day Day, by string) *web.Response {
+	if by == models.ByUser && day.AppointmentID == nil {
+		beyond, err := beyondHorizon(r, vendor, day.Date)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if beyond {
+			return web.JSON(map[string]any{"slots": []string{}})
+		}
+	}
+
 	moving, err := ownAppointment(r, vendor, day.AppointmentID)
 	if err != nil {
 		return web.Fail(err)
@@ -83,6 +94,27 @@ func slotsOf(r *web.Request, vendor models.Vendor, day Day, by string) *web.Resp
 	}
 
 	return web.JSON(map[string]any{"slots": slots})
+}
+
+// beyondHorizon says whether the vendor's local day starts after the last moment customers can book, so it
+// has no slots to look up.
+func beyondHorizon(r *web.Request, vendor models.Vendor, day string) (bool, error) {
+	// Without a timezone the vendor has no slots at all, which FreeSlots already answers.
+	if vendor.Timezone == nil || *vendor.Timezone == "" {
+		return false, nil
+	}
+
+	loc, err := vendor.Location()
+	if err != nil {
+		return false, err
+	}
+
+	start, err := time.ParseInLocation(time.DateOnly, day, loc)
+	if err != nil {
+		return false, err
+	}
+
+	return start.After(vendor.Horizon(date.Now(r))), nil
 }
 
 // ownAppointment is the booked appointment being moved, when it belongs to the signed-in user or to their

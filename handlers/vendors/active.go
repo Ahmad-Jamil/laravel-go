@@ -20,5 +20,5 @@ func RequireActive(r *web.Request, next web.Next) *web.Response {
 			With("status", lang.Get(r, "Your vendor must be active to open that page."))
 	}
 
-	return next(r)
+	return next(r.WithContext(models.ContextWithVendor(r, vendor)))
 }
