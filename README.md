@@ -27,7 +27,7 @@ The password for every account is `Passw0rd-demo`.
 
 | Email | Role |
 | --- | --- |
-| `admin@example.test` | Platform admin (vendors and categories) |
+| `admin@example.test` | Platform admin: log in at `/admin/login`. Add the secret `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` to an authenticator app (demo only). |
 | `carla@example.test` | Customer, English, has appointments |
 | `amal@example.test` | Customer, Arabic (right-to-left) |
 | `giorgos@example.test` | Customer, Greek |

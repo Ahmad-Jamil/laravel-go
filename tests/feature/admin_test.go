@@ -19,8 +19,31 @@ import (
 	"app/tests"
 )
 
-func admin(client *laraveltest.Client) models.User {
-	return client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
+func admin(client *laraveltest.Client) models.Admin {
+	country := client.Create(factories.Country, func(c *models.Country) {
+		c.Supported = true
+		c.Timezone = new("Asia/Nicosia")
+	})
+	boss := client.Create(factories.Admin, func(a *models.Admin) { a.CountryID = country.ID })
+
+	role, err := models.SuperAdminRole(client.Context())
+	if err != nil {
+		panic(err)
+	}
+	if err := models.AssignRole(client.Context(), boss.ID, role.ID, nil); err != nil {
+		panic(err)
+	}
+
+	return boss
+}
+
+// actingAdmin is a new browser with boss logged in. ActingAs can't do this: the app-wide customer session guard
+// replaces the user it sets before the admin guard runs.
+func actingAdmin(client *laraveltest.Client, boss *models.Admin) *laraveltest.Client {
+	browser := client.NewBrowser()
+	now := browser.Now().Unix()
+
+	return browser.WithSession(map[string]any{"admin.id": boss.ID, "admin.logged_in_at": now, "admin.last_seen_at": now})
 }
 
 func TestTheAdminAreaIsHiddenFromEveryoneButAdmins(t *testing.T) {
@@ -31,13 +54,13 @@ func TestTheAdminAreaIsHiddenFromEveryoneButAdmins(t *testing.T) {
 	paths := []string{"/admin/vendors", "/admin/categories"}
 
 	for _, path := range paths {
-		client.NewBrowser().Get(path).AssertRedirect("/login")
-		client.NewBrowser().ActingAs(&user).Get(path).AssertNotFound()
+		client.NewBrowser().Get(path).AssertRedirect("/admin/login")
+		client.NewBrowser().ActingAs(&user).Get(path).AssertRedirect("/admin/login")
 	}
 
 	other := client.NewBrowser().ActingAs(&user)
-	other.PostJSON(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), nil).AssertNotFound()
-	other.PostJSON("/admin/categories", map[string]string{"name": "Roofing"}).AssertNotFound()
+	other.Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{}).AssertRedirect("/admin/login")
+	other.Post("/admin/categories", url.Values{"name": {"Roofing"}}).AssertRedirect("/admin/login")
 
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "active"})
 	client.AssertDatabaseMissing("categories", db.Values{"name": "Roofing"})
@@ -50,7 +73,7 @@ func TestAdminsSeeEveryVendor(t *testing.T) {
 	vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusPending)
 	vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusDisabled)
 
-	client.ActingAs(&boss).Get("/admin/vendors").
+	actingAdmin(client, &boss).Get("/admin/vendors").
 		AssertOK().
 		AssertPropCount("vendors.data", 3)
 }
@@ -62,7 +85,7 @@ func TestAdminsCanDisableAVendor(t *testing.T) {
 	for _, status := range []string{models.VendorStatusActive, models.VendorStatusPending} {
 		vendor := vendorWithStatus(t, client, client.Create(factories.User), status)
 
-		client.ActingAs(&boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{}).
+		actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{}).
 			AssertRedirect("/admin/vendors")
 
 		client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "disabled"})
@@ -79,9 +102,9 @@ func TestAdminsCanEnableAVendorAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	client.ActingAs(&boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", verified.ID)).
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", verified.ID)).
 		AssertRedirect("/admin/vendors")
-	client.ActingAs(&boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", unverified.ID))
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", unverified.ID))
 
 	// Enabling restores what the owner's email verification allows; it never skips verification.
 	client.AssertDatabaseHas("vendors", db.Values{"id": verified.ID, "status": "active"})
@@ -96,18 +119,9 @@ func TestDisablingAVendorLocksItsOwnerOutOfActiveViews(t *testing.T) {
 
 	client.ActingAs(&owner).Get("/vendor/settings").AssertOK()
 
-	client.ActingAs(&boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{})
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{})
 
 	client.ActingAs(&owner).Get("/vendor/settings").AssertRedirect("/vendor")
-}
-
-func TestAdminsSeeTheirAdminFlagInTheNavigation(t *testing.T) {
-	client := tests.New(t)
-	boss := admin(client)
-	user := client.Create(factories.User)
-
-	client.ActingAs(&boss).Get("/").AssertProp("auth.is_admin", true)
-	client.ActingAs(&user).Get("/").AssertProp("auth.is_admin", false)
 }
 
 func TestAdminsCanManageCategories(t *testing.T) {
@@ -115,17 +129,17 @@ func TestAdminsCanManageCategories(t *testing.T) {
 	boss := admin(client)
 	existing := client.Create(factories.Category)
 
-	client.ActingAs(&boss).Post("/admin/categories", url.Values{"name": {"Roofing"}}).
+	actingAdmin(client, &boss).Post("/admin/categories", url.Values{"name": {"Roofing"}}).
 		AssertRedirect("/admin/categories")
 	client.AssertDatabaseHas("categories", db.Values{"name": "Roofing"})
 
-	client.ActingAs(&boss).Get("/admin/categories").AssertOK().AssertPropCount("categories", 2)
+	actingAdmin(client, &boss).Get("/admin/categories").AssertOK().AssertPropCount("categories", 2)
 
-	client.ActingAs(&boss).Put(fmt.Sprintf("/admin/categories/%d", existing.ID), url.Values{"name": {"Painting"}}).
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/categories/%d", existing.ID), url.Values{"name": {"Painting"}}).
 		AssertRedirect("/admin/categories")
 	client.AssertDatabaseHas("categories", db.Values{"id": existing.ID, "name": "Painting"})
 
-	client.ActingAs(&boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", existing.ID)).
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", existing.ID)).
 		AssertRedirect("/admin/categories")
 	client.AssertDatabaseMissing("categories", db.Values{"id": existing.ID})
 }
@@ -136,7 +150,7 @@ func TestCategoryNamesAreValidated(t *testing.T) {
 	existing := client.Create(factories.Category)
 	other := client.Create(factories.Category)
 
-	post := func() *laraveltest.Client { return client.NewBrowser().ActingAs(&boss) }
+	post := func() *laraveltest.Client { return actingAdmin(client, &boss) }
 
 	post().Post("/admin/categories", url.Values{"name": {""}}).AssertInvalid("name")
 	post().Post("/admin/categories", url.Values{"name": {existing.Name}}).AssertInvalid("name")
@@ -153,7 +167,7 @@ func TestACategoryInUseCannotBeDeleted(t *testing.T) {
 	owner := client.Create(factories.User)
 	vendor := vendorWithStatus(t, client, owner, models.VendorStatusActive)
 
-	client.ActingAs(&boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", vendor.CategoryID)).
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", vendor.CategoryID)).
 		AssertInvalid("category")
 
 	client.AssertDatabaseHas("categories", db.Values{"id": vendor.CategoryID})
@@ -172,7 +186,7 @@ func TestDisablingAVendorCancelsItsUpcomingAppointmentsAndTellsCustomers(t *test
 	booked := bookedFor(t, client, vendor, booker, slotB)
 	emails := mailtest.New(client)
 
-	client.ActingAs(&boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{}).
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{}).
 		AssertRedirect("/admin/vendors")
 
 	for _, appointment := range []models.Appointment{request, booked} {
@@ -217,7 +231,7 @@ func TestDisablingKeepsStartedAppointments(t *testing.T) {
 	started := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
 	client.TravelTo(slotAStart.Add(time.Hour))
 
-	client.ActingAs(&boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{})
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), url.Values{})
 
 	client.AssertDatabaseHas("appointments", db.Values{"id": started.ID, "status": "booked"})
 }

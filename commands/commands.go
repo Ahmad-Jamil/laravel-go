@@ -4,7 +4,7 @@ import laravel "go.laravel.com"
 
 var All = []laravel.Command{
 	&Inspire{},
-	&Admin{},
+	&CreateAdmin{},
 	&E2ESeed{},
 	&PruneNotifications{},
 	&RemindAppointments{},

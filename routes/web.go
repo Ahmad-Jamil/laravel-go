@@ -16,9 +16,13 @@ import (
 	"app/handlers/admin/blockedusers"
 	"app/handlers/admin/categories"
 	"app/handlers/admin/disabledvendors"
+	"app/handlers/admin/invitation"
 	"app/handlers/admin/overview"
 	"app/handlers/admin/platformvendors"
+	"app/handlers/admin/recoverycodes"
 	"app/handlers/admin/reviewreports"
+	"app/handlers/admin/session"
+	"app/handlers/admin/session/challenge"
 	"app/handlers/appointments"
 	"app/handlers/appointments/approval"
 	"app/handlers/appointments/confirmation"
@@ -212,8 +216,34 @@ func Web(route *routing.Router, cfg *config.Config) {
 		)
 	})
 
+	// Admin login and account setup
+	route.Middleware(web.MiddlewareFunc(admin.Headers)).Group(func(route *routing.Router) {
+		route.Get("/admin/invitations/{token}", invitation.Edit).Name("admin.invitation.edit")
+		route.Put("/admin/invitations/{token}", invitation.Update).Name("admin.invitation.update").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-invitation"},
+		)
+		route.Get("/admin/recovery-codes", recoverycodes.Show).Name("admin.recovery-codes.show")
+
+		route.Get("/admin/login", session.Create).Name("admin.login")
+		route.Post("/admin/login", session.Store).Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "admin-login"},
+		)
+		route.Get("/admin/login/code", challenge.Create).Name("admin.login.code")
+		route.Post("/admin/login/code", challenge.Store).Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "admin-login-code"},
+		)
+	})
+
+	// Routes for a logged-in admin
+	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current)).Group(func(route *routing.Router) {
+		route.Get("/admin", func(r *web.Request) *web.Response {
+			return web.RedirectRoute("admin.overview.index")
+		}).Name("admin.home")
+		route.Post("/admin/logout", session.Destroy).Name("admin.logout")
+	})
+
 	// Platform admin routes
-	route.Middleware(laravelauth.Authenticate{}, laravelauth.RequireVerifiedEmail{}, web.MiddlewareFunc(admin.Only)).Group(func(route *routing.Router) {
+	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current)).Group(func(route *routing.Router) {
 		route.Get("/admin/overview", overview.Index).Name("admin.overview.index")
 		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index")
 		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store")

@@ -8,7 +8,6 @@ export type Account = {
     name: string;
     email: string;
     picture_url: string | null;
-    is_admin: boolean;
 };
 
 const itemClass = 'flex min-h-11 w-full items-center rounded-lg px-3 text-start text-base font-medium hover:bg-paper';
@@ -102,34 +101,6 @@ export default function AccountMenu({ account }: { account: Account }) {
                             </Link>
                         </li>
                     </ul>
-
-                    {account.is_admin && (
-                        <ul className="mt-2 space-y-0.5 border-t border-line pt-2">
-                            <li>
-                                <Link href="/admin/overview" className={itemClass} onClick={() => setOpen(false)}>
-                                    {t('Platform overview')}
-                                </Link>
-                                <Link href="/admin/vendors" className={itemClass} onClick={() => setOpen(false)}>
-                                    {t('Manage vendors')}
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/admin/blocked-users" className={itemClass} onClick={() => setOpen(false)}>
-                                    {t('Blocked users')}
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/admin/review-reports" className={itemClass} onClick={() => setOpen(false)}>
-                                    {t('Reported reviews')}
-                                </Link>
-                            </li>
-                            <li>
-                                <Link href="/admin/categories" className={itemClass} onClick={() => setOpen(false)}>
-                                    {t('Manage categories')}
-                                </Link>
-                            </li>
-                        </ul>
-                    )}
 
                     <div className="mt-2 border-t border-line pt-2">
                         <Link href="/logout" method="post" as="button" className={itemClass}>

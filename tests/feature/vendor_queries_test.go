@@ -113,7 +113,7 @@ func TestBlockedUsersShowConfirmedNoShows(t *testing.T) {
 		}
 	}
 
-	client.ActingAs(&boss).Get("/admin/blocked-users").AssertOK().
+	actingAdmin(client, &boss).Get("/admin/blocked-users").AssertOK().
 		AssertProp("users.0.email", user.Email).
 		AssertProp("users.0.no_shows", float64(3))
 }

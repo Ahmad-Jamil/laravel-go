@@ -360,11 +360,11 @@ func ActiveVendors() *model.Builder[Vendor] {
 }
 
 // VisibleVendors is the active vendors a viewer may find, open and book: those in the country the viewer
-// registered with, and the viewer's own vendor. A guest, an admin, or a user who never gave a country
+// registered with, and the viewer's own vendor. A guest or a user who never gave a country
 // sees every active vendor.
 func VisibleVendors(viewer *User) *model.Builder[Vendor] {
 	query := ActiveVendors()
-	if viewer == nil || viewer.CountryID == nil || viewer.IsAdmin {
+	if viewer == nil || viewer.CountryID == nil {
 		return query
 	}
 

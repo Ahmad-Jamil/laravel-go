@@ -99,8 +99,13 @@ func optionalString(value string) *string {
 
 // POST /logout
 func Logout(r *web.Request) *web.Response {
+	// An admin login in the same browser shares the session and ends only with the admin logout.
+	adminKeys := r.Session().Get("admin")
 	if err := laravelauth.Logout(r); err != nil {
 		return web.Fail(err)
+	}
+	if adminKeys != nil {
+		r.Session().Put("admin", adminKeys)
 	}
 
 	inertia.ClearHistory(r)

@@ -102,7 +102,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.DecideReport(r, &report, &review, form.Decision == Hide, form.Reason, r.User[models.User]().ID)
+	err = actions.DecideReport(r, &report, &review, form.Decision == Hide, form.Reason, r.User[models.Admin]().ID)
 	if err != nil {
 		return web.Fail(err)
 	}

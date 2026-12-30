@@ -122,7 +122,6 @@ func maskAccount(ctx context.Context, user models.User, vendor *models.Vendor, n
 		"remember_token":    nil,
 		"country_id":        nil,
 		"password":          password,
-		"is_admin":          false,
 		"deleted_at":        now,
 	})
 	if err != nil {
