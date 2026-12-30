@@ -7,7 +7,7 @@ import (
 	"app/models"
 )
 
-// AdminTOTPSecret is the two-factor secret every factory admin has, so tests can compute valid codes. Test only.
+// AdminTOTPSecret is the two-factor secret every factory admin has, so tests can compute valid codes. Used by tests and the demo seeder only.
 const AdminTOTPSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
 
 // Admin is a ready admin: password "password", confirmed two-factor authentication. Callers set CountryID.

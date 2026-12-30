@@ -43,7 +43,8 @@ app db:seed --force
 cat <<'EOF'
 
 Demo accounts (password for all: Passw0rd-demo)
-  admin@example.test      platform admin (vendors and categories)
+  admin@example.test      super admin, log in at /admin/login; it asks for a 2FA code after the password:
+                          add this TOTP secret to an authenticator app: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
   carla@example.test      customer, English, has appointments
   amal@example.test       customer, Arabic (right-to-left)
   giorgos@example.test    customer, Greek
