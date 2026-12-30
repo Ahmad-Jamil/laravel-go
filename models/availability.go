@@ -362,6 +362,15 @@ func FreeSeat(ctx context.Context, vendor Vendor, startsAt time.Time, length tim
 	return seat, nil
 }
 
+// HoldingFrom counts the vendor's booked appointments and waiting requests that end after from.
+func HoldingFrom(ctx context.Context, vendorID int64, from time.Time) (int, error) {
+	return model.Query[Appointment]().
+		WhereEq("vendor_id", vendorID).
+		WhereIn("status", HoldingStatuses).
+		WhereGt("ends_at", from.UTC()).
+		Count(ctx)
+}
+
 // HoldingCount counts the vendor's booked appointments and waiting requests that overlap the range from..to.
 func HoldingCount(ctx context.Context, vendorID int64, from, to time.Time) (int, error) {
 	return model.Query[Appointment]().

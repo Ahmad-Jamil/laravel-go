@@ -49,4 +49,5 @@ var All = []db.Migration{
 	{Name: "2027_01_12_100000_add_capacity_and_seats", Run: addCapacityAndSeats},
 	{Name: "2027_01_13_100000_add_approval_and_limits_to_vendors_table", Run: addApprovalAndLimitsToVendorsTable},
 	{Name: "2027_01_13_100100_add_pending_to_appointments_status", Run: addPendingToAppointmentsStatus},
+	{Name: "2027_01_14_100000_add_listing_and_pause_to_vendors_table", Run: addListingAndPauseToVendorsTable},
 }

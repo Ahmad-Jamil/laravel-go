@@ -96,7 +96,7 @@ func activeByCategory(r *web.Request, viewer *models.User) ([]categoryVendors, [
 	for _, category := range categories {
 		names = append(names, category.Name)
 
-		vendors, err := models.VisibleVendors(viewer).
+		vendors, err := models.ListedVendors(viewer).
 			WhereEq("category_id", category.ID).
 			With("category").
 			OrderBy("name").
@@ -155,7 +155,7 @@ func platformOverview(r *web.Request, viewer *models.User) (overview, error) {
 		return o, err
 	}
 
-	o.Vendors, err = models.VisibleVendors(viewer).Count(r)
+	o.Vendors, err = models.ListedVendors(viewer).Count(r)
 	if err != nil {
 		return o, err
 	}
@@ -167,7 +167,7 @@ func platformOverview(r *web.Request, viewer *models.User) (overview, error) {
 
 	o.Categories = []categoryStats{}
 	for _, category := range categories {
-		vendors, err := models.VisibleVendors(viewer).WhereEq("category_id", category.ID).Get(r)
+		vendors, err := models.ListedVendors(viewer).WhereEq("category_id", category.ID).Get(r)
 		if err != nil {
 			return o, err
 		}

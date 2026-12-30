@@ -18,7 +18,14 @@ export default function VendorCard({ vendor }: { vendor: Card }) {
             <Avatar src={vendor.logo_url} name={vendor.name} size="md" shape="square" />
 
             <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{vendor.name}</span>
+                <span className="block truncate font-semibold">
+                    {vendor.name}
+                    {vendor.paused && (
+                        <span className="ms-2 rounded-full border border-line px-2 py-0.5 text-xs font-semibold text-muted">
+                            {t('Paused')}
+                        </span>
+                    )}
+                </span>
                 <span className="block truncate text-sm text-muted">
                     {t(vendor.category)} · {t(vendor.type === 'company' ? 'Company' : 'Individual')}
                 </span>

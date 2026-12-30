@@ -53,8 +53,12 @@ type Vendor struct {
 	Description     *string                  `json:"description"`
 	ShowContact     bool                     `json:"show_contact"`
 	BookingEnabled  bool                     `json:"booking_enabled"`
-	SlotMinutes     int                      `json:"slot_minutes" db:",default"`
-	Timezone        *string                  `json:"timezone"`
+	// Listed is whether the vendor shows in search and on the home page. A vendor that is not listed is
+	// still reachable by its link. PausedAt is when the vendor paused: hidden, and closed to booking.
+	Listed      bool       `json:"listed" db:",default"`
+	PausedAt    *time.Time `json:"paused_at"`
+	SlotMinutes int        `json:"slot_minutes" db:",default"`
+	Timezone    *string    `json:"timezone"`
 	// The booking policies. Minutes of notice before a slot can be booked, the window before an appointment
 	// in which a customer can no longer change it, free minutes kept after each appointment, and days ahead that can be booked.
 	MinNoticeMinutes    int `json:"min_notice_minutes" db:",default"`
@@ -368,6 +372,14 @@ func VisibleVendors(viewer *User) *model.Builder[Vendor] {
 		return q.WhereEq("country_id", *viewer.CountryID).OrWhereEq("user_id", viewer.ID)
 	})
 }
+
+// ListedVendors are the active vendors that appear in search and on the home page. A vendor that hides
+// itself is still reachable by its link, which is what VisibleVendors serves.
+func ListedVendors(viewer *User) *model.Builder[Vendor] {
+	return VisibleVendors(viewer).WhereEq("listed", true)
+}
+
+func (v Vendor) Paused() bool { return v.PausedAt != nil }
 
 // Horizon is the latest moment customers can book, BookingHorizonDays after now.
 func (v Vendor) Horizon(now time.Time) time.Time {

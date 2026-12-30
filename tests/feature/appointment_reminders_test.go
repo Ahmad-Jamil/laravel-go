@@ -276,7 +276,7 @@ func TestVendorSettingsSaveTheDefaultReminder(t *testing.T) {
 	browser.Put("/vendor/settings", url.Values{"default_reminder_minutes": {"20"}}).AssertInvalid("default_reminder_minutes")
 
 	// A form without it keeps it, and 0 means none.
-	browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}}).AssertRedirect("/vendor/settings")
+	browser.Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "listed": {"1"}}).AssertRedirect("/vendor/settings")
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "default_reminder_minutes": 120})
 	browser.Put("/vendor/settings", url.Values{"default_reminder_minutes": {"0"}}).AssertRedirect("/vendor/settings")
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "default_reminder_minutes": nil})

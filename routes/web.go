@@ -51,6 +51,7 @@ import (
 	"app/handlers/vendors/daysoff"
 	"app/handlers/vendors/favourite"
 	"app/handlers/vendors/icalfeed"
+	"app/handlers/vendors/pause"
 	vendorreviews "app/handlers/vendors/reviews"
 	"app/handlers/vendors/reviews/reply"
 	"app/handlers/vendors/reviews/report"
@@ -165,6 +166,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 			route.Get("/vendor/settings", settings.Edit).Name("vendor.settings.edit")
 			route.Put("/vendor/settings", settings.Update).Name("vendor.settings.update")
+			route.Post("/vendor/pause", pause.Store).Name("vendor.pause.store")
+			route.Delete("/vendor/pause", pause.Destroy).Name("vendor.pause.destroy")
 			route.Post("/vendor/ical", icalfeed.Update).Name("vendor.ical.update")
 			route.Delete("/vendor/ical", icalfeed.Destroy).Name("vendor.ical.destroy")
 

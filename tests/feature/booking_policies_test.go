@@ -193,6 +193,7 @@ func TestVendorSettingsSaveThePolicies(t *testing.T) {
 
 	client.ActingAs(&owner).Put("/vendor/settings", url.Values{
 		"booking_enabled":       {"1"},
+		"listed":                {"1"},
 		"min_notice_minutes":    {"120"},
 		"cancel_cutoff_minutes": {"1440"},
 		"buffer_minutes":        {"15"},
@@ -205,7 +206,7 @@ func TestVendorSettingsSaveThePolicies(t *testing.T) {
 	}
 
 	// A form that leaves the policies out keeps them.
-	client.ActingAs(&owner).Put("/vendor/settings", url.Values{"booking_enabled": {"1"}}).AssertRedirect("/vendor/settings")
+	client.ActingAs(&owner).Put("/vendor/settings", url.Values{"booking_enabled": {"1"}, "listed": {"1"}}).AssertRedirect("/vendor/settings")
 	if again := reloadVendor(t, client, vendor); again.BufferMinutes != 15 || again.BookingHorizonDays != 30 {
 		t.Fatalf("policies after a form without them = %+v", again)
 	}

@@ -15,6 +15,7 @@ type SmsTarget = { Number: string; Problem: '' | 'phone' | 'country' | 'invalid'
 type SettingsProps = {
     settings: {
         show_contact: boolean;
+        listed: boolean;
         booking_enabled: boolean;
         notify_by: NotifyBy;
         sms_phone_source: PhoneSource;
@@ -37,6 +38,8 @@ type SettingsProps = {
     sms_ready: boolean;
     /** Where the calendar feed is, or empty when it is off. */
     ical_url: string;
+    /** When the business was paused, or null. */
+    paused_at: string | null;
 };
 
 const noticeChoices = [0, 30, 60, 120, 240, 720, 1440, 2880];
@@ -51,10 +54,12 @@ function withCurrent(choices: number[], current: number): number[] {
 
 const radioClass = 'flex min-h-10 items-start gap-3 text-base has-[:disabled]:text-muted';
 
-export default function Settings({ settings, sms_phones, sms_ready, ical_url }: SettingsProps) {
+export default function Settings({ settings, sms_phones, sms_ready, ical_url, paused_at }: SettingsProps) {
     const t = useTranslate();
-    const { status } = usePage<{ status?: string | null }>().props;
+    const { status, locale } = usePage<{ status?: string | null; locale: string }>().props;
     const form = useForm(settings);
+    const pauseForm = useForm<{ pause?: string }>({});
+    const paused = paused_at !== null;
     const usesSms = form.data.notify_by !== 'email';
 
     const reasons: Record<string, string> = {
@@ -89,6 +94,22 @@ export default function Settings({ settings, sms_phones, sms_ready, ical_url }: 
                                 />
                                 {t('Show my business email and phone publicly')}
                             </label>
+                            <label className="mt-2 flex min-h-10 items-start gap-3 text-base has-[:disabled]:text-muted">
+                                <input
+                                    type="checkbox"
+                                    checked={!paused && form.data.listed}
+                                    disabled={paused}
+                                    onChange={(e) => form.setData('listed', e.target.checked)}
+                                    aria-describedby="listed_hint"
+                                    className="mt-0.5 size-5 accent-lapis"
+                                />
+                                <span>
+                                    {t('Show my business in search')}
+                                    <span id="listed_hint" className="block text-sm text-muted">
+                                        {t('Customers can still reach it by its link.')}
+                                    </span>
+                                </span>
+                            </label>
                         </Wide>
                     </FormSection>
 
@@ -97,7 +118,8 @@ export default function Settings({ settings, sms_phones, sms_ready, ical_url }: 
                             <label className="flex min-h-10 items-center gap-3 text-base">
                                 <input
                                     type="checkbox"
-                                    checked={form.data.booking_enabled}
+                                    checked={!paused && form.data.booking_enabled}
+                                    disabled={paused}
                                     onChange={(e) => form.setData('booking_enabled', e.target.checked)}
                                     className="size-5 accent-lapis"
                                 />
@@ -399,6 +421,57 @@ export default function Settings({ settings, sms_phones, sms_ready, ical_url }: 
                             {t('Back to vendor')}
                         </Link>
                     </div>
+                </form>
+
+                <form
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        if (paused) {
+                            pauseForm.delete('/vendor/pause', { preserveScroll: true });
+                        } else {
+                            pauseForm.post('/vendor/pause', { preserveScroll: true });
+                        }
+                    }}
+                >
+                    <FormSection title={t('Pause my business')}>
+                        <Wide>
+                            {paused ? (
+                                <>
+                                    <Notice tone="warning">
+                                        {t('Your business is paused since :date', {
+                                            date: new Date(paused_at).toLocaleDateString(locale, {
+                                                dateStyle: 'long',
+                                            }),
+                                        })}
+                                    </Notice>
+                                    <Button type="submit" disabled={pauseForm.processing} className="mt-4">
+                                        {t('Resume my business')}
+                                    </Button>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="text-base text-muted">
+                                        {t(
+                                            'Hide your business and close it to booking. You can only pause when nobody is booked.',
+                                        )}
+                                    </p>
+                                    <Button
+                                        type="submit"
+                                        variant="secondary"
+                                        disabled={pauseForm.processing}
+                                        className="mt-4"
+                                    >
+                                        {t('Pause my business')}
+                                    </Button>
+                                    {pauseForm.errors.pause && (
+                                        <Notice tone="error" className="mt-4">
+                                            {pauseForm.errors.pause}
+                                        </Notice>
+                                    )}
+                                </>
+                            )}
+                        </Wide>
+                    </FormSection>
                 </form>
 
                 <section aria-labelledby="ical-heading" className="mt-10 border-t border-line pt-8">

@@ -48,6 +48,8 @@ export type VendorCard = {
     /** The average of the verified reviews, 0 without any. */
     rating: number;
     review_count: number;
+    /** Set on the favourites list, where a paused vendor stays. */
+    paused?: boolean;
 };
 
 export type Paginated<T> = {

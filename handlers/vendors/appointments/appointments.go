@@ -77,6 +77,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if vendor.Paused() {
+		return web.Invalid("starts_at", lang.Get(r, "Your business is paused. Resume it to book customers."))
+	}
+
 	if form.UserID == nil && form.VendorCustomerID == nil && form.Name == "" {
 		return web.Invalid("name", lang.Get(r, "Enter the customer's name."))
 	}

@@ -9,6 +9,13 @@ import (
 	"app/models"
 )
 
+// favourite is a vendor card that says whether the vendor is paused.
+type favourite struct {
+	publicvendors.Card
+
+	Paused bool `json:"paused"`
+}
+
 // GET /favourites
 func Index(r *web.Request) *web.Response {
 	user := r.User[models.User]()
@@ -24,9 +31,9 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	cards := make([]publicvendors.Card, len(vendors))
+	cards := make([]favourite, len(vendors))
 	for i, vendor := range vendors {
-		cards[i] = publicvendors.CardOf(r, vendor)
+		cards[i] = favourite{Card: publicvendors.CardOf(r, vendor), Paused: vendor.Paused()}
 	}
 
 	return inertia.Render("favourites/Index", inertia.Props{"vendors": cards})
