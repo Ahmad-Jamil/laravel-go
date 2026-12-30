@@ -69,6 +69,25 @@ func TestTheHomePageGroupsActiveVendorsByCategory(t *testing.T) {
 		AssertPropCount("categories.1.vendors", 2)
 }
 
+func TestTheHomePageCountsActiveUsersAndVendors(t *testing.T) {
+	client := tests.New(t)
+	fx := newVendorFixtures(client)
+	plumbing := client.Create(factories.Category, func(c *models.Category) { c.Name = "Plumbing" })
+	client.Create(factories.Category, func(c *models.Category) { c.Name = "Electrician" })
+
+	listed(t, client, fx, models.VendorStatusActive, func(v *models.Vendor) { v.CategoryID = plumbing.ID })
+	listed(t, client, fx, models.VendorStatusActive, func(v *models.Vendor) { v.CategoryID = plumbing.ID })
+	listed(t, client, fx, models.VendorStatusPending, func(v *models.Vendor) { v.CategoryID = plumbing.ID })
+
+	client.Get("/").
+		AssertOK().
+		AssertProp("overview.vendors", 2).
+		AssertPropCount("overview.categories", 3).
+		AssertProp("overview.categories.0.name", "Electrician").
+		AssertProp("overview.categories.0.vendors", 0).
+		AssertProp("overview.categories.1.vendors", 2)
+}
+
 func TestTheHomePageShowsAFewVendorsPerCategory(t *testing.T) {
 	client := tests.New(t)
 	fx := newVendorFixtures(client)
