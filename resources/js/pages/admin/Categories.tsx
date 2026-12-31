@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
 import { Button, ConfirmDialog, Field, inputClass, Notice, Sheet } from '../../components/ui';
-import AppLayout from '../../layouts/AppLayout';
+import AdminLayout from '../../layouts/AdminLayout';
 import { useTranslate } from '../../lib/i18n';
 import type { Category } from '../../types/vendor';
 
@@ -65,7 +65,7 @@ export default function Categories({ categories }: { categories: Category[] }) {
     };
 
     return (
-        <AppLayout width="form">
+        <AdminLayout>
             <Head title={t('Categories')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Categories')}</h1>
@@ -113,6 +113,6 @@ export default function Categories({ categories }: { categories: Category[] }) {
                 onConfirm={confirmDelete}
                 onCancel={() => setDeleting(null)}
             />
-        </AppLayout>
+        </AdminLayout>
     );
 }

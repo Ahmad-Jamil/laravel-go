@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/crypt"
+	"go.laravel.com/mail"
 )
 
 // Admin is a member of the platform's staff. Admins are kept apart from users and sign in at /admin.
@@ -26,8 +27,12 @@ type Admin struct {
 	FailedLogins           int                        `json:"-"`
 	LockedUntil            *time.Time                 `json:"-"`
 	DeactivatedAt          *time.Time                 `json:"deactivated_at"`
+	SessionsRevokedAt      *time.Time                 `json:"-"`
 	CreatedAt              time.Time                  `json:"created_at"`
 	UpdatedAt              time.Time                  `json:"updated_at"`
+
+	// Permissions is loaded by admin.Current on each request, never stored.
+	Permissions PermissionSet `json:"-" db:"-"`
 }
 
 var _ auth.Authenticatable = Admin{}
@@ -46,6 +51,16 @@ func (a Admin) AuthPassword() string {
 
 // AuthRememberToken is always empty: admins are never remembered.
 func (a Admin) AuthRememberToken() string { return "" }
+
+// RevokedSession reports whether a session that logged in at loggedIn (Unix seconds) was ended since.
+func (a Admin) RevokedSession(loggedIn int64) bool {
+	return a.SessionsRevokedAt != nil && loggedIn < a.SessionsRevokedAt.Unix()
+}
+
+// MailAddress is where the admin's invitation and security emails go.
+func (a Admin) MailAddress() mail.Address {
+	return mail.Address{Name: a.Name, Email: a.Email}
+}
 
 // CanLogIn reports whether the admin finished setting up, with a password and confirmed two-factor
 // authentication, and has not been deactivated.

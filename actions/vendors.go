@@ -14,13 +14,65 @@ import (
 
 // DisableVendor hides the vendor from the public and cancels its upcoming appointments and waiting requests,
 // on the vendor's side, so the customers are told. Appointments that already started are left for the
-// platform to settle.
-func DisableVendor(ctx context.Context, vendor *models.Vendor) error {
-	if err := model.Update(ctx, vendor, db.Values{"status": models.VendorStatusDisabled}); err != nil {
+// platform to settle. The admin and the reason are kept, and the change is audited.
+func DisableVendor(ctx context.Context, vendor *models.Vendor, by models.AdminActor, reason string) error {
+	now := date.Now(ctx)
+	previous := vendor.Status
+
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		err := model.Update(ctx, vendor, db.Values{
+			"status":          models.VendorStatusDisabled,
+			"disabled_at":     now,
+			"disabled_by":     by.AdminID,
+			"disabled_reason": reason,
+		})
+		if err != nil {
+			return err
+		}
+
+		return by.Audit(ctx, models.AuditEntry{
+			Action:      "vendor.disabled",
+			SubjectType: "vendor",
+			SubjectID:   &vendor.ID,
+			CountryID:   &vendor.CountryID,
+			Reason:      &reason,
+			Changes:     map[string]any{"status": []string{previous, models.VendorStatusDisabled}},
+		})
+	})
+	if err != nil {
 		return err
 	}
 
-	return cancelUpcoming(ctx, model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID), date.Now(ctx), models.CancelledByVendor)
+	return cancelUpcoming(ctx, model.Query[models.Appointment]().WhereEq("vendor_id", vendor.ID), now, models.CancelledByVendor)
+}
+
+// EnableVendor gives back the status the owner's email verification allows, so it never skips the
+// verification. It clears who disabled the vendor and why, and audits the change.
+func EnableVendor(ctx context.Context, vendor *models.Vendor, by models.AdminActor) error {
+	status := models.VendorStatusPending
+	if vendor.HasVerifiedEmail() {
+		status = models.VendorStatusActive
+	}
+
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		err := model.Update(ctx, vendor, db.Values{
+			"status":          status,
+			"disabled_at":     nil,
+			"disabled_by":     nil,
+			"disabled_reason": nil,
+		})
+		if err != nil {
+			return err
+		}
+
+		return by.Audit(ctx, models.AuditEntry{
+			Action:      "vendor.enabled",
+			SubjectType: "vendor",
+			SubjectID:   &vendor.ID,
+			CountryID:   &vendor.CountryID,
+			Changes:     map[string]any{"status": []string{models.VendorStatusDisabled, status}},
+		})
+	})
 }
 
 // BookingsInTheWay is why the vendor cannot close the range from..to: the text says how many appointments

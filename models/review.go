@@ -51,6 +51,8 @@ type Review struct {
 	Status        string     `json:"status" db:",default"`
 	PublishAt     *time.Time `json:"-"`
 	HiddenReason  *string    `json:"-"`
+	HiddenAt      *time.Time `json:"-"`
+	HiddenBy      *int64     `json:"-"`
 	// Reply is the vendor's answer, written once.
 	Reply     *string    `json:"reply"`
 	RepliedAt *time.Time `json:"replied_at"`
@@ -75,6 +77,7 @@ type ReviewReport struct {
 	Details   *string    `json:"details"`
 	Status    string     `json:"status" db:",default"`
 	HandledAt *time.Time `json:"handled_at"`
+	HandledBy *int64     `json:"-"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 

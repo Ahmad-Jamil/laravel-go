@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/handlers/admin"
 	"app/handlers/vendors/dashboard"
 	"app/models"
 )
@@ -19,14 +20,15 @@ type Totals struct {
 
 // GET /admin/overview
 //
-// What the vendors' appointments add up to across the platform, in UTC days.
+// What the vendors' appointments add up to across the platform, in the admin's time zone.
 func Index(r *web.Request) *web.Response {
 	period, err := r.Query[dashboard.Period]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	from, to, zone, problem := period.Bounds(r, &models.Vendor{})
+	zone := admin.Zone(r)
+	from, to, problem := period.BoundsIn(r, zone)
 	if problem != "" {
 		return web.Invalid("to", problem)
 	}

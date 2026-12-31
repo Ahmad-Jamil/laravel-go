@@ -3,12 +3,13 @@ package blockedusers
 import (
 	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/actions"
+	"app/handlers/admin"
 	"app/models"
 )
 
@@ -68,7 +69,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Update(r, &user, db.Values{"blocked_at": nil}); err != nil {
+	if err := actions.UnblockUser(r, &user, admin.Actor(r)); err != nil {
 		return web.Fail(err)
 	}
 

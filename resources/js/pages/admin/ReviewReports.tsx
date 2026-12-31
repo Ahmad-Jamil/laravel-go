@@ -3,7 +3,8 @@ import { useState } from 'react';
 
 import { Rating } from '../../components/Stars';
 import { Button, Field, inputClass, Notice, Sheet } from '../../components/ui';
-import AppLayout from '../../layouts/AppLayout';
+import AdminLayout from '../../layouts/AdminLayout';
+import { useAdminTime } from '../../lib/adminTime';
 import { useTranslate } from '../../lib/i18n';
 
 type Report = {
@@ -28,6 +29,7 @@ const labels: Record<string, string> = {
 
 function Item({ report }: { report: Report }) {
     const t = useTranslate();
+    const time = useAdminTime();
     const [reason, setReason] = useState('');
     const [processing, setProcessing] = useState(false);
 
@@ -47,6 +49,7 @@ function Item({ report }: { report: Report }) {
                 {labels[report.reason] ? t(labels[report.reason]) : report.reason}
                 {report.details ? ` — ${report.details}` : ''}
             </p>
+            <p className="mt-1 text-sm text-muted">{time.dateTime(report.reported_at)}</p>
 
             <div className="mt-3 max-w-[60ch] rounded-lg bg-paper p-3">
                 <p className="flex flex-wrap items-center gap-x-3">
@@ -92,7 +95,7 @@ export default function ReviewReports({ reports }: { reports: Report[] }) {
     const { status } = usePage<{ status?: string | null }>().props;
 
     return (
-        <AppLayout>
+        <AdminLayout>
             <Head title={t('Reported reviews')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Reported reviews')}</h1>
@@ -115,6 +118,6 @@ export default function ReviewReports({ reports }: { reports: Report[] }) {
                     </ul>
                 )}
             </Sheet>
-        </AppLayout>
+        </AdminLayout>
     );
 }

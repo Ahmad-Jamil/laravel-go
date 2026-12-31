@@ -3,12 +3,12 @@ package disabledvendors
 import (
 	"net/http"
 
-	"go.laravel.com/db"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/admin"
 	"app/models"
 )
 
@@ -19,7 +19,12 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := actions.DisableVendor(r, &vendor); err != nil {
+	reason, err := admin.Confirm(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := actions.DisableVendor(r, &vendor, admin.Actor(r), reason); err != nil {
 		return web.Fail(err)
 	}
 
@@ -28,8 +33,7 @@ func Store(r *web.Request) *web.Response {
 
 // DELETE /admin/vendors/{vendor}/disabled
 //
-// Enabling gives back the status the owner's email verification allows, so it
-// never skips the verification.
+// Enabling gives back the status the owner's email verification allows (see actions.EnableVendor).
 func Destroy(r *web.Request) *web.Response {
 	vendor, err := model.FromRoute[models.Vendor](r)
 	if err != nil {
@@ -41,12 +45,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	status := models.VendorStatusPending
-	if vendor.HasVerifiedEmail() {
-		status = models.VendorStatusActive
-	}
-
-	if err := model.Update(r, &vendor, db.Values{"status": status}); err != nil {
+	if err := actions.EnableVendor(r, &vendor, admin.Actor(r)); err != nil {
 		return web.Fail(err)
 	}
 

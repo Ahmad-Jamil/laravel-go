@@ -21,7 +21,17 @@ func readyAdmin(t *testing.T, client *laraveltest.Client, changes ...func(*model
 
 	country := client.Create(factories.Country)
 
-	return client.Create(factories.Admin, append([]func(*models.Admin){func(a *models.Admin) { a.CountryID = country.ID }}, changes...)...)
+	staff := client.Create(factories.Admin, append([]func(*models.Admin){func(a *models.Admin) { a.CountryID = country.ID }}, changes...)...)
+
+	role, err := models.SuperAdminRole(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := models.AssignRole(client.Context(), staff.ID, role.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	return staff
 }
 
 func validCode(t *testing.T, client *laraveltest.Client) string {
@@ -240,4 +250,21 @@ func TestAGuestIsSentBackToThePageTheyAskedFor(t *testing.T) {
 
 	client.Get("/admin/vendors").AssertRedirect("/admin/login")
 	adminLogin(t, client, admin).AssertRedirect("/admin/vendors")
+}
+
+func TestRevokedSessionsAreLoggedOut(t *testing.T) {
+	client := tests.New(t)
+	staff := readyAdmin(t, client)
+
+	adminLogin(t, client, staff)
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/overview")
+
+	if err := actions.RevokeAdminSessions(client.Context(), &staff, client.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	client.Travel(time.Second)
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
+
+	adminLogin(t, client, staff)
+	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/overview")
 }

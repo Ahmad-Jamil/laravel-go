@@ -5,7 +5,8 @@ import type { SyntheticEvent } from 'react';
 import StatsPanels from '../../components/StatsPanels';
 import type { Stats } from '../../components/StatsPanels';
 import { Button, Field, inputClass } from '../../components/ui';
-import AppLayout from '../../layouts/AppLayout';
+import AdminLayout from '../../layouts/AdminLayout';
+import { useAdminTime } from '../../lib/adminTime';
 import { useTranslate } from '../../lib/i18n';
 
 export default function Overview({
@@ -20,6 +21,7 @@ export default function Overview({
     to: string;
 }) {
     const t = useTranslate();
+    const { zone } = useAdminTime();
     const [range, setRange] = useState({ from, to });
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -28,12 +30,12 @@ export default function Overview({
     };
 
     return (
-        <AppLayout>
+        <AdminLayout>
             <Head title={t('Platform overview')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Platform overview')}</h1>
             <p className="mt-3 text-base text-muted">
-                {t('Appointments of every vendor that start from :from to :to, in UTC days.', { from, to })}
+                {t('Appointments of every vendor that start from :from to :to, in :zone days.', { from, to, zone })}
             </p>
 
             <dl className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -70,6 +72,6 @@ export default function Overview({
             </form>
 
             <StatsPanels stats={stats} cancelledBy="platform" />
-        </AppLayout>
+        </AdminLayout>
     );
 }

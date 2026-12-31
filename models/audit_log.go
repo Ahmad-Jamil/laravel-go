@@ -70,3 +70,20 @@ func truncate(s string, max int) string {
 
 	return s
 }
+
+// AdminActor is the logged-in admin doing something, with where they do it from.
+type AdminActor struct {
+	AdminID   int64
+	IP        string
+	UserAgent string
+}
+
+// Audit writes the entry as done by the admin.
+func (a AdminActor) Audit(ctx context.Context, entry AuditEntry) error {
+	entry.ActorType = AuditActorAdmin
+	entry.ActorID = &a.AdminID
+	entry.IP = a.IP
+	entry.UserAgent = a.UserAgent
+
+	return Audit(ctx, entry)
+}

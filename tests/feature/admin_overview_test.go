@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -51,4 +52,19 @@ func TestOverviewCounts(t *testing.T) {
 		AssertProp("stats.no_show_rate", 0.5).
 		AssertProp("totals.active_vendors", 2).
 		AssertProp("totals.users", 4)
+}
+
+func TestTheOverviewUsesTheAdminsTimeZone(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	customer := client.Create(factories.User)
+	bookedFor(t, client, vendor, customer, "2027-03-10T22:30:00Z") // 11 March in Nicosia
+	client.TravelTo(time.Date(2027, 3, 10, 23, 30, 0, 0, time.UTC))
+
+	boss := admin(client)
+	actingAdmin(client, &boss).Get("/admin/overview?from=2027-03-11&to=2027-03-11").AssertOK().
+		AssertProp("stats.booked", 1).
+		AssertProp("timezone", "Asia/Nicosia")
+	actingAdmin(client, &boss).Get("/admin/overview?from=2027-03-10&to=2027-03-10").AssertOK().
+		AssertProp("stats.booked", 0)
 }

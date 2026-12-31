@@ -56,4 +56,5 @@ var All = []db.Migration{
 	{Name: "2027_01_15_100300_create_audit_logs_table", Run: createAuditLogsTable},
 	{Name: "2027_01_15_100400_add_admin_tracking_to_moderation_tables", Run: addAdminTrackingToModerationTables},
 	{Name: "2027_01_15_100500_drop_is_admin_from_users_table", Run: dropIsAdminFromUsersTable},
+	{Name: "2027_01_15_100600_add_sessions_revoked_at_to_admins_table", Run: addSessionsRevokedAtToAdminsTable},
 }

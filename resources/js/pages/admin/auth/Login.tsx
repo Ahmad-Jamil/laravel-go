@@ -1,7 +1,7 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import type { SyntheticEvent } from 'react';
 
-import { Button, Field, inputClass, Notice } from '../../../components/ui';
+import { Button, Field, inputClass, Notice, TextLink } from '../../../components/ui';
 import AuthLayout from '../../../layouts/AuthLayout';
 import { useTranslate } from '../../../lib/i18n';
 
@@ -58,6 +58,10 @@ export default function Login() {
                     {processing ? t('Logging in...') : t('Log in')}
                 </Button>
             </form>
+
+            <p className="mt-6 border-t border-line pt-6 text-base">
+                <TextLink href="/admin/forgot-password">{t('Forgot password?')}</TextLink>
+            </p>
         </AuthLayout>
     );
 }

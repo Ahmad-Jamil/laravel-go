@@ -15,6 +15,7 @@ import (
 
 	"app/actions"
 	"app/handlers/admin"
+	"app/handlers/admin/home"
 	"app/models"
 )
 
@@ -95,7 +96,15 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	if !strings.HasPrefix(intended, "/admin/") {
-		return web.RedirectRoute("admin.overview.index")
+		permissions, err := models.LoadPermissions(r, pending.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if route := home.Route(permissions); route != "" {
+			return web.RedirectRoute(route)
+		}
+
+		return web.RedirectRoute("admin.home")
 	}
 
 	return web.Redirect(intended)
