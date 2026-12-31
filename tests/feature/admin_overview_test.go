@@ -15,11 +15,11 @@ func TestOverviewRequiresAdmin(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 
-	client.NewBrowser().Get("/admin/overview").AssertRedirect("/login")
-	client.NewBrowser().ActingAs(&user).Get("/admin/overview").AssertNotFound()
+	client.NewBrowser().Get("/admin/overview").AssertRedirect("/admin/login")
+	client.NewBrowser().ActingAs(&user).Get("/admin/overview").AssertRedirect("/admin/login")
 
 	boss := admin(client)
-	client.NewBrowser().ActingAs(&boss).Get("/admin/overview").AssertOK()
+	actingAdmin(client, &boss).Get("/admin/overview").AssertOK()
 }
 
 func TestOverviewCounts(t *testing.T) {
@@ -42,7 +42,7 @@ func TestOverviewCounts(t *testing.T) {
 	bookedFor(t, client, one, customer, "2027-05-11T07:00:00Z") // outside the range
 
 	boss := admin(client)
-	client.ActingAs(&boss).Get("/admin/overview?from=2027-03-01&to=2027-03-31").AssertOK().
+	actingAdmin(client, &boss).Get("/admin/overview?from=2027-03-01&to=2027-03-31").AssertOK().
 		AssertProp("stats.booked", 1).
 		AssertProp("stats.completed", 1).
 		AssertProp("stats.no_show", 1).
@@ -50,5 +50,5 @@ func TestOverviewCounts(t *testing.T) {
 		AssertProp("stats.cancelled_by_vendor", 1).
 		AssertProp("stats.no_show_rate", 0.5).
 		AssertProp("totals.active_vendors", 2).
-		AssertProp("totals.users", 5)
+		AssertProp("totals.users", 4)
 }

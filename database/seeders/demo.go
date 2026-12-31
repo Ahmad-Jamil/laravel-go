@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"go.laravel.com/crypt"
+	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
@@ -64,12 +65,11 @@ func demoSeeder(ctx context.Context) error {
 		return err
 	}
 
-	create := func(name, email, country, language string, admin, verified bool) (models.User, error) {
+	create := func(name, email, country, language string, verified bool) (models.User, error) {
 		user, err := factories.User.Create(ctx, func(u *models.User) {
 			u.Name = name
 			u.Email = email
 			u.Password = hashed
-			u.IsAdmin = admin
 			cid := countries[country]
 			u.CountryID = &cid
 			if !verified {
@@ -96,7 +96,7 @@ func demoSeeder(ctx context.Context) error {
 		return user, recordDemoLogin(ctx, user.ID)
 	}
 
-	if _, err := create("Demo Admin", "admin@example.test", "GR", "en", true, true); err != nil {
+	if err := createDemoAdmin(ctx, hashed, countries["CY"]); err != nil {
 		return err
 	}
 
@@ -106,20 +106,20 @@ func demoSeeder(ctx context.Context) error {
 		{"Arabic Amal", "amal@example.test", "EG", "ar"},
 		{"Greek Giorgos", "giorgos@example.test", "GR", "el"},
 	} {
-		user, err := create(c.name, c.email, c.country, c.language, false, true)
+		user, err := create(c.name, c.email, c.country, c.language, true)
 		if err != nil {
 			return err
 		}
 		customers[c.email] = user
 	}
 
-	if _, err := create("Unverified Uri", "uri@example.test", "CY", "en", false, false); err != nil {
+	if _, err := create("Unverified Uri", "uri@example.test", "CY", "en", false); err != nil {
 		return err
 	}
 
 	vendors := make([]models.Vendor, 0, len(demoVendors))
 	for _, d := range demoVendors {
-		owner, err := create("Owner of "+d.name, d.owner, d.country, d.languages[0], false, true)
+		owner, err := create("Owner of "+d.name, d.owner, d.country, d.languages[0], true)
 		if err != nil {
 			return err
 		}
@@ -293,4 +293,30 @@ func idsBy[T any](ctx context.Context, key func(T) (string, int64)) (map[string]
 	}
 
 	return ids, nil
+}
+
+// createDemoAdmin adds the platform admin: a super admin in Cyprus with two-factor authentication already
+// confirmed, using the factory secret. Demo only.
+func createDemoAdmin(ctx context.Context, password string, countryID int64) error {
+	_, err := model.Query[models.Country]().WhereEq("id", countryID).Update(ctx, db.Values{"supported": true, "timezone": "Asia/Nicosia"})
+	if err != nil {
+		return err
+	}
+
+	boss, err := factories.Admin.Create(ctx, func(a *models.Admin) {
+		a.Name = "Demo Admin"
+		a.Email = "admin@example.test"
+		a.Password = &password
+		a.CountryID = countryID
+	})
+	if err != nil {
+		return err
+	}
+
+	role, err := models.SuperAdminRole(ctx)
+	if err != nil {
+		return err
+	}
+
+	return models.AssignRole(ctx, boss.ID, role.ID, nil)
 }

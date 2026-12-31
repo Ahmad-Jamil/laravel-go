@@ -75,7 +75,7 @@ func TestDeletingAnAccountRequiresTheCurrentPassword(t *testing.T) {
 
 func TestDeletingAnAccountDisablesItAndMasksTheUser(t *testing.T) {
 	client := tests.New(t)
-	user := client.Create(factories.User, func(u *models.User) { u.IsAdmin = true })
+	user := client.Create(factories.User)
 	other := client.Create(factories.User)
 
 	deleteAccount(t, client, user)
@@ -84,8 +84,8 @@ func TestDeletingAnAccountDisablesItAndMasksTheUser(t *testing.T) {
 	if got.DeletedAt == nil || got.Name != "" || got.Email != maskedEmail(user) {
 		t.Errorf("user = %+v, want deleted, nameless and masked", got)
 	}
-	if got.EmailVerifiedAt != nil || got.RememberToken != nil || got.CountryID != nil || got.IsAdmin {
-		t.Errorf("user = %+v, want verification, token, country and admin cleared", got)
+	if got.EmailVerifiedAt != nil || got.RememberToken != nil || got.CountryID != nil {
+		t.Errorf("user = %+v, want verification, token and country cleared", got)
 	}
 	if got.Password == user.Password {
 		t.Error("the password hash was kept")
@@ -419,7 +419,7 @@ func TestAnAdminCannotReEnableADeletedVendor(t *testing.T) {
 
 	deleteAccount(t, client, owner)
 
-	client.ActingAs(&boss).Delete(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID)).AssertNotFound()
+	actingAdmin(client, &boss).Delete(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID)).AssertNotFound()
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": models.VendorStatusDisabled})
 }
 
@@ -430,12 +430,12 @@ func TestDeletedUsersAreLeftOutOfAdminListsAndCandidates(t *testing.T) {
 	owner := vendorOwner(t, client, vendor)
 	leaving := client.Create(factories.User)
 
-	before := client.ActingAs(&boss).Get("/admin/overview").Prop[float64]("totals.users")
+	before := actingAdmin(client, &boss).Get("/admin/overview").Prop[float64]("totals.users")
 	deleteAccount(t, client, leaving)
 	deleteAccount(t, client, owner)
 
-	client.ActingAs(&boss).Get("/admin/overview").AssertProp("totals.users", before-2)
-	client.ActingAs(&boss).Get("/admin/vendors").AssertPropCount("vendors.data", 0)
+	actingAdmin(client, &boss).Get("/admin/overview").AssertProp("totals.users", before-2)
+	actingAdmin(client, &boss).Get("/admin/vendors").AssertPropCount("vendors.data", 0)
 }
 
 func TestDeletingTwiceIsHarmless(t *testing.T) {
@@ -502,7 +502,7 @@ func TestAnUnblockedUserCanDeleteTheirAccount(t *testing.T) {
 	user := blockedUser(t, client)
 	boss := admin(client)
 
-	client.ActingAs(&boss).Delete(fmt.Sprintf("/admin/blocked-users/%d", user.ID)).AssertRedirect("/admin/blocked-users")
+	actingAdmin(client, &boss).Delete(fmt.Sprintf("/admin/blocked-users/%d", user.ID)).AssertRedirect("/admin/blocked-users")
 	user = storedUser(t, client, user.ID)
 
 	deleteAccount(t, client, user)

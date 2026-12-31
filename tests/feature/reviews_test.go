@@ -511,19 +511,19 @@ func TestAdminsDecideReportedReviews(t *testing.T) {
 	client.ActingAs(&owner).Post(fmt.Sprintf("/vendor/reviews/%d/report", abusive.ID), url.Values{"reason": {"fake"}}).AssertInvalid("reason")
 	client.ActingAs(&owner).Post(fmt.Sprintf("/vendor/reviews/%d/report", abusive.ID), url.Values{"reason": {"bogus"}}).AssertInvalid("reason")
 
-	client.ActingAs(&owner).Get("/admin/review-reports").AssertNotFound()
-	client.ActingAs(&boss).Get("/admin/review-reports").AssertOK().AssertInertia("admin/ReviewReports").AssertPropCount("reports", 2)
+	client.ActingAs(&owner).Get("/admin/review-reports").AssertRedirect("/admin/login")
+	actingAdmin(client, &boss).Get("/admin/review-reports").AssertOK().AssertInertia("admin/ReviewReports").AssertPropCount("reports", 2)
 
 	reports, err := model.Query[models.ReviewReport]().OrderBy("id").Get(client.Context())
 	if err != nil || len(reports) != 2 {
 		t.Fatalf("reports = %v, %v", reports, err)
 	}
 	decide := func(report models.ReviewReport, values url.Values) {
-		client.ActingAs(&boss).Put(fmt.Sprintf("/admin/review-reports/%d", report.ID), values)
+		actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", report.ID), values)
 	}
 
 	// Hiding needs a reason, and takes the review out of the rating.
-	client.ActingAs(&boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[0].ID), url.Values{"decision": {"hide"}}).AssertInvalid("reason")
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[0].ID), url.Values{"decision": {"hide"}}).AssertInvalid("reason")
 	decide(reports[0], url.Values{"decision": {"hide"}, "reason": {"Insults the owner and says nothing about the service"}})
 	decide(reports[1], url.Values{"decision": {"keep"}})
 
@@ -534,7 +534,7 @@ func TestAdminsDecideReportedReviews(t *testing.T) {
 	if rated := vendorNow(t, client, vendor); rated.ReviewCount != 1 || rated.ReviewSum != 3 {
 		t.Errorf("vendor rating = %d reviews, sum %d, want only the kept one", rated.ReviewCount, rated.ReviewSum)
 	}
-	client.ActingAs(&boss).Get("/admin/review-reports").AssertPropCount("reports", 0)
+	actingAdmin(client, &boss).Get("/admin/review-reports").AssertPropCount("reports", 0)
 	client.Get(vendorPage(vendor)).AssertPropCount("vendor.reviews", 1)
 }
 

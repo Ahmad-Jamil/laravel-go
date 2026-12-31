@@ -50,4 +50,10 @@ var All = []db.Migration{
 	{Name: "2027_01_13_100000_add_approval_and_limits_to_vendors_table", Run: addApprovalAndLimitsToVendorsTable},
 	{Name: "2027_01_13_100100_add_pending_to_appointments_status", Run: addPendingToAppointmentsStatus},
 	{Name: "2027_01_14_100000_add_listing_and_pause_to_vendors_table", Run: addListingAndPauseToVendorsTable},
+	{Name: "2027_01_15_100000_add_support_and_timezone_to_countries_table", Run: addSupportAndTimezoneToCountriesTable},
+	{Name: "2027_01_15_100100_create_admins_table", Run: createAdminsTable},
+	{Name: "2027_01_15_100200_create_roles_tables", Run: createRolesTables},
+	{Name: "2027_01_15_100300_create_audit_logs_table", Run: createAuditLogsTable},
+	{Name: "2027_01_15_100400_add_admin_tracking_to_moderation_tables", Run: addAdminTrackingToModerationTables},
+	{Name: "2027_01_15_100500_drop_is_admin_from_users_table", Run: dropIsAdminFromUsersTable},
 }

@@ -22,7 +22,6 @@ type User struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 	CountryID       *int64     `json:"country_id"`
-	IsAdmin         bool       `json:"is_admin"`
 	// BlockedAt is set when the user reached models.NoShowLimit no-shows. A blocked user cannot log in.
 	BlockedAt *time.Time `json:"blocked_at"`
 	// DeletedAt is set when the user deleted their account. The row stays, with its personal data masked.
