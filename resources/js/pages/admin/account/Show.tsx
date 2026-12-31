@@ -1,7 +1,7 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
+import EmailCodeButton from '../../../components/admin/EmailCodeButton';
 import { Button, Field, inputClass, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useAdminTime } from '../../../lib/adminTime';
@@ -13,7 +13,6 @@ type Account = {
     country: string;
     timezone: string;
     roles: string[];
-    recovery_codes_left: number;
     last_login_at: string | null;
 };
 
@@ -73,11 +72,19 @@ function PasswordForm() {
                         required
                     />
                 </Field>
-                <Field label={t('Code from the app')} htmlFor="password_code" error={errors.code}>
+                <EmailCodeButton />
+                <Field
+                    label={t('Code from the email')}
+                    htmlFor="password_code"
+                    error={errors.code}
+                    hint={t('Enter the 6-digit code we emailed you.')}
+                >
                     <input
                         id="password_code"
                         type="text"
                         dir="ltr"
+                        inputMode="numeric"
+                        maxLength={6}
                         autoComplete="one-time-code"
                         value={data.code}
                         onChange={(e) => setData('code', e.target.value)}
@@ -95,75 +102,7 @@ function PasswordForm() {
     );
 }
 
-function RecoveryCodes({ left, fresh }: { left: number; fresh: string[] | null }) {
-    const t = useTranslate();
-    const [copied, setCopied] = useState(false);
-    const { data, setData, post, processing, errors, reset } = useForm({ code: '' });
-
-    const submit = (e: SyntheticEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        post('/admin/account/recovery-codes', { preserveScroll: true, onSuccess: () => reset() });
-    };
-
-    const copy = async () => {
-        await navigator.clipboard.writeText((fresh ?? []).join('\n'));
-        setCopied(true);
-    };
-
-    return (
-        <Sheet className="mt-8">
-            <h2 className="font-display text-xl font-bold">{t('Recovery codes')}</h2>
-            <p className="mt-2 text-base text-muted">{t('You have :count codes left', { count: left })}</p>
-
-            {fresh && (
-                <div className="mt-5">
-                    <Notice tone="warning">{t('These codes are shown only once.')}</Notice>
-                    <ul className="mt-4 grid max-w-md grid-cols-2 gap-3 font-mono text-lg" dir="ltr">
-                        {fresh.map((code) => (
-                            <li key={code}>{code}</li>
-                        ))}
-                    </ul>
-                    <Button className="mt-4" variant="secondary" onClick={copy}>
-                        {copied ? t('Copied') : t('Copy codes')}
-                    </Button>
-                </div>
-            )}
-
-            <form onSubmit={submit} className="mt-5 grid max-w-md gap-5">
-                <Field
-                    label={t('Code from the app')}
-                    htmlFor="codes_code"
-                    error={errors.code}
-                    hint={t('The old codes stop working.')}
-                >
-                    <input
-                        id="codes_code"
-                        type="text"
-                        dir="ltr"
-                        autoComplete="one-time-code"
-                        value={data.code}
-                        onChange={(e) => setData('code', e.target.value)}
-                        className={inputClass}
-                        required
-                    />
-                </Field>
-                <div>
-                    <Button type="submit" variant="secondary" disabled={processing}>
-                        {t('Make new codes')}
-                    </Button>
-                </div>
-            </form>
-        </Sheet>
-    );
-}
-
-export default function Show({
-    account,
-    new_recovery_codes,
-}: {
-    account: Account;
-    new_recovery_codes: string[] | null;
-}) {
+export default function Show({ account }: { account: Account }) {
     const t = useTranslate();
     const time = useAdminTime();
     const { status } = usePage<{ status?: string | null }>().props;
@@ -198,8 +137,6 @@ export default function Show({
             </Sheet>
 
             <PasswordForm />
-
-            <RecoveryCodes left={account.recovery_codes_left} fresh={new_recovery_codes} />
 
             <Sheet className="mt-8">
                 <h2 className="font-display text-xl font-bold">{t('Log out other devices')}</h2>

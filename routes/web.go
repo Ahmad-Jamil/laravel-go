@@ -15,15 +15,14 @@ import (
 	"app/handlers/admin"
 	adminaccount "app/handlers/admin/account"
 	accountpassword "app/handlers/admin/account/password"
-	accountcodes "app/handlers/admin/account/recoverycodes"
 	accountsessions "app/handlers/admin/account/sessions"
 	"app/handlers/admin/admins"
 	"app/handlers/admin/admins/deactivation"
 	adminsinvitation "app/handlers/admin/admins/invitation"
 	adminsessions "app/handlers/admin/admins/sessions"
-	"app/handlers/admin/admins/twofactor"
 	"app/handlers/admin/blockedusers"
 	"app/handlers/admin/categories"
+	"app/handlers/admin/confirmationcode"
 	"app/handlers/admin/countries"
 	"app/handlers/admin/disabledvendors"
 	adminhome "app/handlers/admin/home"
@@ -31,11 +30,11 @@ import (
 	"app/handlers/admin/overview"
 	"app/handlers/admin/passwordreset"
 	"app/handlers/admin/platformvendors"
-	"app/handlers/admin/recoverycodes"
 	"app/handlers/admin/reviewreports"
 	"app/handlers/admin/roles"
 	"app/handlers/admin/session"
 	"app/handlers/admin/session/challenge"
+	"app/handlers/admin/session/challenge/resend"
 	"app/handlers/appointments"
 	"app/handlers/appointments/approval"
 	"app/handlers/appointments/confirmation"
@@ -236,7 +235,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/admin/invitations/{token}", invitation.Update).Name("admin.invitation.update").Middleware(
 			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-invitation"},
 		)
-		route.Get("/admin/recovery-codes", recoverycodes.Show).Name("admin.recovery-codes.show")
 
 		route.Get("/admin/forgot-password", passwordreset.Create).Name("admin.password.request")
 		route.Post("/admin/forgot-password", passwordreset.Store).Name("admin.password.email").Middleware(
@@ -255,6 +253,9 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/login/code", challenge.Store).Middleware(
 			middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "admin-login-code"},
 		)
+		route.Post("/admin/login/code/resend", resend.Store).Name("admin.login.code.resend").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-login-code-resend"},
+		)
 	})
 
 	// Routes for a logged-in admin
@@ -264,8 +265,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Get("/admin/account", adminaccount.Show).Name("admin.account.show")
 		route.Put("/admin/account/password", accountpassword.Update).Name("admin.account.password.update")
-		route.Post("/admin/account/recovery-codes", accountcodes.Store).Name("admin.account.recovery-codes.store")
 		route.Delete("/admin/account/sessions", accountsessions.Destroy).Name("admin.account.sessions.destroy")
+		route.Post("/admin/confirmation-code", confirmationcode.Store).Name("admin.confirmation-code.store").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-confirmation-code"},
+		)
 	})
 
 	// Platform admin routes
@@ -305,7 +308,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/admins/{admin}/invitation", adminsinvitation.Store).Name("admin.admins.invitation.store").Middleware(admin.Require(models.AdminsInvite), web.MiddlewareFunc(admin.NotSelf))
 		route.Post("/admin/admins/{admin}/deactivation", deactivation.Store).Name("admin.admins.deactivation.store").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
 		route.Delete("/admin/admins/{admin}/deactivation", deactivation.Destroy).Name("admin.admins.deactivation.destroy").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
-		route.Post("/admin/admins/{admin}/two-factor-reset", twofactor.Store).Name("admin.admins.two-factor-reset.store").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
 		route.Delete("/admin/admins/{admin}/sessions", adminsessions.Destroy).Name("admin.admins.sessions.destroy").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
 	})
 

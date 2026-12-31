@@ -103,9 +103,6 @@ export default function Index({
                                         {t('Status')}
                                     </th>
                                     <th scope="col" className="p-4 text-start font-semibold">
-                                        {t('Two-factor')}
-                                    </th>
-                                    <th scope="col" className="p-4 text-start font-semibold">
                                         {t('Last login')}
                                     </th>
                                 </tr>
@@ -127,7 +124,6 @@ export default function Index({
                                         <td className="p-4">{admin.country}</td>
                                         <td className="p-4">{admin.roles.join(', ') || '—'}</td>
                                         <td className="p-4 font-semibold">{t(statusLabels[admin.status])}</td>
-                                        <td className="p-4">{admin.two_factor ? t('On') : t('Off')}</td>
                                         <td className="p-4">
                                             {admin.last_login_at ? time.dateTime(admin.last_login_at) : '—'}
                                         </td>

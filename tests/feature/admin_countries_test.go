@@ -21,17 +21,18 @@ func TestTheCountriesPage(t *testing.T) {
 	})
 	egypt := client.Create(factories.Country, func(c *models.Country) { c.CountryName = "Egypt" })
 	path := fmt.Sprintf("/admin/countries/%d", egypt.ID)
-	body := func(t *testing.T) url.Values {
-		values := confirmation(t, client)
+	body := func(t *testing.T, who models.Admin) url.Values {
+		values := confirmation(t, client, who)
 		values.Set("supported", "1")
 		values.Set("timezone", "Africa/Cairo")
 
 		return values
 	}
 
-	without := actingAdmin(client, new(roleAdmin(client, models.RolesView)))
+	viewer := roleAdmin(client, models.RolesView)
+	without := actingAdmin(client, &viewer)
 	without.Get("/admin/countries").AssertForbidden()
-	without.Put(path, body(t)).AssertForbidden()
+	without.Put(path, body(t, viewer)).AssertForbidden()
 	client.AssertDatabaseHas("countries", db.Values{"id": egypt.ID, "supported": false})
 
 	manager := roleAdmin(client, models.CountriesManage)
@@ -46,7 +47,7 @@ func TestTheCountriesPage(t *testing.T) {
 		AssertProp("countries.data.0.id", cyprus.ID).
 		AssertProp("countries.total", 1)
 
-	browser.Put(path, body(t)).AssertSessionHas("status", "Country saved.")
+	browser.Put(path, body(t, manager)).AssertSessionHas("status", "Country saved.")
 	client.AssertDatabaseHas("countries", db.Values{"id": egypt.ID, "supported": true, "timezone": "Africa/Cairo"})
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "country.supported", "actor_id": manager.ID, "reason": fraudReason})
 }
@@ -57,14 +58,14 @@ func TestACraftedTimeZoneAndAnUsedCountryAreRefused(t *testing.T) {
 	browser := actingAdmin(client, &manager)
 	free := client.Create(factories.Country)
 
-	values := confirmation(t, client)
+	values := confirmation(t, client, manager)
 	values.Set("supported", "1")
 	values.Set("timezone", "Asia/Nicosiaa")
 	browser.Put(fmt.Sprintf("/admin/countries/%d", free.ID), values).AssertInvalid("timezone")
 	client.AssertDatabaseHas("countries", db.Values{"id": free.ID, "supported": false})
 
 	// The admin's own country cannot be un-supported.
-	own := confirmation(t, client)
+	own := confirmation(t, client, manager)
 	own.Set("supported", "0")
 	browser.Put(fmt.Sprintf("/admin/countries/%d", manager.CountryID), own).AssertInvalid("supported")
 	client.AssertDatabaseHas("countries", db.Values{"id": manager.CountryID, "supported": true})

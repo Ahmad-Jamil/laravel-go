@@ -10,11 +10,11 @@ import { useTranslate } from '../../../lib/i18n';
 import type { AdminFormValues, RoleOption } from '../../../types/adminAccounts';
 
 export default function Form({
-    admin,
+    target: admin,
     countries,
     roles,
 }: {
-    admin: AdminFormValues | null;
+    target: AdminFormValues | null;
     countries: { id: number; name: string }[];
     roles: RoleOption[];
 }) {

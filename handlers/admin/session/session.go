@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
+	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -48,6 +49,12 @@ func Store(r *web.Request) *web.Response {
 		return failed(r, form.Email, lang.Get(r, err.Error()))
 	}
 	if err != nil {
+		return web.Fail(err)
+	}
+
+	// Within a minute of the last code nothing new is sent, and that code keeps working.
+	err = actions.SendAdminCode(r, found, actions.AdminCodeLogin)
+	if _, tooMany := errors.AsType[*rate.TooManyAttemptsError](err); err != nil && !tooMany {
 		return web.Fail(err)
 	}
 

@@ -11,9 +11,6 @@ import (
 	"app/models"
 )
 
-// NewCodesKey holds the recovery codes just made, for the next page view only.
-const NewCodesKey = "admin.new_recovery_codes"
-
 // GET /admin/account
 func Show(r *web.Request) *web.Response {
 	current := r.User[models.Admin]()
@@ -34,25 +31,14 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	left := 0
-	if current.TwoFactorRecoveryCodes != nil {
-		left = len(current.TwoFactorRecoveryCodes.Value)
-	}
-	var newCodes any
-	if codes, ok := r.Session().Pull[[]string](NewCodesKey); ok {
-		newCodes = codes
-	}
-
 	return inertia.Render("admin/account/Show", inertia.Props{
 		"account": map[string]any{
-			"name":                current.Name,
-			"email":               current.Email,
-			"country":             country.CountryName,
-			"timezone":            admin.Zone(r).String(),
-			"roles":               roles,
-			"recovery_codes_left": left,
-			"last_login_at":       current.LastLoginAt,
+			"name":          current.Name,
+			"email":         current.Email,
+			"country":       country.CountryName,
+			"timezone":      admin.Zone(r).String(),
+			"roles":         roles,
+			"last_login_at": current.LastLoginAt,
 		},
-		"new_recovery_codes": newCodes,
 	})
 }

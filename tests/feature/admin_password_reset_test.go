@@ -33,8 +33,8 @@ func lastResetPath(t *testing.T, emails *mailtest.Fake) string {
 	return found[1]
 }
 
-func resetForm(code string) url.Values {
-	return url.Values{"password": {newPassword}, "password_confirmation": {newPassword}, "code": {code}}
+func resetForm() url.Values {
+	return url.Values{"password": {newPassword}, "password_confirmation": {newPassword}}
 }
 
 func forgot(client *laraveltest.Client, email string) {
@@ -55,7 +55,7 @@ func TestAnAdminResetsAForgottenPassword(t *testing.T) {
 	path := lastResetPath(t, emails)
 
 	client.Get(path).AssertOK().AssertInertia("admin/auth/ResetPassword")
-	client.Put(path, resetForm(validCode(t, client))).
+	client.Put(path, resetForm()).
 		AssertRedirect("/admin/login").
 		AssertProp("status", "Your password was changed. Log in with your new password.")
 
@@ -68,23 +68,6 @@ func TestAnAdminResetsAForgottenPassword(t *testing.T) {
 	fresh.Post("/admin/login", url.Values{"email": {staff.Email}, "password": {"password"}}).
 		AssertInvalidMessage("email", "These credentials do not match our records.")
 	fresh.Post("/admin/login", url.Values{"email": {staff.Email}, "password": {newPassword}}).AssertRedirect("/admin/login/code")
-}
-
-func TestTheResetNeedsTheCodeToo(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	staff := readyAdmin(t, client)
-
-	forgot(client, staff.Email)
-	path := lastResetPath(t, emails)
-
-	client.Put(path, resetForm(wrongCode(t, client))).AssertInvalid("code")
-
-	client.AssertDatabaseHas("admins", db.Values{"id": staff.ID, "failed_logins": 1})
-	if found := client.Find[models.Admin](staff.ID); *found.Password != *staff.Password || found.InvitationTokenHash == nil {
-		t.Fatal("a wrong code changed the password or used the link")
-	}
-	client.Get(path).AssertOK().AssertInertia("admin/auth/ResetPassword")
 }
 
 func TestResetAndSetupLinksDoNotMix(t *testing.T) {

@@ -12,7 +12,6 @@ export default function ResetPassword() {
     const { data, setData, put, processing, errors } = useForm({
         password: '',
         password_confirmation: '',
-        code: '',
     });
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
@@ -23,7 +22,7 @@ export default function ResetPassword() {
     return (
         <AuthLayout
             title={t('Choose a new password')}
-            intro={t('Enter a code from your authenticator app, or a recovery code.')}
+            intro={t('Your other devices are logged out when the password changes.')}
         >
             <Head title={t('Choose a new password')} />
 
@@ -52,19 +51,6 @@ export default function ResetPassword() {
                         autoComplete="new-password"
                         value={data.password_confirmation}
                         onChange={(e) => setData('password_confirmation', e.target.value)}
-                        className={inputClass}
-                        required
-                    />
-                </Field>
-
-                <Field label={t('Code')} htmlFor="code" error={errors.code}>
-                    <input
-                        id="code"
-                        type="text"
-                        dir="ltr"
-                        autoComplete="one-time-code"
-                        value={data.code}
-                        onChange={(e) => setData('code', e.target.value)}
                         className={inputClass}
                         required
                     />

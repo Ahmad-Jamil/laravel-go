@@ -7,7 +7,6 @@ export type AdminSummary = {
     country: string;
     roles: string[];
     status: AdminStatus;
-    two_factor: boolean;
     last_login_at: string | null;
 };
 

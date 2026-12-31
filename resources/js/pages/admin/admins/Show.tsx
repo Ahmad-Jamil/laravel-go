@@ -10,15 +10,15 @@ import { useTranslate } from '../../../lib/i18n';
 import type { AdminActivity, AdminDetail } from '../../../types/adminAccounts';
 import { statusLabels } from './Index';
 
-type Action = 'deactivate' | 'reactivate' | 'reset' | 'sessions';
+type Action = 'deactivate' | 'reactivate' | 'sessions';
 
 export default function Show({
-    admin,
+    target: admin,
     recent_activity,
     can,
     is_self,
 }: {
-    admin: AdminDetail;
+    target: AdminDetail;
     recent_activity: AdminActivity[];
     can: { edit: boolean; invite: boolean; deactivate: boolean };
     is_self: boolean;
@@ -39,13 +39,6 @@ export default function Show({
             title: t('Reactivate this admin?'),
             description: t('They can log in again. Their old sessions stay ended.'),
             label: t('Reactivate'),
-        },
-        reset: {
-            title: t('Reset two-factor authentication?'),
-            description: t(
-                'Their password and authenticator are removed, their sessions end, and a new setup link is emailed.',
-            ),
-            label: t('Reset 2FA'),
         },
         sessions: {
             title: t('End all sessions?'),
@@ -71,7 +64,6 @@ export default function Show({
 
         if (action === 'deactivate') router.post(`${base}/deactivation`, confirmation, options);
         if (action === 'reactivate') router.delete(`${base}/deactivation`, options);
-        if (action === 'reset') router.post(`${base}/two-factor-reset`, confirmation, options);
         if (action === 'sessions') router.delete(`${base}/sessions`, options);
     };
 
@@ -80,7 +72,6 @@ export default function Show({
         [t('Country'), admin.country],
         [t('Roles'), admin.roles.join(', ') || '—'],
         [t('Status'), t(statusLabels[admin.status])],
-        [t('Two-factor'), admin.two_factor ? t('On') : t('Off')],
         [t('Last login'), admin.last_login_at ? time.dateTime(admin.last_login_at) : '—'],
         [t('Invited by'), admin.invited_by ?? '—'],
         [t('Created'), time.dateTime(admin.created_at)],
@@ -138,9 +129,6 @@ export default function Show({
                                         {t('Deactivate')}
                                     </Button>
                                 )}
-                                <Button variant="danger" onClick={() => setAction('reset')}>
-                                    {t('Reset 2FA')}
-                                </Button>
                                 <Button variant="danger" onClick={() => setAction('sessions')}>
                                     {t('End all sessions')}
                                 </Button>

@@ -5,31 +5,29 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/crypt"
 	"go.laravel.com/mail"
 )
 
 // Admin is a member of the platform's staff. Admins are kept apart from users and sign in at /admin.
 type Admin struct {
-	ID                     int64                      `json:"id"`
-	Name                   string                     `json:"name"`
-	Email                  string                     `json:"email"`
-	Password               *string                    `json:"-"`
-	CountryID              int64                      `json:"country_id"`
-	TwoFactorSecret        *crypt.Encrypted[string]   `json:"-" db:"two_factor_secret"`
-	TwoFactorRecoveryCodes *crypt.Encrypted[[]string] `json:"-" db:"two_factor_recovery_codes"`
-	TwoFactorConfirmedAt   *time.Time                 `json:"-"`
-	InvitedBy              *int64                     `json:"-"`
-	InvitationTokenHash    *string                    `json:"-"`
-	InvitationExpiresAt    *time.Time                 `json:"-"`
-	LastLoginAt            *time.Time                 `json:"last_login_at"`
-	LastLoginIP            *string                    `json:"-" db:"last_login_ip"`
-	FailedLogins           int                        `json:"-"`
-	LockedUntil            *time.Time                 `json:"-"`
-	DeactivatedAt          *time.Time                 `json:"deactivated_at"`
-	SessionsRevokedAt      *time.Time                 `json:"-"`
-	CreatedAt              time.Time                  `json:"created_at"`
-	UpdatedAt              time.Time                  `json:"updated_at"`
+	ID                  int64      `json:"id"`
+	Name                string     `json:"name"`
+	Email               string     `json:"email"`
+	Password            *string    `json:"-"`
+	CountryID           int64      `json:"country_id"`
+	EmailCodeHash       *string    `json:"-"`
+	EmailCodeExpiresAt  *time.Time `json:"-"`
+	InvitedBy           *int64     `json:"-"`
+	InvitationTokenHash *string    `json:"-"`
+	InvitationExpiresAt *time.Time `json:"-"`
+	LastLoginAt         *time.Time `json:"last_login_at"`
+	LastLoginIP         *string    `json:"-" db:"last_login_ip"`
+	FailedLogins        int        `json:"-"`
+	LockedUntil         *time.Time `json:"-"`
+	DeactivatedAt       *time.Time `json:"deactivated_at"`
+	SessionsRevokedAt   *time.Time `json:"-"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
 
 	// Permissions is loaded by admin.Current on each request, never stored.
 	Permissions PermissionSet `json:"-" db:"-"`
@@ -62,10 +60,9 @@ func (a Admin) MailAddress() mail.Address {
 	return mail.Address{Name: a.Name, Email: a.Email}
 }
 
-// CanLogIn reports whether the admin finished setting up, with a password and confirmed two-factor
-// authentication, and has not been deactivated.
+// CanLogIn reports whether the admin finished setting up, by choosing a password, and has not been deactivated.
 func (a Admin) CanLogIn(now time.Time) bool {
-	return a.Password != nil && a.TwoFactorConfirmedAt != nil && a.DeactivatedAt == nil
+	return a.Password != nil && a.DeactivatedAt == nil
 }
 
 // LockedAt reports whether too many failed logins have locked the admin out at now.

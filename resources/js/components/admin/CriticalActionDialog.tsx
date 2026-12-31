@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslate } from '../../lib/i18n';
 import type { AdminProp } from '../../types/admin';
 import { Button, Field, inputClass } from '../ui';
+import EmailCodeButton from './EmailCodeButton';
 
 export type Confirmation = { reason: string; code: string };
 
 /**
- * A modal for a critical admin action: it asks why, and for a fresh two-factor code unless one was confirmed in
+ * A modal for a critical admin action: it asks why, and for a fresh code sent by email unless one was confirmed in
  * the last few minutes. The server checks both again.
  */
 export default function CriticalActionDialog({
@@ -98,26 +99,27 @@ export default function CriticalActionDialog({
                     </Field>
 
                     {!admin.confirmed && (
-                        <Field
-                            label={t('Authenticator code')}
-                            htmlFor="critical-code"
-                            hint={t(
-                                'Enter the 6-digit code from your authenticator app, or one of your recovery codes.',
-                            )}
-                            error={errors.code}
-                        >
-                            <input
-                                id="critical-code"
-                                dir="ltr"
-                                inputMode="text"
-                                autoComplete="one-time-code"
-                                maxLength={32}
-                                value={code}
-                                onChange={(e) => setCode(e.target.value)}
-                                className={inputClass}
-                                required
-                            />
-                        </Field>
+                        <>
+                            {open && <EmailCodeButton />}
+                            <Field
+                                label={t('Code from the email')}
+                                htmlFor="critical-code"
+                                hint={t('Enter the 6-digit code we emailed you.')}
+                                error={errors.code}
+                            >
+                                <input
+                                    id="critical-code"
+                                    dir="ltr"
+                                    inputMode="numeric"
+                                    autoComplete="one-time-code"
+                                    maxLength={6}
+                                    value={code}
+                                    onChange={(e) => setCode(e.target.value)}
+                                    className={inputClass}
+                                    required
+                                />
+                            </Field>
+                        </>
                     )}
                 </div>
 

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"go.laravel.com/config"
-	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -29,7 +28,7 @@ const PasswordResetWindow = 60 * time.Minute
 // dummyPassword gives the forgot-password form for an unknown email the same work as one for a real admin.
 const dummyPassword = "not-a-real-password"
 
-// ChangeAdminPassword sets a new password for an admin who gives the current password and a code, and ends their
+// ChangeAdminPassword sets a new password for an admin who gives the current password and an emailed code, and ends their
 // other sessions. It leaves a validation error on "current_password" or "code" when one is wrong. On success
 // admin.SessionsRevokedAt is the moment the other sessions ended, and the caller keeps its own session alive by
 // logging it in at that moment.
@@ -64,34 +63,6 @@ func ChangeAdminPassword(ctx context.Context, admin *models.Admin, current, code
 	})
 }
 
-// RegenerateRecoveryCodes replaces every recovery code and returns the new ones in plain text.
-func RegenerateRecoveryCodes(ctx context.Context, admin *models.Admin, code string, by models.AdminActor) ([]string, error) {
-	if err := checkOwnCode(ctx, admin, code, by); err != nil {
-		return nil, err
-	}
-
-	plain, hashed, err := NewRecoveryCodes()
-	if err != nil {
-		return nil, err
-	}
-
-	err = db.Transaction(ctx, func(ctx context.Context) error {
-		_, err := model.Query[models.Admin]().WhereEq("id", admin.ID).
-			Update(ctx, db.Values{"two_factor_recovery_codes": crypt.NewEncrypted(hashed)})
-		if err != nil {
-			return err
-		}
-		admin.TwoFactorRecoveryCodes = new(crypt.NewEncrypted(hashed))
-
-		return auditAdmin(ctx, by, admin, "admin.recovery_codes_regenerated", "")
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return plain, nil
-}
-
 // EndOtherAdminSessions logs the admin out on every device that logged in before now. On success
 // admin.SessionsRevokedAt is that moment.
 func EndOtherAdminSessions(ctx context.Context, admin *models.Admin, by models.AdminActor) error {
@@ -107,7 +78,7 @@ func EndOtherAdminSessions(ctx context.Context, admin *models.Admin, by models.A
 	})
 }
 
-// checkOwnCode checks a TOTP or recovery code. A wrong or locked code comes back as a validation error on "code".
+// checkOwnCode checks the code emailed to the admin. A wrong or locked code comes back as a validation error on "code".
 func checkOwnCode(ctx context.Context, admin *models.Admin, code string, by models.AdminActor) error {
 	err := CheckAdminCode(ctx, admin, code)
 
@@ -142,7 +113,7 @@ func SendAdminPasswordReset(ctx context.Context, email string) error {
 		return err
 	}
 
-	token, err := issueToken(ctx, &admin, PasswordResetWindow, db.Values{})
+	token, err := issueToken(ctx, &admin, PasswordResetWindow)
 	if err != nil {
 		return err
 	}
@@ -157,7 +128,7 @@ func SendAdminPasswordReset(ctx context.Context, email string) error {
 		Subject:  lang.Get(ctx, "Reset your :app admin password", "app", app),
 		Heading:  lang.Get(ctx, "Reset your password"),
 		Greeting: lang.Get(ctx, "Hello :name,", "name", admin.Name),
-		Intro:    lang.Get(ctx, "Someone asked to reset the password of your :app admin account. If it was you, choose a new password. You will need a code from your authenticator app.", "app", app),
+		Intro:    lang.Get(ctx, "Someone asked to reset the password of your :app admin account. If it was you, choose a new password.", "app", app),
 		Button:   lang.Get(ctx, "Reset my password"),
 		URL:      link,
 		Expiry:   lang.Get(ctx, "The link works for :minutes minutes. If you did not ask for it, ignore this email.", "minutes", int(PasswordResetWindow.Minutes())),
@@ -182,19 +153,14 @@ func FindPasswordReset(ctx context.Context, token string) (models.Admin, error) 
 	return admin, nil
 }
 
-// ResetAdminPassword sets the new password when the code is right, uses up the link and ends every session.
-// A wrong code counts a failure and leaves a validation error on "code". A link that stopped working gives db
-// not-found.
-func ResetAdminPassword(ctx context.Context, admin *models.Admin, password, code string, ip string) error {
+// ResetAdminPassword sets the new password, uses up the link and ends every session. The link came by email, so
+// no emailed code is asked for as well. A link that stopped working gives db not-found.
+func ResetAdminPassword(ctx context.Context, admin *models.Admin, password string, ip string) error {
 	if admin.InvitationTokenHash == nil {
 		return &db.NotFoundError{Table: "admins"}
 	}
 	tokenHash := *admin.InvitationTokenHash
-
 	by := models.AdminActor{AdminID: admin.ID, IP: ip}
-	if err := checkOwnCode(ctx, admin, code, by); err != nil {
-		return err
-	}
 
 	hashed, err := hash.Make(ctx, password)
 	if err != nil {

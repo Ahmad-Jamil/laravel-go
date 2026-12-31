@@ -26,7 +26,7 @@ func TestChangingThePasswordKeepsThisTabOnly(t *testing.T) {
 	adminLogin(t, client, staff).AssertRedirect("/admin/overview")
 	adminLogin(t, other, staff).AssertRedirect("/admin/overview")
 
-	client.Put("/admin/account/password", passwordForm(client, "password", validCode(t, client), newPassword)).
+	client.Put("/admin/account/password", passwordForm(client, "password", validCode(t, client, staff), newPassword)).
 		AssertRedirect("/admin/account").
 		AssertProp("status", "Your password was changed.")
 
@@ -46,11 +46,11 @@ func TestAWrongCurrentPasswordOrCodeChangesNothing(t *testing.T) {
 	staff := readyAdmin(t, client)
 	adminLogin(t, client, staff).AssertRedirect("/admin/overview")
 
-	client.Put("/admin/account/password", passwordForm(client, "not-my-password", validCode(t, client), newPassword)).
+	client.Put("/admin/account/password", passwordForm(client, "not-my-password", validCode(t, client, staff), newPassword)).
 		AssertInvalid("current_password")
-	client.Put("/admin/account/password", passwordForm(client, "password", wrongCode(t, client), newPassword)).
+	client.Put("/admin/account/password", passwordForm(client, "password", wrongCode(t, client, staff), newPassword)).
 		AssertInvalid("code")
-	client.Put("/admin/account/password", passwordForm(client, "password", validCode(t, client), "short")).
+	client.Put("/admin/account/password", passwordForm(client, "password", validCode(t, client, staff), "short")).
 		AssertInvalid("password")
 
 	if found := client.Find[models.Admin](staff.ID); *found.Password != *staff.Password {
@@ -58,38 +58,6 @@ func TestAWrongCurrentPasswordOrCodeChangesNothing(t *testing.T) {
 	}
 	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "admin.password_changed"})
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.two_factor_failed", "subject_id": staff.ID})
-}
-
-func TestNewRecoveryCodesReplaceTheOldOnes(t *testing.T) {
-	client := tests.New(t)
-	staff := readyAdmin(t, client)
-	adminLogin(t, client, staff).AssertRedirect("/admin/overview")
-
-	client.Post("/admin/account/recovery-codes", url.Values{"code": {wrongCode(t, client)}}).AssertInvalid("code")
-
-	first := client.Post("/admin/account/recovery-codes", url.Values{"code": {validCode(t, client)}}).
-		AssertRedirect("/admin/account").
-		AssertInertia("admin/account/Show").
-		AssertPropCount("new_recovery_codes", 10).
-		Prop[[]string]("new_recovery_codes")
-	client.Get("/admin/account").AssertProp("account.recovery_codes_left", 10)
-
-	second := client.Post("/admin/account/recovery-codes", url.Values{"code": {validCode(t, client)}}).
-		AssertRedirect("/admin/account").
-		Prop[[]string]("new_recovery_codes")
-
-	// The codes are shown once.
-	client.Get("/admin/account").AssertProp("new_recovery_codes", nil)
-
-	old := client.NewBrowser()
-	adminPassword(old, staff).AssertRedirect("/admin/login/code")
-	old.Post("/admin/login/code", url.Values{"code": {first[0]}}).AssertInvalid("code")
-
-	fresh := client.NewBrowser()
-	adminPassword(fresh, staff).AssertRedirect("/admin/login/code")
-	fresh.Post("/admin/login/code", url.Values{"code": {second[0]}}).AssertRedirect("/admin/overview")
-
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.recovery_codes_regenerated", "subject_id": staff.ID})
 }
 
 func TestLoggingOutOtherDevices(t *testing.T) {

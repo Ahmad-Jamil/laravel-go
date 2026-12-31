@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"go.laravel.com/config"
-	"go.laravel.com/crypt"
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
@@ -113,41 +112,32 @@ func FindInvitation(ctx context.Context, token string) (models.Admin, error) {
 	return model.Query[models.Admin]().
 		WhereEq("invitation_token_hash", InvitationTokenHash(token)).
 		WhereGt("invitation_expires_at", date.Now(ctx)).
-		WhereNull("two_factor_confirmed_at").
+		WhereNull("password").
 		First(ctx)
 }
 
-// AcceptInvitation saves the password hash, the encrypted secret, two_factor_confirmed_at and the hashed
-// recovery codes, and clears the invitation. It returns the plain recovery codes.
-func AcceptInvitation(ctx context.Context, admin *models.Admin, password, secret string) ([]string, error) {
+// AcceptInvitation saves the password hash and clears the invitation, which finishes the setup.
+func AcceptInvitation(ctx context.Context, admin *models.Admin, password string) error {
 	hashed, err := hash.Make(ctx, password)
 	if err != nil {
-		return nil, err
-	}
-
-	plain, hashedCodes, err := NewRecoveryCodes()
-	if err != nil {
-		return nil, err
+		return err
 	}
 
 	if admin.InvitationTokenHash == nil {
-		return nil, &db.NotFoundError{Table: "admins"}
+		return &db.NotFoundError{Table: "admins"}
 	}
 
-	err = db.Transaction(ctx, func(ctx context.Context) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
 		// The conditions make the update the single use of the link, even when two requests race.
 		updated, err := model.Query[models.Admin]().
 			WhereEq("id", admin.ID).
 			WhereEq("invitation_token_hash", *admin.InvitationTokenHash).
 			WhereGt("invitation_expires_at", date.Now(ctx)).
-			WhereNull("two_factor_confirmed_at").
+			WhereNull("password").
 			Update(ctx, db.Values{
-				"password":                  hashed,
-				"two_factor_secret":         crypt.NewEncrypted(secret),
-				"two_factor_recovery_codes": crypt.NewEncrypted(hashedCodes),
-				"two_factor_confirmed_at":   date.Now(ctx),
-				"invitation_token_hash":     nil,
-				"invitation_expires_at":     nil,
+				"password":              hashed,
+				"invitation_token_hash": nil,
+				"invitation_expires_at": nil,
 			})
 		if err != nil {
 			return err
@@ -155,28 +145,18 @@ func AcceptInvitation(ctx context.Context, admin *models.Admin, password, secret
 		if updated == 0 {
 			return &db.NotFoundError{Table: "admins"}
 		}
+		admin.Password = &hashed
+		admin.InvitationTokenHash, admin.InvitationExpiresAt = nil, nil
 
-		for _, action := range []string{"admin.invitation_accepted", "admin.two_factor_enrolled"} {
-			err := models.Audit(ctx, models.AuditEntry{
-				ActorType:   models.AuditActorAdmin,
-				ActorID:     &admin.ID,
-				Action:      action,
-				SubjectType: "admin",
-				SubjectID:   &admin.ID,
-				CountryID:   &admin.CountryID,
-			})
-			if err != nil {
-				return err
-			}
-		}
-
-		return nil
+		return models.Audit(ctx, models.AuditEntry{
+			ActorType:   models.AuditActorAdmin,
+			ActorID:     &admin.ID,
+			Action:      "admin.invitation_accepted",
+			SubjectType: "admin",
+			SubjectID:   &admin.ID,
+			CountryID:   &admin.CountryID,
+		})
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	return plain, nil
 }
 
 // CheckAdminPassword finds the admin by lower-cased email and checks the password. A missing admin, an admin who
@@ -211,14 +191,13 @@ func CheckAdminPassword(ctx context.Context, email, password string) (*models.Ad
 	return &admin, nil
 }
 
-// CheckAdminCode accepts a TOTP code, or a recovery code (which it consumes). A wrong code counts a failure and
-// gives ErrAdminCode. A locked admin gives ErrAdminLocked, and one who can no longer log in ErrAdminCredentials.
-// The admin is reloaded, so a lock-out or deactivation since the password step counts.
+// CheckAdminCode accepts the code last emailed to the admin (SendAdminCode) while it is unexpired, and uses it up.
+// A wrong or expired code counts a failure and gives ErrAdminCode. A locked admin gives ErrAdminLocked, and one who
+// can no longer log in ErrAdminCredentials. The admin is reloaded, so a lock-out or deactivation since the password
+// step counts.
 func CheckAdminCode(ctx context.Context, admin *models.Admin, code string) error {
-	code = strings.TrimSpace(code)
-
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		// The row lock makes a recovery code single-use even when two requests send it at once.
+		// The row lock makes the code single-use even when two requests send it at once.
 		fresh, err := model.Query[models.Admin]().WhereEq("id", admin.ID).LockForUpdate().First(ctx)
 		if db.IsNotFound(err) {
 			return ErrAdminCredentials
@@ -232,21 +211,15 @@ func CheckAdminCode(ctx context.Context, admin *models.Admin, code string) error
 		switch {
 		case admin.LockedAt(now):
 			return ErrAdminLocked{Until: *admin.LockedUntil}
-		case !admin.CanLogIn(now) || admin.TwoFactorSecret == nil:
+		case !admin.CanLogIn(now):
 			return ErrAdminCredentials
-		case VerifyTOTP(admin.TwoFactorSecret.Value, code, now):
-			return nil
-		case admin.TwoFactorRecoveryCodes == nil:
+		case !matchesAdminCode(*admin, code, now):
 			return ErrAdminCode
 		}
 
-		rest, ok := UseRecoveryCode(admin.TwoFactorRecoveryCodes.Value, code)
-		if !ok {
-			return ErrAdminCode
-		}
 		_, err = model.Query[models.Admin]().WhereEq("id", admin.ID).
-			Update(ctx, db.Values{"two_factor_recovery_codes": crypt.NewEncrypted(rest)})
-		admin.TwoFactorRecoveryCodes.Value = rest
+			Update(ctx, db.Values{"email_code_hash": nil, "email_code_expires_at": nil})
+		admin.EmailCodeHash, admin.EmailCodeExpiresAt = nil, nil
 
 		return err
 	})
@@ -392,7 +365,7 @@ func InviteAdminByEmail(ctx context.Context, input InviteAdmin, actor models.Adm
 			names[i] = role.Name
 		}
 
-		if err := sendAdminInvitation(ctx, admin, token, actor.Name, false); err != nil {
+		if err := sendAdminInvitation(ctx, admin, token, actor.Name); err != nil {
 			return err
 		}
 
@@ -420,17 +393,17 @@ func ResendInvitation(ctx context.Context, admin *models.Admin, by models.AdminA
 		if err != nil {
 			return err
 		}
-		if fresh.TwoFactorConfirmedAt != nil {
+		if fresh.Password != nil {
 			return ErrAlreadySetUp
 		}
 
-		token, err := renewInvitation(ctx, &fresh, db.Values{})
+		token, err := issueToken(ctx, &fresh, InvitationWindow)
 		if err != nil {
 			return err
 		}
 		*admin = fresh
 
-		if err := sendAdminInvitation(ctx, fresh, token, inviterName(ctx, by), false); err != nil {
+		if err := sendAdminInvitation(ctx, fresh, token, inviterName(ctx, by)); err != nil {
 			return err
 		}
 
@@ -586,35 +559,6 @@ func ReactivateAdmin(ctx context.Context, target *models.Admin, by models.AdminA
 	})
 }
 
-// ResetAdminTwoFactor clears the password and 2FA, ends the sessions and emails a new setup link.
-func ResetAdminTwoFactor(ctx context.Context, target *models.Admin, by models.AdminActor, reason string) error {
-	return db.Transaction(ctx, func(ctx context.Context) error {
-		if err := keepASuperAdmin(ctx, target.ID); err != nil {
-			return err
-		}
-
-		token, err := renewInvitation(ctx, target, db.Values{
-			"password":                  nil,
-			"two_factor_secret":         nil,
-			"two_factor_recovery_codes": nil,
-			"two_factor_confirmed_at":   nil,
-			"failed_logins":             0,
-			"locked_until":              nil,
-			"sessions_revoked_at":       sessionsEnd(ctx),
-		})
-		if err != nil {
-			return err
-		}
-		target.Password, target.TwoFactorSecret, target.TwoFactorRecoveryCodes, target.TwoFactorConfirmedAt = nil, nil, nil, nil
-
-		if err := sendAdminInvitation(ctx, *target, token, inviterName(ctx, by), true); err != nil {
-			return err
-		}
-
-		return auditAdmin(ctx, by, target, "admin.two_factor_reset", reason)
-	})
-}
-
 // EndAdminSessions logs the admin out everywhere.
 func EndAdminSessions(ctx context.Context, target *models.Admin, by models.AdminActor, reason string) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
@@ -645,7 +589,7 @@ func activeSuperAdmins(ctx context.Context) *db.Query {
 		Join("roles", "roles.id", "=", "admin_roles.role_id").
 		WhereEq("roles.is_super_admin", true).
 		WhereNull("admins.deactivated_at").
-		WhereNotNull("admins.two_factor_confirmed_at").
+		WhereNotNull("admins.password").
 		WhereGroup(func(q *db.Query) *db.Query {
 			return q.WhereNull("admin_roles.expires_at").OrWhereGt("admin_roles.expires_at", date.Now(ctx))
 		})
@@ -792,14 +736,8 @@ func fieldError(ctx context.Context, field, message string) error {
 	return &web.InputError{Fields: invalid}
 }
 
-// renewInvitation gives the admin a fresh setup link, applying extra changes in the same update. The old link
-// stops working.
-func renewInvitation(ctx context.Context, admin *models.Admin, extra db.Values) (string, error) {
-	return issueToken(ctx, admin, InvitationWindow, extra)
-}
-
 // issueToken stores a new link token that works for window, replacing any earlier one.
-func issueToken(ctx context.Context, admin *models.Admin, window time.Duration, extra db.Values) (string, error) {
+func issueToken(ctx context.Context, admin *models.Admin, window time.Duration) (string, error) {
 	token, err := newInvitationToken()
 	if err != nil {
 		return "", err
@@ -807,17 +745,10 @@ func issueToken(ctx context.Context, admin *models.Admin, window time.Duration, 
 
 	hashed, expires := InvitationTokenHash(token), date.Now(ctx).Add(window)
 	values := db.Values{"invitation_token_hash": hashed, "invitation_expires_at": expires}
-	for column, value := range extra {
-		values[column] = value
-	}
-
 	if _, err := model.Query[models.Admin]().WhereEq("id", admin.ID).Update(ctx, values); err != nil {
 		return "", err
 	}
 	admin.InvitationTokenHash, admin.InvitationExpiresAt = &hashed, &expires
-	if at, ok := values["sessions_revoked_at"].(time.Time); ok {
-		admin.SessionsRevokedAt = &at
-	}
 
 	return token, nil
 }
@@ -832,30 +763,23 @@ func inviterName(ctx context.Context, by models.AdminActor) string {
 }
 
 // sendAdminInvitation queues the email with the setup link, in the language of the admin who sends it.
-func sendAdminInvitation(ctx context.Context, admin models.Admin, token, inviter string, reset bool) error {
+func sendAdminInvitation(ctx context.Context, admin models.Admin, token, inviter string) error {
 	link, err := urls.Route(ctx, "admin.invitation.edit", "token", token)
 	if err != nil {
 		return err
 	}
 
 	app := config.From(ctx).App.Name
-	message := mails.AdminInvitation{
+
+	return mail.To(admin).Queue(ctx, mails.AdminInvitation{
 		Subject:  lang.Get(ctx, "You are invited to the :app admin area", "app", app),
 		Heading:  lang.Get(ctx, "Set up your admin account"),
 		Greeting: lang.Get(ctx, "Hello :name,", "name", admin.Name),
-		Intro: lang.Get(ctx, ":inviter invited you to the :app admin area. Choose a password and set up two-factor authentication to start.",
+		Intro: lang.Get(ctx, ":inviter invited you to the :app admin area. Choose a password to start.",
 			"inviter", inviter, "app", app),
 		Button:   lang.Get(ctx, "Set up my account"),
 		URL:      link,
 		Expiry:   lang.Get(ctx, "The link works for :hours hours.", "hours", int(InvitationWindow.Hours())),
 		Fallback: lang.Get(ctx, "If the button does not work, copy this address into your browser:"),
-	}
-	if reset {
-		message.Subject = lang.Get(ctx, "Set up your admin account again")
-		message.Heading = message.Subject
-		message.Intro = lang.Get(ctx, ":inviter reset the sign-in of your :app admin account. Choose a password and set up two-factor authentication again to get back in.",
-			"inviter", inviter, "app", app)
-	}
-
-	return mail.To(admin).Queue(ctx, message)
+	})
 }

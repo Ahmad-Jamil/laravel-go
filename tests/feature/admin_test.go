@@ -86,7 +86,7 @@ func TestAdminsCanDisableAVendor(t *testing.T) {
 	for _, status := range []string{models.VendorStatusActive, models.VendorStatusPending} {
 		vendor := vendorWithStatus(t, client, client.Create(factories.User), status)
 
-		actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client)).
+		actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss)).
 			AssertRedirect("/admin/vendors")
 
 		client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "disabled"})
@@ -120,7 +120,7 @@ func TestDisablingAVendorLocksItsOwnerOutOfActiveViews(t *testing.T) {
 
 	client.ActingAs(&owner).Get("/vendor/settings").AssertOK()
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client))
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss))
 
 	client.ActingAs(&owner).Get("/vendor/settings").AssertRedirect("/vendor")
 }
@@ -187,7 +187,7 @@ func TestDisablingAVendorCancelsItsUpcomingAppointmentsAndTellsCustomers(t *test
 	booked := bookedFor(t, client, vendor, booker, slotB)
 	emails := mailtest.New(client)
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client)).
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss)).
 		AssertRedirect("/admin/vendors")
 
 	for _, appointment := range []models.Appointment{request, booked} {
@@ -232,7 +232,7 @@ func TestDisablingKeepsStartedAppointments(t *testing.T) {
 	started := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
 	client.TravelTo(slotAStart.Add(time.Hour))
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client))
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss))
 
 	client.AssertDatabaseHas("appointments", db.Values{"id": started.ID, "status": "booked"})
 }
@@ -243,7 +243,7 @@ func TestDisablingAVendorRecordsWhoAndWhy(t *testing.T) {
 	vendor := vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusActive)
 	path := fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID)
 
-	actingAdmin(client, &boss).Post(path, confirmation(t, client)).AssertRedirect("/admin/vendors")
+	actingAdmin(client, &boss).Post(path, confirmation(t, client, boss)).AssertRedirect("/admin/vendors")
 
 	client.AssertDatabaseHas("vendors", db.Values{
 		"id": vendor.ID, "status": "disabled", "disabled_by": boss.ID, "disabled_reason": fraudReason,

@@ -27,7 +27,6 @@ type Item struct {
 	Country     string     `json:"country"`
 	Roles       []string   `json:"roles"`
 	Status      string     `json:"status"`
-	TwoFactor   bool       `json:"two_factor"`
 	LastLoginAt *time.Time `json:"last_login_at"`
 }
 
@@ -53,7 +52,7 @@ func status(admin models.Admin, now time.Time) string {
 	switch {
 	case admin.DeactivatedAt != nil:
 		return "deactivated"
-	case admin.TwoFactorConfirmedAt == nil:
+	case admin.Password == nil:
 		return "invited"
 	case admin.LockedAt(now):
 		return "locked"
@@ -110,7 +109,6 @@ func items(r *web.Request, list []models.Admin) ([]Item, error) {
 			Country:     countries[a.CountryID],
 			Roles:       append([]string{}, roles[a.ID]...),
 			Status:      status(a, now),
-			TwoFactor:   a.TwoFactorConfirmedAt != nil,
 			LastLoginAt: a.LastLoginAt,
 		}
 	}
@@ -185,7 +183,7 @@ func Show(r *web.Request) *web.Response {
 	permissions := current.Permissions
 
 	return inertia.Render("admin/admins/Show", inertia.Props{
-		"admin":           detail,
+		"target":          detail,
 		"recent_activity": recent,
 		"is_self":         target.ID == current.ID,
 		"can": map[string]bool{
@@ -263,7 +261,7 @@ func form(r *web.Request, target *models.Admin) *web.Response {
 		roles = append(roles, roleOption{ID: role.ID, Name: role.Name, Grantable: grantable})
 	}
 
-	return inertia.Render("admin/admins/Form", inertia.Props{"admin": prop, "countries": options, "roles": roles})
+	return inertia.Render("admin/admins/Form", inertia.Props{"target": prop, "countries": options, "roles": roles})
 }
 
 // GET /admin/admins/create

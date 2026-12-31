@@ -24,17 +24,15 @@ func (f *EmailForm) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255)))
 }
 
-// ResetForm sets the new password, with a code from the authenticator app or a recovery code.
+// ResetForm sets the new password.
 type ResetForm struct {
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
-	Code                 string `json:"code"`
 }
 
 func (f *ResetForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Password, rule.Required, rule.Password.Min(12).Letters().MixedCase().Numbers(), rule.Max(1024), hash.Password, rule.Confirmed),
-		rule.Field(&f.Code, rule.Required, rule.Max(32)),
 	)
 }
 
@@ -80,7 +78,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.ResetAdminPassword(r, &found, form.Password, form.Code, r.IP())
+	err = actions.ResetAdminPassword(r, &found, form.Password, r.IP())
 	if db.IsNotFound(err) {
 		return expired()
 	}

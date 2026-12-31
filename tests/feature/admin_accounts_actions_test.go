@@ -118,9 +118,6 @@ func TestTheLastSuperAdminStays(t *testing.T) {
 	if !errors.Is(err, actions.ErrLastSuperAdmin) {
 		t.Fatalf("update: err = %v", err)
 	}
-	if err := actions.ResetAdminTwoFactor(client.Context(), &last, actorFor(manager), reason); !errors.Is(err, actions.ErrLastSuperAdmin) {
-		t.Fatalf("reset: err = %v", err)
-	}
 	client.AssertDatabaseHas("admin_roles", db.Values{"admin_id": last.ID, "role_id": superRole.ID})
 	client.AssertDatabaseHas("admins", db.Values{"id": last.ID, "deactivated_at": nil})
 
@@ -178,27 +175,6 @@ func TestDeactivationLogsOutAndReactivationNeedsANewLogin(t *testing.T) {
 	fresh := client.NewBrowser()
 	adminLogin(t, fresh, target)
 	fresh.WithoutRedirects().Get("/admin").AssertRedirect("/admin/overview")
-	browser.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
-}
-
-func TestResettingTwoFactorReopensSetup(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	boss := admin(client)
-	target := readyAdmin(t, client)
-	browser := client.NewBrowser()
-	adminLogin(t, browser, target)
-
-	if err := actions.ResetAdminTwoFactor(client.Context(), &target, actorFor(boss), "Lost the phone"); err != nil {
-		t.Fatal(err)
-	}
-
-	client.AssertDatabaseHas("admins", db.Values{
-		"id": target.ID, "password": nil, "two_factor_secret": nil, "two_factor_recovery_codes": nil, "two_factor_confirmed_at": nil,
-	})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.two_factor_reset", "subject_id": target.ID})
-	emails.AssertQueued(func(m mails.AdminInvitation, email mail.QueuedEmail) bool { return email.HasTo(target.Email) })
-	client.NewBrowser().Get(lastSetupPath(t, emails)).AssertOK().AssertInertia("admin/auth/Invitation")
 	browser.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
 }
 

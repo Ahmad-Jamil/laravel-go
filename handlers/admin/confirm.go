@@ -13,7 +13,7 @@ import (
 	"app/models"
 )
 
-// ConfirmForm is what a critical action posts: why, and a fresh two-factor code unless one was just confirmed.
+// ConfirmForm is what a critical action posts: why, and a fresh emailed code unless one was just confirmed.
 type ConfirmForm struct {
 	Reason string `json:"reason"`
 	Code   string `json:"code"`
@@ -32,8 +32,8 @@ func (f *ConfirmForm) Rules(r *web.Request) (validation.Rules, error) {
 }
 
 // Confirm reads "reason" and "code" from the request body for a critical action and returns the reason.
-// A TOTP code or a recovery code (which it consumes) is accepted. A good code is remembered for
-// ConfirmationWindow. A problem comes back as a validation error on "reason" or "code".
+// The code is the one last emailed to the admin (POST /admin/confirmation-code), and it is used up. A good code is
+// remembered for ConfirmationWindow. A problem comes back as a validation error on "reason" or "code".
 func Confirm(r *web.Request) (string, error) {
 	form, err := r.Validate[ConfirmForm]()
 	if err != nil {

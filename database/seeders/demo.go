@@ -295,8 +295,8 @@ func idsBy[T any](ctx context.Context, key func(T) (string, int64)) (map[string]
 	return ids, nil
 }
 
-// createDemoAdmin adds the platform admin: a super admin in Cyprus with two-factor authentication already
-// confirmed, using the factory secret. Demo only.
+// createDemoAdmin adds the platform admin: a super admin in Cyprus. The login code is emailed; in local
+// development it is also written to actions.DevAdminCodeFile. Demo only.
 func createDemoAdmin(ctx context.Context, password string, countryID int64) error {
 	_, err := model.Query[models.Country]().WhereEq("id", countryID).Update(ctx, db.Values{"supported": true, "timezone": "Asia/Nicosia"})
 	if err != nil {

@@ -1,0 +1,17 @@
+{{template "mail::layout" .}}
+
+{{define "head"}}<style>
+.content h1 { color: #0f1b2d; font-size: 26px; }
+.content p { color: #26324a; }
+.content .code { color: #0f1b2d; font-family: monospace; font-size: 32px; font-weight: bold; letter-spacing: 8px; }
+.content .muted { color: #53607a; font-size: 14px; }
+</style>{{end}}
+
+{{define "content"}}
+<h1>{{.Heading}}</h1>
+<p>{{.Greeting}}</p>
+<p>{{.Intro}}</p>
+<p class="code" dir="ltr">{{.Code}}</p>
+<p class="muted">{{.Expiry}}</p>
+<p class="muted">{{.Warning}}</p>
+{{end}}
