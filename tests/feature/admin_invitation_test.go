@@ -2,7 +2,6 @@ package feature_test
 
 import (
 	"net/url"
-	"strings"
 	"testing"
 	"time"
 
@@ -32,39 +31,34 @@ func invitedAdmin(t *testing.T, client *laraveltest.Client) (models.Admin, strin
 	return admin, token
 }
 
+var setupForm = url.Values{"password": {"Correct-horse-42"}, "password_confirmation": {"Correct-horse-42"}}
+
 func TestAnInvitedAdminSetsUpTheirAccount(t *testing.T) {
 	client := tests.New(t)
 	admin, token := invitedAdmin(t, client)
 
-	page := client.Get("/admin/invitations/" + token).AssertOK().AssertInertia("admin/auth/Invitation")
-	secret := strings.ReplaceAll(page.Prop[string]("secret"), " ", "")
-	code, _ := actions.TOTPCode(secret, client.Now())
+	client.Get("/admin/invitations/"+token).AssertOK().AssertInertia("admin/auth/Invitation").
+		AssertProp("name", "Ada").AssertProp("email", "ada@example.com")
 
-	client.Put("/admin/invitations/"+token, url.Values{
-		"password": {"Correct-horse-42"}, "password_confirmation": {"Correct-horse-42"}, "code": {code},
-	}).AssertRedirect("/admin/recovery-codes").AssertInertia("admin/auth/RecoveryCodes").AssertPropCount("codes", 10)
+	client.Put("/admin/invitations/"+token, setupForm).
+		AssertRedirect("/admin/login").
+		AssertProp("status", "Your account is ready. Log in with your email and new password.")
 
 	client.AssertDatabaseHas("admins", db.Values{"id": admin.ID, "invitation_token_hash": nil})
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.invitation_accepted", "subject_id": admin.ID})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.two_factor_enrolled", "subject_id": admin.ID})
-	client.Get("/admin/recovery-codes").AssertRedirect("/admin/login") // shown once only
+
+	client.Post("/admin/login", url.Values{"email": {"ada@example.com"}, "password": {"Correct-horse-42"}}).
+		AssertRedirect("/admin/login/code")
 }
 
-func TestAWrongCodeOrWeakPasswordKeepsTheInvitation(t *testing.T) {
+func TestAWeakPasswordKeepsTheInvitation(t *testing.T) {
 	client := tests.New(t)
 	admin, token := invitedAdmin(t, client)
 
-	page := client.Get("/admin/invitations/" + token).AssertOK()
-	secret := strings.ReplaceAll(page.Prop[string]("secret"), " ", "")
-	code, _ := actions.TOTPCode(secret, client.Now())
-
-	client.Put("/admin/invitations/"+token, url.Values{
-		"password": {"short"}, "password_confirmation": {"short"}, "code": {code},
-	}).AssertInvalid("password")
-
-	client.Put("/admin/invitations/"+token, url.Values{
-		"password": {"Correct-horse-42"}, "password_confirmation": {"Correct-horse-42"}, "code": {"000000"},
-	}).AssertInvalid("code")
+	client.Put("/admin/invitations/"+token, url.Values{"password": {"short"}, "password_confirmation": {"short"}}).
+		AssertInvalid("password")
+	client.Put("/admin/invitations/"+token, url.Values{"password": {"Correct-horse-42"}, "password_confirmation": {"Other-horse-42"}}).
+		AssertInvalid("password")
 
 	client.AssertDatabaseHas("admins", db.Values{"id": admin.ID, "password": nil})
 	client.Get("/admin/invitations/" + token).AssertOK().AssertInertia("admin/auth/Invitation")
@@ -74,13 +68,7 @@ func TestAUsedOrExpiredInvitationShowsTheExpiredPage(t *testing.T) {
 	client := tests.New(t)
 	admin, token := invitedAdmin(t, client)
 
-	page := client.Get("/admin/invitations/" + token).AssertOK()
-	secret := strings.ReplaceAll(page.Prop[string]("secret"), " ", "")
-	code, _ := actions.TOTPCode(secret, client.Now())
-	client.Put("/admin/invitations/"+token, url.Values{
-		"password": {"Correct-horse-42"}, "password_confirmation": {"Correct-horse-42"}, "code": {code},
-	}).AssertRedirect("/admin/recovery-codes")
-
+	client.Put("/admin/invitations/"+token, setupForm).AssertRedirect("/admin/login")
 	client.Get("/admin/invitations/" + token).AssertStatus(404).AssertInertia("admin/auth/InvitationExpired")
 
 	_, fresh, err := actions.CreateAdmin(client.Context(), actions.NewAdmin{Name: "Bo", Email: "bo@example.com", CountryID: admin.CountryID})
@@ -90,9 +78,7 @@ func TestAUsedOrExpiredInvitationShowsTheExpiredPage(t *testing.T) {
 	client.Travel(49 * time.Hour)
 
 	client.Get("/admin/invitations/" + fresh).AssertStatus(404).AssertInertia("admin/auth/InvitationExpired")
-	client.Put("/admin/invitations/"+fresh, url.Values{
-		"password": {"Correct-horse-42"}, "password_confirmation": {"Correct-horse-42"}, "code": {"123456"},
-	}).AssertStatus(404)
+	client.Put("/admin/invitations/"+fresh, setupForm).AssertStatus(404)
 	client.AssertDatabaseHas("admins", db.Values{"email": "bo@example.com", "password": nil})
 }
 
@@ -104,10 +90,10 @@ func TestAnInvitationCanBeAcceptedOnlyOnce(t *testing.T) {
 	}
 
 	stale := admin // what a second request holds after reading the invitation before the first one saved
-	if _, err := actions.AcceptInvitation(client.Context(), &admin, "Correct-horse-42", "JBSWY3DPEHPK3PXP"); err != nil {
+	if err := actions.AcceptInvitation(client.Context(), &admin, "Correct-horse-42"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := actions.AcceptInvitation(client.Context(), &stale, "Another-horse-42", "JBSWY3DPEHPK3PXP"); !db.IsNotFound(err) {
+	if err := actions.AcceptInvitation(client.Context(), &stale, "Another-horse-42"); !db.IsNotFound(err) {
 		t.Fatalf("the second acceptance returned %v, want not found", err)
 	}
 

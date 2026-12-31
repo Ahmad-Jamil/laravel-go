@@ -1,9 +1,23 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 
 import { Button, buttonClass, Notice, Sheet } from '../../components/ui';
-import AppLayout from '../../layouts/AppLayout';
+import CriticalActionDialog from '../../components/admin/CriticalActionDialog';
+import AdminLayout from '../../layouts/AdminLayout';
+import { useAdminTime } from '../../lib/adminTime';
 import { useTranslate } from '../../lib/i18n';
-import type { Vendor } from '../../types/vendor';
+import type { Category } from '../../types/vendor';
+
+type Vendor = {
+    id: number;
+    name: string;
+    email: string;
+    status: 'pending' | 'active' | 'disabled';
+    category?: Category;
+    disabled_at: string | null;
+    disabled_by: string | null;
+    disabled_reason: string | null;
+};
 
 type VendorsProps = {
     vendors: {
@@ -21,10 +35,23 @@ const labels = { pending: 'Pending', active: 'Active', disabled: 'Disabled' };
 
 export default function Vendors({ vendors }: VendorsProps) {
     const t = useTranslate();
-    const { status } = usePage<{ status?: string | null }>().props;
+    const time = useAdminTime();
+    const { status, errors } = usePage<{ status?: string | null; errors: Record<string, string> }>().props;
+    const [disabling, setDisabling] = useState<Vendor | null>(null);
+    const [processing, setProcessing] = useState(false);
+
+    const disable = (confirmation: { reason: string; code: string }) => {
+        if (!disabling) return;
+        setProcessing(true);
+        router.post(`/admin/vendors/${disabling.id}/disabled`, confirmation, {
+            preserveScroll: true,
+            onSuccess: () => setDisabling(null),
+            onFinish: () => setProcessing(false),
+        });
+    };
 
     return (
-        <AppLayout>
+        <AdminLayout>
             <Head title={t('Vendors')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Vendors')}</h1>
@@ -43,6 +70,17 @@ export default function Vendors({ vendors }: VendorsProps) {
                                     <p className="truncate text-sm text-muted">
                                         {vendor.category ? t(vendor.category.name) : '—'} · {vendor.email}
                                     </p>
+                                    {vendor.status === 'disabled' && (
+                                        <p className="text-sm text-muted">
+                                            {vendor.disabled_at
+                                                ? t('Disabled on :date by :admin: :reason', {
+                                                      date: time.dateTime(vendor.disabled_at),
+                                                      admin: vendor.disabled_by ?? '—',
+                                                      reason: vendor.disabled_reason ?? '—',
+                                                  })
+                                                : t('Disabled before records were kept.')}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <span className="inline-flex items-center gap-1.5 text-base font-semibold">
@@ -66,17 +104,7 @@ export default function Vendors({ vendors }: VendorsProps) {
                                         {t('Enable')}
                                     </Button>
                                 ) : (
-                                    <Button
-                                        size="sm"
-                                        variant="danger"
-                                        onClick={() =>
-                                            router.post(
-                                                `/admin/vendors/${vendor.id}/disabled`,
-                                                {},
-                                                { preserveScroll: true },
-                                            )
-                                        }
-                                    >
+                                    <Button size="sm" variant="danger" onClick={() => setDisabling(vendor)}>
                                         {t('Disable')}
                                     </Button>
                                 )}
@@ -85,6 +113,19 @@ export default function Vendors({ vendors }: VendorsProps) {
                     </ul>
                 )}
             </Sheet>
+
+            <CriticalActionDialog
+                open={disabling !== null}
+                title={t('Disable this vendor?')}
+                description={t(
+                    'The vendor disappears from the site and its upcoming appointments are cancelled. Customers are told.',
+                )}
+                confirmLabel={t('Disable vendor')}
+                processing={processing}
+                errors={errors}
+                onConfirm={disable}
+                onCancel={() => setDisabling(null)}
+            />
 
             {vendors.last_page > 1 && (
                 <nav aria-label={t('Pages')} className="mt-6 flex items-center justify-between gap-3">
@@ -109,6 +150,6 @@ export default function Vendors({ vendors }: VendorsProps) {
                     )}
                 </nav>
             )}
-        </AppLayout>
+        </AdminLayout>
     );
 }

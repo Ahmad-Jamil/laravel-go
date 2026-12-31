@@ -32,6 +32,13 @@ func (q Period) Bounds(r *web.Request, vendor *models.Vendor) (from, to time.Tim
 		zone = loaded
 	}
 
+	from, to, problem = q.BoundsIn(r, zone)
+
+	return from, to, zone, problem
+}
+
+// BoundsIn is Bounds for dates in any time zone, such as the admin's.
+func (q Period) BoundsIn(r *web.Request, zone *time.Location) (from, to time.Time, problem string) {
 	if q.From == "" && q.To == "" {
 		today := date.Now(r).In(zone)
 		q.To = today.Format(time.DateOnly)
@@ -39,27 +46,27 @@ func (q Period) Bounds(r *web.Request, vendor *models.Vendor) (from, to time.Tim
 	}
 
 	if q.From == "" || q.To == "" {
-		return from, to, zone, lang.Get(r, "Choose the first and the last day.")
+		return from, to, lang.Get(r, "Choose the first and the last day.")
 	}
 
 	first, err := time.ParseInLocation(time.DateOnly, q.From, zone)
 	if err != nil {
-		return from, to, zone, lang.Get(r, "Choose the first and the last day.")
+		return from, to, lang.Get(r, "Choose the first and the last day.")
 	}
 	last, err := time.ParseInLocation(time.DateOnly, q.To, zone)
 	if err != nil {
-		return from, to, zone, lang.Get(r, "Choose the first and the last day.")
+		return from, to, lang.Get(r, "Choose the first and the last day.")
 	}
 
 	after := last.AddDate(0, 0, 1)
 	if !after.After(first) {
-		return from, to, zone, lang.Get(r, "The last day cannot be before the first.")
+		return from, to, lang.Get(r, "The last day cannot be before the first.")
 	}
 	if first.AddDate(0, 0, MaxDays).Before(after) {
-		return from, to, zone, lang.Get(r, "The range cannot be longer than :days days.", "days", MaxDays)
+		return from, to, lang.Get(r, "The range cannot be longer than :days days.", "days", MaxDays)
 	}
 
-	return first, after, zone, ""
+	return first, after, ""
 }
 
 // GET /vendor/dashboard

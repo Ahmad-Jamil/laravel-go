@@ -6,6 +6,8 @@ import (
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
+	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -16,16 +18,19 @@ const (
 	// IdleTimeout and SessionLifetime end an admin session that stays unused, or open, for too long.
 	IdleTimeout     = 30 * time.Minute
 	SessionLifetime = 12 * time.Hour
+	// ConfirmationWindow is how long a confirmed code lets critical actions go on without asking again.
+	ConfirmationWindow = 10 * time.Minute
 	// PendingLifetime is how long the code step stays open after the password step.
 	PendingLifetime = 5 * time.Minute
 
-	sessionKey = "admin"
-	idKey      = "admin.id"
-	loggedInAt = "admin.logged_in_at"
-	lastSeenAt = "admin.last_seen_at"
-	pendingKey = "admin.pending"
-	pendingID  = "admin.pending.id"
-	pendingAt  = "admin.pending.at"
+	sessionKey  = "admin"
+	idKey       = "admin.id"
+	loggedInAt  = "admin.logged_in_at"
+	lastSeenAt  = "admin.last_seen_at"
+	confirmedAt = "admin.confirmed_at"
+	pendingKey  = "admin.pending"
+	pendingID   = "admin.pending.id"
+	pendingAt   = "admin.pending.at"
 	// IntendedKey holds the admin page a guest asked for, to open after the login.
 	IntendedKey = "admin.intended"
 )
@@ -79,10 +84,15 @@ func Current(r *web.Request) (*models.Admin, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !admin.CanLogIn(now) || admin.LockedAt(now) {
+	if !admin.CanLogIn(now) || admin.LockedAt(now) || admin.RevokedSession(loggedIn) {
 		forget(r)
 
 		return nil, ErrLoginRequired
+	}
+
+	admin.Permissions, err = models.LoadPermissions(r, admin.ID)
+	if err != nil {
+		return nil, err
 	}
 
 	session.Put(lastSeenAt, now.Unix())
@@ -98,6 +108,12 @@ func Login(r *web.Request, admin *models.Admin) {
 	session.Put(idKey, admin.ID)
 	session.Put(loggedInAt, now)
 	session.Put(lastSeenAt, now)
+}
+
+// KeepSession keeps this session after the admin ended their other sessions at the given time, by logging it in
+// from then on.
+func KeepSession(r *web.Request, at time.Time) {
+	r.Session().Put(loggedInAt, at.Unix())
 }
 
 // Logout forgets every "admin.*" key and regenerates the session. Customer keys are kept.
@@ -128,7 +144,7 @@ func ForgetPendingLogin(r *web.Request) {
 }
 
 func forget(r *web.Request) {
-	r.Session().Forget(idKey, loggedInAt, lastSeenAt)
+	r.Session().Forget(idKey, loggedInAt, lastSeenAt, confirmedAt)
 }
 
 // Headers keeps admin pages out of caches, referrers and search engines.
@@ -145,4 +161,80 @@ func Audit(r *web.Request, entry models.AuditEntry) error {
 	entry.UserAgent = r.Header.Get("User-Agent")
 
 	return models.Audit(r, entry)
+}
+
+// Require answers 403 to an admin who lacks the permission.
+func Require(p models.Permission) web.Middleware {
+	return web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
+		if !r.User[models.Admin]().Permissions.Has(p) {
+			return web.Abortf(http.StatusForbidden, "%s", lang.Get(r, "You do not have permission to do this."))
+		}
+
+		return next(r)
+	})
+}
+
+// Actor is the logged-in admin with their IP and user agent, for audit rows.
+func Actor(r *web.Request) models.AdminActor {
+	return models.AdminActor{AdminID: r.User[models.Admin]().ID, IP: r.IP(), UserAgent: r.Header.Get("User-Agent")}
+}
+
+// AdminProp is what AdminLayout reads from the "admin" page prop.
+type AdminProp struct {
+	Name        string              `json:"name"`
+	Email       string              `json:"email"`
+	Country     string              `json:"country"`
+	Timezone    string              `json:"timezone"`
+	Permissions []models.Permission `json:"permissions"`
+	Confirmed   bool                `json:"confirmed"`
+}
+
+// Share gives every admin page the "admin" prop. It runs after auth.Via(Current).
+func Share(r *web.Request, next web.Next) *web.Response {
+	current := r.User[models.Admin]()
+
+	country, err := model.Find[models.Country](r, current.CountryID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Share(r, "admin", AdminProp{
+		Name:        current.Name,
+		Email:       current.Email,
+		Country:     country.CountryName,
+		Timezone:    zoneOf(country).String(),
+		Permissions: current.Permissions.Names(),
+		Confirmed:   Confirmed(r),
+	})
+
+	return next(r)
+}
+
+// Zone is the time zone of the admin's country, or UTC when the country has none.
+func Zone(r *web.Request) *time.Location {
+	country, err := model.Find[models.Country](r, r.User[models.Admin]().CountryID)
+	if err != nil {
+		return time.UTC
+	}
+
+	return zoneOf(country)
+}
+
+func zoneOf(country models.Country) *time.Location {
+	if country.Timezone == nil {
+		return time.UTC
+	}
+	zone, err := time.LoadLocation(*country.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+
+	return zone
+}
+
+// Confirmed reports whether a code was confirmed in the last ConfirmationWindow.
+func Confirmed(r *web.Request) bool {
+	at, ok := r.Session().Value[int64](confirmedAt)
+
+	return ok && date.Now(r).Sub(time.Unix(at, 0)) < ConfirmationWindow
 }

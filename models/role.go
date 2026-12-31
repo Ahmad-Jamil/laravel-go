@@ -33,3 +33,27 @@ func AssignRole(ctx context.Context, adminID, roleID int64, assignedBy *int64) e
 		"assigned_at": date.Now(ctx),
 	})
 }
+
+// RolePermissions are the permission names stored for the role, including names the code no longer knows.
+func RolePermissions(ctx context.Context, roleID int64) ([]string, error) {
+	rows, err := db.Table("role_permissions").WhereEq("role_id", roleID).OrderBy("permission").Get[struct {
+		Permission string `db:"permission"`
+	}](ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	names := make([]string, len(rows))
+	for i, row := range rows {
+		names[i] = row.Permission
+	}
+
+	return names, nil
+}
+
+// AdminsWithRole counts the admins the role is given to.
+func AdminsWithRole(ctx context.Context, roleID int64) (int, error) {
+	count, err := db.Table("admin_roles").WhereEq("role_id", roleID).Count(ctx)
+
+	return int(count), err
+}

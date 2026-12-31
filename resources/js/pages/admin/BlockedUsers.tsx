@@ -1,17 +1,19 @@
 import { Head, router, usePage } from '@inertiajs/react';
 
 import { Button, Notice, Sheet } from '../../components/ui';
-import AppLayout from '../../layouts/AppLayout';
+import AdminLayout from '../../layouts/AdminLayout';
+import { useAdminTime } from '../../lib/adminTime';
 import { useTranslate } from '../../lib/i18n';
 
 type BlockedUser = { id: number; name: string; email: string; blocked_at: string; no_shows: number };
 
 export default function BlockedUsers({ users, limit }: { users: BlockedUser[]; limit: number }) {
     const t = useTranslate();
+    const time = useAdminTime();
     const { status } = usePage<{ status?: string | null }>().props;
 
     return (
-        <AppLayout>
+        <AdminLayout>
             <Head title={t('Blocked users')} />
 
             <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Blocked users')}</h1>
@@ -33,7 +35,8 @@ export default function BlockedUsers({ users, limit }: { users: BlockedUser[]; l
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate font-semibold">{user.name}</p>
                                     <p className="truncate text-sm text-muted">
-                                        {user.email} · {t(':count times not shown up', { count: user.no_shows })}
+                                        {user.email} · {t(':count times not shown up', { count: user.no_shows })} ·{' '}
+                                        {t('Blocked on :date', { date: time.dateTime(user.blocked_at) })}
                                     </p>
                                 </div>
 
@@ -51,6 +54,6 @@ export default function BlockedUsers({ users, limit }: { users: BlockedUser[]; l
                     </ul>
                 )}
             </Sheet>
-        </AppLayout>
+        </AdminLayout>
     );
 }

@@ -750,3 +750,33 @@ func TestConcurrentCommunityReviewsSaveOnlyOne(t *testing.T) {
 	}
 	client.AssertDatabaseCount("reviews", 1)
 }
+
+func TestDecidingAReportRecordsTheAdmin(t *testing.T) {
+	client := tests.New(t)
+	vendor := availableVendor(t, client)
+	owner := vendorOwner(t, client, vendor)
+	boss := admin(client)
+	_, abusive := reviewed(t, client, vendor, client.Create(factories.User), slotA, "1", "Awful")
+	_, fine := reviewed(t, client, vendor, client.Create(factories.User), slotB, "3", "Average")
+	for _, review := range []models.Review{abusive, fine} {
+		client.ActingAs(&owner).Post(fmt.Sprintf("/vendor/reviews/%d/report", review.ID), url.Values{"reason": {"abusive"}})
+	}
+	reports, err := model.Query[models.ReviewReport]().OrderBy("id").Get(client.Context())
+	if err != nil || len(reports) != 2 {
+		t.Fatalf("reports = %v, %v", reports, err)
+	}
+
+	hidden := "Insults the owner and says nothing about the service"
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[0].ID), url.Values{"decision": {"hide"}, "reason": {hidden}})
+	client.AssertDatabaseHas("review_reports", db.Values{"id": reports[0].ID, "handled_by": boss.ID})
+	client.AssertDatabaseHas("reviews", db.Values{"id": abusive.ID, "hidden_by": boss.ID, "hidden_reason": hidden})
+	hiddenReview, err := model.Find[models.Review](client.Context(), abusive.ID)
+	if err != nil || hiddenReview.HiddenAt == nil {
+		t.Fatalf("hidden_at not set: %v, %v", hiddenReview.HiddenAt, err)
+	}
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "review.hidden", "actor_id": boss.ID, "subject_type": "review", "subject_id": abusive.ID, "reason": hidden})
+
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[1].ID), url.Values{"decision": {"keep"}})
+	client.AssertDatabaseHas("review_reports", db.Values{"id": reports[1].ID, "handled_by": boss.ID})
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "review_report.dismissed", "actor_id": boss.ID, "subject_id": reports[1].ID})
+}

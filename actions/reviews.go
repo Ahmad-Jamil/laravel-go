@@ -325,31 +325,49 @@ func ReportReview(ctx context.Context, user models.User, review models.Review, r
 }
 
 // DecideReport settles a report: the review is hidden with a reason, which is kept, or kept as it is. A hidden
-// review no longer counts. Either way the decision is logged.
-func DecideReport(ctx context.Context, report *models.ReviewReport, review *models.Review, hide bool, reason string, adminID int64) error {
+// review no longer counts. Either way the admin who decided is recorded and the decision is audited.
+func DecideReport(ctx context.Context, report *models.ReviewReport, review *models.Review, hide bool, reason string, by models.AdminActor) error {
 	now := date.Now(ctx)
 
-	err := db.Transaction(ctx, func(ctx context.Context) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		entry := models.AuditEntry{Action: "review_report.dismissed", SubjectType: "review_report", SubjectID: &report.ID}
+		if reason != "" {
+			entry.Reason = &reason
+		}
+
+		vendor, err := model.Find[models.Vendor](ctx, review.VendorID)
+		if err != nil {
+			return err
+		}
+		entry.CountryID = &vendor.CountryID
+
 		status := models.ReportDismissed
 		if hide {
 			status = models.ReportHiddenByAdmin
-			if err := model.Update(ctx, review, db.Values{"status": models.ReviewHidden, "hidden_reason": reason}); err != nil {
+			err := model.Update(ctx, review, db.Values{
+				"status":        models.ReviewHidden,
+				"hidden_reason": reason,
+				"hidden_at":     now,
+				"hidden_by":     by.AdminID,
+			})
+			if err != nil {
 				return err
 			}
 			if err := models.RefreshRating(ctx, review.VendorID); err != nil {
 				return err
 			}
+
+			entry.Action, entry.SubjectType, entry.SubjectID = "review.hidden", "review", &review.ID
+			entry.Changes = map[string]any{"report_id": report.ID}
 		}
 
-		return model.Update(ctx, report, db.Values{"status": status, "handled_at": now})
+		err = model.Update(ctx, report, db.Values{"status": status, "handled_at": now, "handled_by": by.AdminID})
+		if err != nil {
+			return err
+		}
+
+		return by.Audit(ctx, entry)
 	})
-	if err != nil {
-		return err
-	}
-
-	slog.InfoContext(ctx, "review report decided", "report", report.ID, "review", review.ID, "hidden", hide, "reason", reason, "admin", adminID)
-
-	return nil
 }
 
 // SendReviewReminders raises ReviewReminderDue, once, for each completed appointment of a customer who has not

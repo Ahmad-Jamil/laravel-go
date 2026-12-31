@@ -15,10 +15,11 @@ import (
 
 	"app/actions"
 	"app/handlers/admin"
+	"app/handlers/admin/home"
 	"app/models"
 )
 
-// CodeForm is the second step of the admin login: a TOTP code or a recovery code.
+// CodeForm is the second step of the admin login: the code emailed after the password step.
 type CodeForm struct {
 	Code string `json:"code"`
 }
@@ -37,14 +38,14 @@ func Create(r *web.Request) *web.Response {
 		return web.RedirectRoute("admin.login")
 	}
 
-	return inertia.Render("admin/auth/Code", inertia.Props{})
+	return inertia.Render("admin/auth/Code", inertia.Props{"minutes": int(actions.AdminCodeWindow.Minutes())})
 }
 
 // POST /admin/login/code
 func Store(r *web.Request) *web.Response {
 	id, ok := admin.PendingLogin(r)
 	if !ok {
-		return restart(r)
+		return Restart(r)
 	}
 
 	form, err := r.Validate[CodeForm]()
@@ -54,7 +55,7 @@ func Store(r *web.Request) *web.Response {
 
 	pending, err := model.Query[models.Admin]().Find(r, id)
 	if db.IsNotFound(err) {
-		return restart(r)
+		return Restart(r)
 	}
 	if err != nil {
 		return web.Fail(err)
@@ -78,7 +79,7 @@ func Store(r *web.Request) *web.Response {
 			With("status", lang.Get(r, locked.Error(), "minutes", locked.Minutes(date.Now(r))))
 	}
 	if errors.Is(err, actions.ErrAdminCredentials) {
-		return restart(r)
+		return Restart(r)
 	}
 	if err != nil {
 		return web.Fail(err)
@@ -95,13 +96,22 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	if !strings.HasPrefix(intended, "/admin/") {
-		return web.RedirectRoute("admin.overview.index")
+		permissions, err := models.LoadPermissions(r, pending.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if route := home.Route(permissions); route != "" {
+			return web.RedirectRoute(route)
+		}
+
+		return web.RedirectRoute("admin.home")
 	}
 
 	return web.Redirect(intended)
 }
 
-func restart(r *web.Request) *web.Response {
+// Restart sends the browser back to the password step.
+func Restart(r *web.Request) *web.Response {
 	admin.ForgetPendingLogin(r)
 
 	return web.RedirectRoute("admin.login")

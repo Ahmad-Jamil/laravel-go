@@ -8,6 +8,8 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
+	"app/handlers/admin"
 	"app/models"
 )
 
@@ -50,7 +52,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Create(r, &models.Category{Name: form.Name}); err != nil {
+	if _, err := actions.CreateCategory(r, form.Name, admin.Actor(r)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -69,7 +71,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Update(r, &category, map[string]any{"name": form.Name}); err != nil {
+	if err := actions.RenameCategory(r, &category, form.Name, admin.Actor(r)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -91,7 +93,7 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Invalid("category", lang.Get(r, "Vendors still use this category."))
 	}
 
-	if err := model.Delete(r, &category); err != nil {
+	if err := actions.DeleteCategory(r, &category, admin.Actor(r)); err != nil {
 		return web.Fail(err)
 	}
 

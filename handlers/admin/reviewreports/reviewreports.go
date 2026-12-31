@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/admin"
 	"app/models"
 )
 
@@ -102,7 +103,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.DecideReport(r, &report, &review, form.Decision == Hide, form.Reason, r.User[models.Admin]().ID)
+	err = actions.DecideReport(r, &report, &review, form.Decision == Hide, form.Reason, admin.Actor(r))
 	if err != nil {
 		return web.Fail(err)
 	}

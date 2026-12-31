@@ -91,6 +91,10 @@ type Vendor struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 	// DeletedAt is set when the owner deleted their account. The row stays, with its contact details masked.
 	DeletedAt *time.Time `json:"-"`
+	// DisabledAt, DisabledBy and DisabledReason say when, by which admin and why the platform disabled the vendor.
+	DisabledAt     *time.Time `json:"-"`
+	DisabledBy     *int64     `json:"-"`
+	DisabledReason *string    `json:"-"`
 
 	Category  *Category       `json:"category,omitzero" model:"belongs_to"`
 	Country   *Country        `json:"country,omitzero" model:"belongs_to"`

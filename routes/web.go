@@ -13,16 +13,28 @@ import (
 	"app/handlers/account"
 	exportdata "app/handlers/account/export"
 	"app/handlers/admin"
+	adminaccount "app/handlers/admin/account"
+	accountpassword "app/handlers/admin/account/password"
+	accountsessions "app/handlers/admin/account/sessions"
+	"app/handlers/admin/admins"
+	"app/handlers/admin/admins/deactivation"
+	adminsinvitation "app/handlers/admin/admins/invitation"
+	adminsessions "app/handlers/admin/admins/sessions"
 	"app/handlers/admin/blockedusers"
 	"app/handlers/admin/categories"
+	"app/handlers/admin/confirmationcode"
+	"app/handlers/admin/countries"
 	"app/handlers/admin/disabledvendors"
+	adminhome "app/handlers/admin/home"
 	"app/handlers/admin/invitation"
 	"app/handlers/admin/overview"
+	"app/handlers/admin/passwordreset"
 	"app/handlers/admin/platformvendors"
-	"app/handlers/admin/recoverycodes"
 	"app/handlers/admin/reviewreports"
+	"app/handlers/admin/roles"
 	"app/handlers/admin/session"
 	"app/handlers/admin/session/challenge"
+	"app/handlers/admin/session/challenge/resend"
 	"app/handlers/appointments"
 	"app/handlers/appointments/approval"
 	"app/handlers/appointments/confirmation"
@@ -65,6 +77,7 @@ import (
 	"app/handlers/vendors/verification"
 	"app/handlers/vendorslots"
 	"app/handlers/waitlist"
+	"app/models"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -222,7 +235,15 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Put("/admin/invitations/{token}", invitation.Update).Name("admin.invitation.update").Middleware(
 			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-invitation"},
 		)
-		route.Get("/admin/recovery-codes", recoverycodes.Show).Name("admin.recovery-codes.show")
+
+		route.Get("/admin/forgot-password", passwordreset.Create).Name("admin.password.request")
+		route.Post("/admin/forgot-password", passwordreset.Store).Name("admin.password.email").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-forgot-password"},
+		)
+		route.Get("/admin/reset-password/{token}", passwordreset.Edit).Name("admin.password.reset")
+		route.Put("/admin/reset-password/{token}", passwordreset.Update).Name("admin.password.update").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-reset-password"},
+		)
 
 		route.Get("/admin/login", session.Create).Name("admin.login")
 		route.Post("/admin/login", session.Store).Middleware(
@@ -232,33 +253,62 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/login/code", challenge.Store).Middleware(
 			middleware.Throttle{Limit: rate.PerMinute(20), Bucket: "admin-login-code"},
 		)
+		route.Post("/admin/login/code/resend", resend.Store).Name("admin.login.code.resend").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-login-code-resend"},
+		)
 	})
 
 	// Routes for a logged-in admin
-	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current)).Group(func(route *routing.Router) {
-		route.Get("/admin", func(r *web.Request) *web.Response {
-			return web.RedirectRoute("admin.overview.index")
-		}).Name("admin.home")
+	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current), web.MiddlewareFunc(admin.Share)).Group(func(route *routing.Router) {
+		route.Get("/admin", adminhome.Show).Name("admin.home")
 		route.Post("/admin/logout", session.Destroy).Name("admin.logout")
+
+		route.Get("/admin/account", adminaccount.Show).Name("admin.account.show")
+		route.Put("/admin/account/password", accountpassword.Update).Name("admin.account.password.update")
+		route.Delete("/admin/account/sessions", accountsessions.Destroy).Name("admin.account.sessions.destroy")
+		route.Post("/admin/confirmation-code", confirmationcode.Store).Name("admin.confirmation-code.store").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-confirmation-code"},
+		)
 	})
 
 	// Platform admin routes
-	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current)).Group(func(route *routing.Router) {
-		route.Get("/admin/overview", overview.Index).Name("admin.overview.index")
-		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index")
-		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store")
-		route.Delete("/admin/vendors/{vendor}/disabled", disabledvendors.Destroy).Name("admin.vendors.disabled.destroy")
+	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current), web.MiddlewareFunc(admin.Share)).Group(func(route *routing.Router) {
+		route.Get("/admin/overview", overview.Index).Name("admin.overview.index").Middleware(admin.Require(models.AnalyticsView))
+		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index").Middleware(admin.Require(models.VendorsView))
+		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store").Middleware(admin.Require(models.VendorsDisable))
+		route.Delete("/admin/vendors/{vendor}/disabled", disabledvendors.Destroy).Name("admin.vendors.disabled.destroy").Middleware(admin.Require(models.VendorsEnable))
 
-		route.Get("/admin/blocked-users", blockedusers.Index).Name("admin.blocked-users.index")
-		route.Delete("/admin/blocked-users/{user}", blockedusers.Destroy).Name("admin.blocked-users.destroy")
+		route.Get("/admin/blocked-users", blockedusers.Index).Name("admin.blocked-users.index").Middleware(admin.Require(models.UsersView))
+		route.Delete("/admin/blocked-users/{user}", blockedusers.Destroy).Name("admin.blocked-users.destroy").Middleware(admin.Require(models.UsersUnblock))
 
-		route.Get("/admin/review-reports", reviewreports.Index).Name("admin.review-reports.index")
-		route.Put("/admin/review-reports/{id}", reviewreports.Update).Name("admin.review-reports.update")
+		route.Get("/admin/review-reports", reviewreports.Index).Name("admin.review-reports.index").Middleware(admin.Require(models.ReviewsView))
+		route.Put("/admin/review-reports/{id}", reviewreports.Update).Name("admin.review-reports.update").Middleware(admin.Require(models.ReviewsModerate))
 
-		route.Get("/admin/categories", categories.Index).Name("admin.categories.index")
-		route.Post("/admin/categories", categories.Store).Name("admin.categories.store")
-		route.Put("/admin/categories/{category}", categories.Update).Name("admin.categories.update")
-		route.Delete("/admin/categories/{category}", categories.Destroy).Name("admin.categories.destroy")
+		route.Get("/admin/categories", categories.Index).Name("admin.categories.index").Middleware(admin.Require(models.CategoriesView))
+		route.Post("/admin/categories", categories.Store).Name("admin.categories.store").Middleware(admin.Require(models.CategoriesManage))
+		route.Put("/admin/categories/{category}", categories.Update).Name("admin.categories.update").Middleware(admin.Require(models.CategoriesManage))
+		route.Delete("/admin/categories/{category}", categories.Destroy).Name("admin.categories.destroy").Middleware(admin.Require(models.CategoriesManage))
+
+		route.Get("/admin/countries", countries.Index).Name("admin.countries.index").Middleware(admin.Require(models.CountriesManage))
+		route.Put("/admin/countries/{country}", countries.Update).Name("admin.countries.update").Middleware(admin.Require(models.CountriesManage))
+
+		route.Get("/admin/roles", roles.Index).Name("admin.roles.index").Middleware(admin.Require(models.RolesView))
+		route.Get("/admin/roles/create", roles.Create).Name("admin.roles.create").Middleware(admin.Require(models.RolesManage))
+		route.Post("/admin/roles", roles.Store).Name("admin.roles.store").Middleware(admin.Require(models.RolesManage))
+		route.Get("/admin/roles/{role}/edit", roles.Edit).Name("admin.roles.edit").Middleware(admin.Require(models.RolesView))
+		route.Put("/admin/roles/{role}", roles.Update).Name("admin.roles.update").Middleware(admin.Require(models.RolesManage))
+		route.Delete("/admin/roles/{role}", roles.Destroy).Name("admin.roles.destroy").Middleware(admin.Require(models.RolesManage))
+
+		route.Get("/admin/admins", admins.Index).Name("admin.admins.index").Middleware(admin.Require(models.AdminsView))
+		route.Get("/admin/admins/create", admins.Create).Name("admin.admins.create").Middleware(admin.Require(models.AdminsInvite))
+		route.Post("/admin/admins", admins.Store).Name("admin.admins.store").Middleware(admin.Require(models.AdminsInvite))
+		route.Get("/admin/admins/{admin}", admins.Show).Name("admin.admins.show").Middleware(admin.Require(models.AdminsView))
+		route.Get("/admin/admins/{admin}/edit", admins.Edit).Name("admin.admins.edit").Middleware(admin.Require(models.AdminsEdit), web.MiddlewareFunc(admin.NotSelf))
+		route.Put("/admin/admins/{admin}", admins.Update).Name("admin.admins.update").Middleware(admin.Require(models.AdminsEdit), web.MiddlewareFunc(admin.NotSelf))
+		route.Post("/admin/admins/{admin}/invitation", adminsinvitation.Store).Name("admin.admins.invitation.store").Middleware(admin.Require(models.AdminsInvite), web.MiddlewareFunc(admin.NotSelf))
+		route.Post("/admin/admins/{admin}/deactivation", deactivation.Store).Name("admin.admins.deactivation.store").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
+		route.Delete("/admin/admins/{admin}/deactivation", deactivation.Destroy).Name("admin.admins.deactivation.destroy").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
+		route.Delete("/admin/admins/{admin}/sessions", adminsessions.Destroy).Name("admin.admins.sessions.destroy").Middleware(admin.Require(models.AdminsDeactivate), web.MiddlewareFunc(admin.NotSelf))
 	})
 
 	// Guest-only password reset routes
