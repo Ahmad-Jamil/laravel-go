@@ -55,12 +55,12 @@ func StoreLogin(r *web.Request) *web.Response {
 
 	user := r.User[models.User]()
 
-	if user.BlockedAt != nil {
+	if refusal := user.LoginRefusal(); refusal != "" {
 		if err := laravelauth.Logout(r); err != nil {
 			return web.Fail(err)
 		}
 
-		return web.Invalid("email", lang.Get(r, models.BlockedMessage))
+		return web.Invalid("email", lang.Get(r, refusal))
 	}
 
 	recordLogin(r, user.ID)

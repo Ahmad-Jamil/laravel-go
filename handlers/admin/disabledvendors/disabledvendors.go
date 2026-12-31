@@ -28,7 +28,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("admin.vendors.index").With("status", lang.Get(r, "Vendor disabled."))
+	return web.RedirectRoute("admin.vendors.show", "vendor", vendor.ID).With("status", lang.Get(r, "Vendor disabled."))
 }
 
 // DELETE /admin/vendors/{vendor}/disabled
@@ -49,5 +49,5 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("admin.vendors.index").With("status", lang.Get(r, "Vendor enabled."))
+	return web.RedirectRoute("admin.vendors.show", "vendor", vendor.ID).With("status", lang.Get(r, "Vendor enabled."))
 }

@@ -27,14 +27,27 @@ import (
 	"app/handlers/admin/disabledvendors"
 	adminhome "app/handlers/admin/home"
 	"app/handlers/admin/invitation"
+	"app/handlers/admin/notes"
 	"app/handlers/admin/overview"
 	"app/handlers/admin/passwordreset"
 	"app/handlers/admin/platformvendors"
+	vendorappointmentsadmin "app/handlers/admin/platformvendors/appointments"
+	vendorremindersbulk "app/handlers/admin/platformvendors/reminders"
+	"app/handlers/admin/platformvendors/vendorreminders"
 	"app/handlers/admin/reviewreports"
 	"app/handlers/admin/roles"
+	"app/handlers/admin/search"
 	"app/handlers/admin/session"
 	"app/handlers/admin/session/challenge"
 	"app/handlers/admin/session/challenge/resend"
+	adminusers "app/handlers/admin/users"
+	userappointments "app/handlers/admin/users/appointments"
+	"app/handlers/admin/users/blocking"
+	userpasswordreset "app/handlers/admin/users/passwordreset"
+	"app/handlers/admin/users/reminders"
+	usersessions "app/handlers/admin/users/sessions"
+	"app/handlers/admin/users/suspension"
+	"app/handlers/admin/users/userreminders"
 	"app/handlers/appointments"
 	"app/handlers/appointments/approval"
 	"app/handlers/appointments/confirmation"
@@ -275,11 +288,41 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(web.MiddlewareFunc(admin.Headers), laravelauth.Via(admin.Current), web.MiddlewareFunc(admin.Share)).Group(func(route *routing.Router) {
 		route.Get("/admin/overview", overview.Index).Name("admin.overview.index").Middleware(admin.Require(models.AnalyticsView))
 		route.Get("/admin/vendors", platformvendors.Index).Name("admin.vendors.index").Middleware(admin.Require(models.VendorsView))
+		route.Get("/admin/vendors/{vendor}", platformvendors.Show).Name("admin.vendors.show").Middleware(admin.Require(models.VendorsView))
+		route.Post("/admin/vendors/reminders", vendorremindersbulk.Store).Name("admin.vendors.reminders.store").Middleware(
+			admin.Require(models.VendorsSendReminder), middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-vendor-reminders"},
+		)
+		route.Post("/admin/vendors/{vendor}/reminders", vendorreminders.Store).Name("admin.vendors.reminder.store").Middleware(
+			admin.Require(models.VendorsSendReminder), middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-vendor-reminders"},
+		)
+		route.Get("/admin/vendors/{vendor}/appointments", vendorappointmentsadmin.Index).Name("admin.vendors.appointments.index").Middleware(admin.Require(models.AppointmentsView))
+		route.Get("/admin/vendors/{vendor}/appointments/{appointment}", vendorappointmentsadmin.Show).Name("admin.vendors.appointments.show").Middleware(admin.Require(models.AppointmentsView))
+		route.Post("/admin/vendors/{vendor}/notes", notes.Store).Name("admin.vendors.notes.store").Middleware(admin.Require(models.NotesWrite))
 		route.Post("/admin/vendors/{vendor}/disabled", disabledvendors.Store).Name("admin.vendors.disabled.store").Middleware(admin.Require(models.VendorsDisable))
 		route.Delete("/admin/vendors/{vendor}/disabled", disabledvendors.Destroy).Name("admin.vendors.disabled.destroy").Middleware(admin.Require(models.VendorsEnable))
 
+		route.Get("/admin/search", search.Index).Name("admin.search.index").Middleware(
+			admin.Require(models.UsersView, models.VendorsView, models.AppointmentsView),
+		)
+		route.Get("/admin/users", adminusers.Index).Name("admin.users.index").Middleware(admin.Require(models.UsersView))
+		route.Get("/admin/users/{user}", adminusers.Show).Name("admin.users.show").Middleware(admin.Require(models.UsersView))
+		route.Post("/admin/users/reminders", reminders.Store).Name("admin.users.reminders.store").Middleware(
+			admin.Require(models.UsersSendReminder), middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-user-reminders"},
+		)
+		route.Post("/admin/users/{user}/reminders", userreminders.Store).Name("admin.users.reminder.store").Middleware(
+			admin.Require(models.UsersSendReminder), middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-user-reminders"},
+		)
+		route.Get("/admin/users/{user}/appointments", userappointments.Index).Name("admin.users.appointments.index").Middleware(admin.Require(models.AppointmentsView))
+		route.Get("/admin/users/{user}/appointments/{appointment}", userappointments.Show).Name("admin.users.appointments.show").Middleware(admin.Require(models.AppointmentsView))
+		route.Delete("/admin/users/{user}/block", blocking.Destroy).Name("admin.users.block.destroy").Middleware(admin.Require(models.UsersUnblock))
+		route.Post("/admin/users/{user}/suspension", suspension.Store).Name("admin.users.suspension.store").Middleware(admin.Require(models.UsersSuspend))
+		route.Delete("/admin/users/{user}/suspension", suspension.Destroy).Name("admin.users.suspension.destroy").Middleware(admin.Require(models.UsersSuspend))
+		route.Post("/admin/users/{user}/password-reset", userpasswordreset.Store).Name("admin.users.password-reset.store").Middleware(
+			admin.Require(models.UsersSendPasswordReset), middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-user-password-reset"},
+		)
+		route.Post("/admin/users/{user}/notes", notes.Store).Name("admin.users.notes.store").Middleware(admin.Require(models.NotesWrite))
+		route.Delete("/admin/users/{user}/sessions", usersessions.Destroy).Name("admin.users.sessions.destroy").Middleware(admin.Require(models.UsersLogoutEverywhere))
 		route.Get("/admin/blocked-users", blockedusers.Index).Name("admin.blocked-users.index").Middleware(admin.Require(models.UsersView))
-		route.Delete("/admin/blocked-users/{user}", blockedusers.Destroy).Name("admin.blocked-users.destroy").Middleware(admin.Require(models.UsersUnblock))
 
 		route.Get("/admin/review-reports", reviewreports.Index).Name("admin.review-reports.index").Middleware(admin.Require(models.ReviewsView))
 		route.Put("/admin/review-reports/{id}", reviewreports.Update).Name("admin.review-reports.update").Middleware(admin.Require(models.ReviewsModerate))

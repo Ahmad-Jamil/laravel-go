@@ -10,48 +10,17 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/lang"
-	"go.laravel.com/mail"
 	"go.laravel.com/model"
-	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
-	"app/mails"
+	"app/actions"
 	"app/models"
 )
-
-const linkLifetime = time.Hour
 
 // Send queues the business email verification link. It does nothing for a
 // vendor whose email is already verified.
 func Send(r *web.Request, vendor *models.Vendor) error {
-	if vendor.HasVerifiedEmail() {
-		return nil
-	}
-
-	link, err := urls.TemporarySignedRoute(r, "vendor.verify", linkLifetime,
-		"id", strconv.FormatInt(vendor.ID, 10), "hash", emailHash(vendor.Email))
-	if err != nil {
-		return err
-	}
-
-	return mail.To(vendor).Queue(r, mails.VendorVerification{
-		Subject:  lang.Get(r, "Confirm the business email for :name", "name", vendor.Name),
-		Heading:  lang.Get(r, "One step to open your bookings"),
-		Greeting: lang.Get(r, "Hello :name,", "name", vendor.Name),
-		Intro: lang.Get(r, "Thank you for registering :name. Confirm that this is your business email and your vendor account becomes active.",
-			"name", vendor.Name),
-		Button:    lang.Get(r, "Confirm business email"),
-		URL:       link,
-		NextTitle: lang.Get(r, "Once it is confirmed, you can:"),
-		Next: []string{
-			lang.Get(r, "Set your working hours, days off and services."),
-			lang.Get(r, "Let customers find you and book online, at any time."),
-			lang.Get(r, "Book customers who phone, and send them reminders."),
-		},
-		Expiry: lang.Get(r, "The link works for :minutes minutes. If you did not register a vendor, you can ignore this email.",
-			"minutes", int(linkLifetime.Minutes())),
-		Fallback: lang.Get(r, "If the button does not work, copy this address into your browser:"),
-	})
+	return actions.SendVendorVerification(r, vendor)
 }
 
 // POST /vendor/verification-notification

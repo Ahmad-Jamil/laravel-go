@@ -67,14 +67,16 @@ func TestTheAdminAreaIsHiddenFromEveryoneButAdmins(t *testing.T) {
 	client.AssertDatabaseMissing("categories", db.Values{"name": "Roofing"})
 }
 
-func TestAdminsSeeEveryVendor(t *testing.T) {
+func TestAdminsSeeEveryVendorOfACountry(t *testing.T) {
 	client := tests.New(t)
 	boss := admin(client)
-	vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusActive)
-	vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusPending)
-	vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusDisabled)
+	country := client.Create(factories.Country)
+	supportAllCountries(t, client)
+	directoryVendor(t, client, country.ID, models.VendorStatusActive, nil)
+	directoryVendor(t, client, country.ID, models.VendorStatusPending, nil)
+	directoryVendor(t, client, country.ID, models.VendorStatusDisabled, nil)
 
-	actingAdmin(client, &boss).Get("/admin/vendors").
+	actingAdmin(client, &boss).Get(vendorsURL(country.ID, nil)).
 		AssertOK().
 		AssertPropCount("vendors.data", 3)
 }
@@ -87,7 +89,7 @@ func TestAdminsCanDisableAVendor(t *testing.T) {
 		vendor := vendorWithStatus(t, client, client.Create(factories.User), status)
 
 		actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss)).
-			AssertRedirect("/admin/vendors")
+			AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 		client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "disabled"})
 	}
@@ -104,7 +106,7 @@ func TestAdminsCanEnableAVendorAgain(t *testing.T) {
 	}
 
 	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", verified.ID)).
-		AssertRedirect("/admin/vendors")
+		AssertRedirect(fmt.Sprintf("/admin/vendors/%d", verified.ID))
 	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", unverified.ID))
 
 	// Enabling restores what the owner's email verification allows; it never skips verification.
@@ -188,7 +190,7 @@ func TestDisablingAVendorCancelsItsUpcomingAppointmentsAndTellsCustomers(t *test
 	emails := mailtest.New(client)
 
 	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss)).
-		AssertRedirect("/admin/vendors")
+		AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 	for _, appointment := range []models.Appointment{request, booked} {
 		client.AssertDatabaseHas("appointments", db.Values{"id": appointment.ID, "status": "cancelled", "cancelled_by": "vendor"})
@@ -243,7 +245,7 @@ func TestDisablingAVendorRecordsWhoAndWhy(t *testing.T) {
 	vendor := vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusActive)
 	path := fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID)
 
-	actingAdmin(client, &boss).Post(path, confirmation(t, client, boss)).AssertRedirect("/admin/vendors")
+	actingAdmin(client, &boss).Post(path, confirmation(t, client, boss)).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 	client.AssertDatabaseHas("vendors", db.Values{
 		"id": vendor.ID, "status": "disabled", "disabled_by": boss.ID, "disabled_reason": fraudReason,
@@ -252,10 +254,11 @@ func TestDisablingAVendorRecordsWhoAndWhy(t *testing.T) {
 		"action": "vendor.disabled", "actor_type": "admin", "actor_id": boss.ID,
 		"subject_type": "vendor", "subject_id": vendor.ID, "country_id": vendor.CountryID, "reason": fraudReason,
 	})
-	actingAdmin(client, &boss).Get("/admin/vendors").AssertProp("vendors.data.0.disabled_by", boss.Name).
+	supportAllCountries(t, client)
+	actingAdmin(client, &boss).Get(vendorsURL(vendor.CountryID, nil)).AssertProp("vendors.data.0.disabled_by", boss.Name).
 		AssertProp("vendors.data.0.disabled_reason", fraudReason)
 
-	actingAdmin(client, &boss).DeleteJSON(path).AssertRedirect("/admin/vendors")
+	actingAdmin(client, &boss).DeleteJSON(path).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 	row, err := model.Find[models.Vendor](client.Context(), vendor.ID)
 	if err != nil {
@@ -284,7 +287,7 @@ func TestUnblockingAndCategoryChangesAreAudited(t *testing.T) {
 	blocked := client.Create(factories.User, func(u *models.User) { u.BlockedAt = new(client.Now()) })
 	existing := client.Create(factories.Category)
 
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/blocked-users/%d", blocked.ID)).AssertRedirect("/admin/blocked-users")
+	actingAdmin(client, &boss).DeleteJSON(blockPath(blocked.ID)).AssertRedirect(userPage(blocked.ID))
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "user.unblocked", "actor_id": boss.ID, "subject_type": "user", "subject_id": blocked.ID})
 
 	actingAdmin(client, &boss).Post("/admin/categories", url.Values{"name": {"Roofing"}})

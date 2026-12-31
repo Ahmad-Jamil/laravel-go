@@ -1,70 +1,108 @@
 package platformvendors
 
 import (
-	"time"
+	"errors"
 
 	"go.laravel.com/inertia"
+	"go.laravel.com/lang"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/handlers/admin"
 	"app/models"
 )
 
-// Item is one vendor in the list, with who disabled it and why.
-type Item struct {
-	ID             int64            `json:"id"`
-	Name           string           `json:"name"`
-	Email          string           `json:"email"`
-	Status         string           `json:"status"`
-	Category       *models.Category `json:"category,omitzero"`
-	DisabledAt     *time.Time       `json:"disabled_at"`
-	DisabledBy     *string          `json:"disabled_by"`
-	DisabledReason *string          `json:"disabled_reason"`
+const perPage = 25
+
+// Statuses are the vendor statuses an admin can filter by, with the names the page shows.
+func statuses(r *web.Request) []map[string]string {
+	return []map[string]string{
+		{"value": models.VendorStatusActive, "label": lang.Get(r, "Active")},
+		{"value": models.VendorStatusPending, "label": lang.Get(r, "Pending")},
+		{"value": models.VendorStatusDisabled, "label": lang.Get(r, "Disabled")},
+	}
 }
 
 // GET /admin/vendors
+//
+// One country's vendors, narrowed by the filters. Without a supported country the page renders only the
+// picker and the problem, never every vendor.
 func Index(r *web.Request) *web.Response {
-	vendors, err := model.Query[models.Vendor]().
-		WhereNull("deleted_at").
-		With("category").
-		OrderBy("name").
-		OrderBy("id").
-		Paginate(r, r.Page(20))
+	filter, err := r.Query[models.VendorFilter]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	var ids []int64
-	for _, vendor := range vendors.Items() {
-		if vendor.DisabledBy != nil {
-			ids = append(ids, *vendor.DisabledBy)
-		}
+	countries, err := models.SupportedCountries(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	if err != nil {
+		return web.Fail(err)
 	}
 
-	names := map[int64]string{}
-	if len(ids) > 0 {
-		admins, err := model.Query[models.Admin]().WhereIn("id", ids).Get(r)
+	problems := map[string]string{}
+
+	var vendors any = []models.VendorRow{}
+	if err := filter.Validate(r); err != nil {
+		var problem models.FilterProblem
+		if !errors.As(err, &problem) {
+			return web.Fail(err)
+		}
+		for field, messages := range problem.Errors.All() {
+			problems[field] = messages[0]
+		}
+	} else {
+		paginator, err := models.SearchVendors(r, filter, admin.Zone(r), r.Page(perPage))
 		if err != nil {
 			return web.Fail(err)
 		}
-		for _, admin := range admins {
-			names[admin.ID] = admin.Name
+		vendors = paginator.WithQueryString()
+	}
+
+	return inertia.Render("admin/vendors/Index", inertia.Props{
+		"vendors":    vendors,
+		"filters":    filter,
+		"countries":  countries,
+		"categories": categories,
+		"statuses":   statuses(r),
+		"zone":       admin.Zone(r).String(),
+		"errors":     problems,
+	})
+}
+
+// GET /admin/vendors/{vendor}
+//
+// One vendor's data and its owner. An admin who may view contact details sees them in full, and each such page
+// load is audited. The country in the list is a filter, not a permission, so the page opens for any vendor. The
+// page names the vendor "vendor": "admin" is the logged-in admin shared by the layout.
+func Show(r *web.Request) *web.Response {
+	vendor, err := model.FromRoute[models.Vendor](r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	reveal := r.User[models.Admin]().Permissions.Has(models.UsersViewContact) && vendor.DeletedAt == nil
+
+	detail, err := models.LoadVendorDetail(r, vendor.ID, reveal)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if detail.Revealed {
+		err := admin.Actor(r).Audit(r, models.AuditEntry{
+			Action: "vendor.contact_viewed", SubjectType: "vendor", SubjectID: &vendor.ID, CountryID: &vendor.CountryID,
+		})
+		if err != nil {
+			return web.Fail(err)
 		}
 	}
 
-	items := vendors.Map(func(vendor models.Vendor) Item {
-		item := Item{
-			ID: vendor.ID, Name: vendor.Name, Email: vendor.Email, Status: vendor.Status, Category: vendor.Category,
-			DisabledAt: vendor.DisabledAt, DisabledReason: vendor.DisabledReason,
-		}
-		if vendor.DisabledBy != nil {
-			if name, ok := names[*vendor.DisabledBy]; ok {
-				item.DisabledBy = &name
-			}
-		}
+	detail.Notes, err = models.StaffNotesFor(r, models.NoteOnVendor, vendor.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
 
-		return item
-	})
-
-	return inertia.Render("admin/Vendors", inertia.Props{"vendors": items})
+	return inertia.Render("admin/vendors/Show", inertia.Props{"vendor": detail})
 }

@@ -130,10 +130,28 @@ func TestEveryAdminRouteNeedsItsPermission(t *testing.T) {
 	}{
 		{"GET", "/admin/overview", models.AnalyticsView},
 		{"GET", "/admin/vendors", models.VendorsView},
+		{"GET", fmt.Sprintf("/admin/vendors/%d", vendor.ID), models.VendorsView},
+		{"GET", fmt.Sprintf("/admin/vendors/%d/appointments", vendor.ID), models.AppointmentsView},
+		{"POST", "/admin/vendors/reminders", models.VendorsSendReminder},
+		{"POST", fmt.Sprintf("/admin/vendors/%d/reminders", vendor.ID), models.VendorsSendReminder},
 		{"POST", fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), models.VendorsDisable},
 		{"DELETE", fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), models.VendorsEnable},
+		{"GET", "/admin/users", models.UsersView},
+		{"GET", fmt.Sprintf("/admin/users/%d", blocked.ID), models.UsersView},
+		{"GET", fmt.Sprintf("/admin/users/%d/appointments", blocked.ID), models.AppointmentsView},
+		{"POST", "/admin/users/reminders", models.UsersSendReminder},
+		{"POST", fmt.Sprintf("/admin/users/%d/reminders", blocked.ID), models.UsersSendReminder},
 		{"GET", "/admin/blocked-users", models.UsersView},
-		{"DELETE", fmt.Sprintf("/admin/blocked-users/%d", blocked.ID), models.UsersUnblock},
+		{"DELETE", blockPath(blocked.ID), models.UsersUnblock},
+		{"POST", suspensionPath(blocked.ID), models.UsersSuspend},
+		{"DELETE", suspensionPath(blocked.ID), models.UsersSuspend},
+		{"POST", passwordResetPath(blocked.ID), models.UsersSendPasswordReset},
+		{"DELETE", sessionsPath(blocked.ID), models.UsersLogoutEverywhere},
+		{"POST", userNotesPath(blocked.ID), models.NotesWrite},
+		{"POST", vendorNotesPath(vendor.ID), models.NotesWrite},
+		{"GET", searchPath("abc"), models.UsersView},
+		{"GET", searchPath("abc"), models.VendorsView},
+		{"GET", searchPath("abc"), models.AppointmentsView},
 		{"GET", "/admin/review-reports", models.ReviewsView},
 		{"PUT", "/admin/review-reports/999", models.ReviewsModerate},
 		{"GET", "/admin/categories", models.CategoriesView},
@@ -165,7 +183,8 @@ func TestEveryAdminRouteNeedsItsPermission(t *testing.T) {
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "active"})
 	client.AssertDatabaseHas("categories", db.Values{"id": category.ID, "name": category.Name})
 	client.AssertDatabaseMissing("categories", db.Values{"name": "Roofing"})
-	client.AssertDatabaseHas("users", db.Values{"id": blocked.ID})
+	client.AssertDatabaseHas("users", db.Values{"id": blocked.ID, "suspended_at": nil})
+	client.AssertDatabaseEmpty("staff_notes")
 
 	for _, route := range routes {
 		with := roleAdmin(client, route.permission)

@@ -11,23 +11,31 @@ import (
 type Permission string
 
 const (
-	AnalyticsView    Permission = "analytics.view"
-	UsersView        Permission = "users.view"
-	UsersUnblock     Permission = "users.unblock"
-	VendorsView      Permission = "vendors.view"
-	VendorsEnable    Permission = "vendors.enable"
-	VendorsDisable   Permission = "vendors.disable"
-	ReviewsView      Permission = "reviews.view"
-	ReviewsModerate  Permission = "reviews.moderate"
-	CategoriesView   Permission = "categories.view"
-	CategoriesManage Permission = "categories.manage"
-	CountriesManage  Permission = "countries.manage"
-	AdminsView       Permission = "admins.view"
-	AdminsInvite     Permission = "admins.invite"
-	AdminsEdit       Permission = "admins.edit"
-	AdminsDeactivate Permission = "admins.deactivate"
-	RolesView        Permission = "roles.view"
-	RolesManage      Permission = "roles.manage"
+	AnalyticsView          Permission = "analytics.view"
+	UsersView              Permission = "users.view"
+	UsersUnblock           Permission = "users.unblock"
+	UsersViewContact       Permission = "users.view_contact"
+	UsersSendReminder      Permission = "users.send_reminder"
+	UsersSuspend           Permission = "users.suspend"
+	UsersSendPasswordReset Permission = "users.send_password_reset"
+	UsersLogoutEverywhere  Permission = "users.logout_everywhere"
+	AppointmentsView       Permission = "appointments.view"
+	VendorsView            Permission = "vendors.view"
+	VendorsEnable          Permission = "vendors.enable"
+	VendorsDisable         Permission = "vendors.disable"
+	VendorsSendReminder    Permission = "vendors.send_reminder"
+	ReviewsView            Permission = "reviews.view"
+	ReviewsModerate        Permission = "reviews.moderate"
+	CategoriesView         Permission = "categories.view"
+	CategoriesManage       Permission = "categories.manage"
+	CountriesManage        Permission = "countries.manage"
+	AdminsView             Permission = "admins.view"
+	AdminsInvite           Permission = "admins.invite"
+	AdminsEdit             Permission = "admins.edit"
+	AdminsDeactivate       Permission = "admins.deactivate"
+	RolesView              Permission = "roles.view"
+	RolesManage            Permission = "roles.manage"
+	NotesWrite             Permission = "notes.write"
 )
 
 type PermissionLevel string
@@ -49,14 +57,22 @@ var Permissions = []PermissionInfo{
 	{AnalyticsView, "Analytics", LevelView},
 	{UsersView, "Users", LevelView},
 	{UsersUnblock, "Users", LevelChange},
+	{UsersViewContact, "Users", LevelView},
+	{UsersSendReminder, "Users", LevelChange},
+	{UsersSuspend, "Users", LevelCritical},
+	{UsersSendPasswordReset, "Users", LevelChange},
+	{UsersLogoutEverywhere, "Users", LevelChange},
+	{AppointmentsView, "Appointments", LevelView},
 	{VendorsView, "Vendors", LevelView},
 	{VendorsEnable, "Vendors", LevelChange},
 	{VendorsDisable, "Vendors", LevelCritical},
+	{VendorsSendReminder, "Vendors", LevelChange},
 	{ReviewsView, "Reviews", LevelView},
 	{ReviewsModerate, "Reviews", LevelChange},
 	{CategoriesView, "Content", LevelView},
 	{CategoriesManage, "Content", LevelChange},
 	{CountriesManage, "Content", LevelCritical},
+	{NotesWrite, "Notes", LevelChange},
 	{AdminsView, "Administration", LevelView},
 	{AdminsInvite, "Administration", LevelChange},
 	{AdminsEdit, "Administration", LevelCritical},

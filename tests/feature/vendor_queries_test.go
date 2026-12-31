@@ -89,7 +89,7 @@ func TestAVendorsUpcomingListIsBounded(t *testing.T) {
 	client.ActingAs(&customer).Get("/appointments").AssertOK().AssertProp("booked_by_me.more_upcoming", true)
 }
 
-func TestBlockedUsersShowConfirmedNoShows(t *testing.T) {
+func TestTheUserPageShowsConfirmedNoShows(t *testing.T) {
 	client := tests.New(t)
 	boss := admin(client)
 	vendor := availableVendor(t, client)
@@ -113,7 +113,6 @@ func TestBlockedUsersShowConfirmedNoShows(t *testing.T) {
 		}
 	}
 
-	actingAdmin(client, &boss).Get("/admin/blocked-users").AssertOK().
-		AssertProp("users.0.email", user.Email).
-		AssertProp("users.0.no_shows", float64(3))
+	actingAdmin(client, &boss).Get(userPage(user.ID)).AssertOK().
+		AssertProp("person.no_shows", float64(3))
 }

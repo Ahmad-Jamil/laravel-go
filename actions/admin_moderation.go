@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -9,14 +10,25 @@ import (
 	"app/models"
 )
 
-// UnblockUser lets a blocked customer log in again and audits it.
+// ErrNotBlocked means the user an admin tried to unblock is not blocked.
+var ErrNotBlocked = errors.New("the user is not blocked")
+
+// UnblockUser lets a blocked customer log in again and audits it. It leaves a suspension in place.
 func UnblockUser(ctx context.Context, user *models.User, by models.AdminActor) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
+		stored, err := model.Query[models.User]().LockForUpdate().Find(ctx, user.ID)
+		if err != nil {
+			return err
+		}
+		if stored.BlockedAt == nil {
+			return ErrNotBlocked
+		}
+
 		if err := model.Update(ctx, user, db.Values{"blocked_at": nil}); err != nil {
 			return err
 		}
 
-		return by.Audit(ctx, models.AuditEntry{Action: "user.unblocked", SubjectType: "user", SubjectID: &user.ID})
+		return by.Audit(ctx, models.AuditEntry{Action: "user.unblocked", SubjectType: "user", SubjectID: &user.ID, CountryID: user.CountryID})
 	})
 }
 

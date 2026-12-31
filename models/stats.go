@@ -35,26 +35,34 @@ const startMinuteLayout = "2006-01-02 15:04"
 // database groups them by status and start minute, and only those groups are folded into local
 // weekdays and hours, because a local day depends on the zone and on daylight saving.
 func VendorStats(ctx context.Context, vendorID int64, from, to time.Time, zone *time.Location) (Stats, error) {
-	return aggregate(ctx, &vendorID, from, to, zone)
+	return aggregate(ctx, &vendorID, nil, from, to, zone)
 }
 
-// PlatformStats is VendorStats for every vendor together, for the platform's admins.
-func PlatformStats(ctx context.Context, from, to time.Time, zone *time.Location) (Stats, error) {
-	return aggregate(ctx, nil, from, to, zone)
+// PlatformStats is VendorStats for the vendors of one country, for the platform's admins. An appointment
+// belongs to the country of its vendor. A nil country means every supported country.
+func PlatformStats(ctx context.Context, from, to time.Time, zone *time.Location, country *int64) (Stats, error) {
+	return aggregate(ctx, nil, country, from, to, zone)
 }
 
-func aggregate(ctx context.Context, vendorID *int64, from, to time.Time, zone *time.Location) (Stats, error) {
+func aggregate(ctx context.Context, vendorID, country *int64, from, to time.Time, zone *time.Location) (Stats, error) {
 	query := db.Table("appointments").
-		Select("status", "cancelled_by").
-		SelectRaw("date_format(starts_at, '%Y-%m-%d %H:%i') as start_minute, count(*) as total").
-		WhereGe("starts_at", from.UTC()).
-		WhereLt("starts_at", to.UTC())
+		Select("appointments.status", "appointments.cancelled_by").
+		SelectRaw("date_format(appointments.starts_at, '%Y-%m-%d %H:%i') as start_minute, count(*) as total").
+		WhereGe("appointments.starts_at", from.UTC()).
+		WhereLt("appointments.starts_at", to.UTC())
 	if vendorID != nil {
-		query = query.WhereEq("vendor_id", *vendorID)
+		query = query.WhereEq("appointments.vendor_id", *vendorID)
+	} else {
+		query = query.Join("vendors", "vendors.id", "=", "appointments.vendor_id")
+		if country != nil {
+			query = query.WhereEq("vendors.country_id", *country)
+		} else {
+			query = query.WhereIn("vendors.country_id", db.Table("countries").Select("id").WhereEq("supported", true))
+		}
 	}
 
 	groups, err := query.
-		GroupBy("status", "cancelled_by", "start_minute").
+		GroupBy("appointments.status", "appointments.cancelled_by", "start_minute").
 		Get[statsGroup](ctx)
 	if err != nil {
 		return Stats{}, err
