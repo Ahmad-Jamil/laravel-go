@@ -8,7 +8,6 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
-	"go.laravel.com/laraveltest"
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
 
@@ -18,7 +17,6 @@ import (
 )
 
 func passwordResetPath(id int64) string { return fmt.Sprintf("/admin/users/%d/password-reset", id) }
-func sessionsPath(id int64) string      { return fmt.Sprintf("/admin/users/%d/sessions", id) }
 
 // resetToken is the token in the only reset email queued so far.
 func resetToken(t *testing.T, emails *mailtest.Fake) string {
@@ -42,7 +40,7 @@ func TestPasswordResetEmailIsSent(t *testing.T) {
 	boss := admin(client)
 	user := client.Create(factories.User)
 
-	actingAdmin(client, &boss).Post(passwordResetPath(user.ID), url.Values{}).
+	actingAdmin(client, &boss).Post(passwordResetPath(user.ID), withReason()).
 		AssertRedirect(userPage(user.ID)).
 		AssertSessionHas("status", "Password reset email sent.")
 
@@ -50,7 +48,7 @@ func TestPasswordResetEmailIsSent(t *testing.T) {
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "user.password_reset_sent", "actor_id": boss.ID, "subject_id": user.ID})
 
 	// A second one within a minute is not sent.
-	actingAdmin(client, &boss).Post(passwordResetPath(user.ID), url.Values{}).
+	actingAdmin(client, &boss).Post(passwordResetPath(user.ID), withReason()).
 		AssertSessionHas("status", "A reset email was sent less than a minute ago. Try again shortly.")
 	countAudits(t, client, "user.password_reset_sent", 1)
 
@@ -67,50 +65,22 @@ func TestPasswordResetForADeletedUserIsRefused(t *testing.T) {
 	boss := admin(client)
 	user := client.Create(factories.User, func(u *models.User) { u.DeletedAt = new(client.Now()) })
 
-	actingAdmin(client, &boss).Post(passwordResetPath(user.ID), url.Values{}).AssertNotFound()
+	actingAdmin(client, &boss).Post(passwordResetPath(user.ID), withReason()).AssertNotFound()
 	emails.AssertNotSent[auth.ResetPasswordEmail]()
 	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "user.password_reset_sent"})
 }
 
-func TestEndingSessionsLogsTheUserOut(t *testing.T) {
-	client := tests.New(t, laraveltest.Env(map[string]string{"SESSION_DRIVER": "database"}))
-	boss := admin(client)
-	user := client.Create(factories.User)
-	phone, laptop := client.NewBrowser(), client.NewBrowser()
-	logIn(phone, user)
-	logIn(laptop, user)
-	phone.Get("/appointments").AssertAuthenticatedAs(&user)
-
-	actingAdmin(client, &boss).DeleteJSON(sessionsPath(user.ID)).
-		AssertRedirect(userPage(user.ID)).
-		AssertSessionHas("status", "The user was logged out everywhere.")
-
-	client.AssertDatabaseMissing("sessions", db.Values{"user_id": user.ID})
-	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "remember_token": nil})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "user.sessions_ended", "actor_id": boss.ID, "subject_id": user.ID})
-	phone.Get("/appointments").AssertRedirect("/login").AssertGuest()
-	laptop.Get("/appointments").AssertRedirect("/login").AssertGuest()
-
-	// The user can still log in again.
-	client.NewBrowser().Post("/login", url.Values{"email": {user.Email}, "password": {"password"}}).AssertAuthenticatedAs(&user)
-}
-
-func TestBothNeedTheirPermissions(t *testing.T) {
+func TestPasswordResetNeedsItsPermission(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	staff := roleAdmin(client, models.UsersView)
 	user := client.Create(factories.User)
 
-	actingAdmin(client, &staff).Post(passwordResetPath(user.ID), url.Values{}).AssertForbidden()
-	actingAdmin(client, &staff).Delete(sessionsPath(user.ID)).AssertForbidden()
+	actingAdmin(client, &staff).Post(passwordResetPath(user.ID), withReason()).AssertForbidden()
 	emails.AssertNotSent[auth.ResetPasswordEmail]()
 
 	resetter := roleAdmin(client, models.UsersView, models.UsersSendPasswordReset)
-	actingAdmin(client, &resetter).Post(passwordResetPath(user.ID), url.Values{}).AssertRedirect(userPage(user.ID))
-	actingAdmin(client, &resetter).Delete(sessionsPath(user.ID)).AssertForbidden()
-
-	ender := roleAdmin(client, models.UsersView, models.UsersLogoutEverywhere)
-	actingAdmin(client, &ender).Delete(sessionsPath(user.ID)).AssertRedirect(userPage(user.ID))
+	actingAdmin(client, &resetter).Post(passwordResetPath(user.ID), withReason()).AssertRedirect(userPage(user.ID))
 }
 
 func TestAdminNeverSeesAPassword(t *testing.T) {
@@ -124,8 +94,7 @@ func TestAdminNeverSeesAPassword(t *testing.T) {
 
 	responses := []string{
 		browser.Get(userPage(user.ID)).Body,
-		browser.Post(passwordResetPath(user.ID), url.Values{}).Body,
-		browser.DeleteJSON(sessionsPath(user.ID)).Body,
+		browser.Post(passwordResetPath(user.ID), withReason()).Body,
 		browser.Get(userPage(user.ID)).Body,
 	}
 	secrets := []string{stored.Password, resetToken(t, emails)}
@@ -141,5 +110,23 @@ func TestAdminNeverSeesAPassword(t *testing.T) {
 		if strings.Contains(body, `"password"`) || strings.Contains(body, `"remember_token"`) {
 			t.Fatal("a response has a password or remember token field")
 		}
+	}
+}
+
+func TestAdminCannotLogAUserOut(t *testing.T) {
+	client := tests.New(t)
+	boss := admin(client)
+	user := client.Create(factories.User)
+	browser := actingAdmin(client, &boss)
+
+	status := browser.DeleteJSON(fmt.Sprintf("/admin/users/%d/sessions", user.ID), reasonBody).Status
+	if status != 404 && status != 405 {
+		t.Fatalf("DELETE /admin/users/{id}/sessions = %d, want 404 or 405", status)
+	}
+	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "user.sessions_ended"})
+
+	body := browser.Get(userPage(user.ID)).AssertOK().Body
+	if strings.Contains(body, "logout_everywhere") {
+		t.Fatal("the user page still offers a permission to log users out")
 	}
 }

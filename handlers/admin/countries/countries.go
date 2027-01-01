@@ -1,9 +1,8 @@
 package countries
 
 import (
-	"errors"
+	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
@@ -16,27 +15,28 @@ import (
 	"app/models"
 )
 
-// Filters are the list's query string.
+const perPage = 25
+
+// Filters are the two lists' search boxes. Each list pages on its own query parameter.
 type Filters struct {
-	Search    string `json:"search"`
-	Supported string `json:"supported"`
+	SupportedSearch string `json:"supported_search"`
+	AvailableSearch string `json:"available_search"`
 }
 
 func (f *Filters) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Search, rule.Max(100)),
-		rule.Field(&f.Supported, rule.In("all", "yes", "no")),
+		rule.Field(&f.SupportedSearch, rule.Max(100)),
+		rule.Field(&f.AvailableSearch, rule.Max(100)),
 	)
 }
 
-// Item is one country in the list.
+// Item is one country in a list. SupportedSince is empty for a country that is not supported.
 type Item struct {
-	ID          int64   `json:"id"`
-	Name        string  `json:"name"`
-	Code        string  `json:"code"`
-	Supported   bool    `json:"supported"`
-	Timezone    *string `json:"timezone"`
-	AdminsCount int     `json:"admins_count"`
+	ID             int64      `json:"id"`
+	Name           string     `json:"name"`
+	Code           string     `json:"code"`
+	Timezone       *string    `json:"timezone"`
+	SupportedSince *time.Time `json:"supported_since"`
 }
 
 // GET /admin/countries
@@ -45,74 +45,50 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if filters.Supported == "" {
-		filters.Supported = "all"
-	}
 
-	query := model.Query[models.Country]()
-	if filters.Search != "" {
-		pattern := "%" + filters.Search + "%"
-		query = query.WhereGroup(func(q *model.Builder[models.Country]) *model.Builder[models.Country] {
-			return q.WhereLike("country_name", pattern, false).OrWhereLike("country_code", pattern, false)
-		})
+	supported, err := list(r, true, filters.SupportedSearch, "supported_page")
+	if err != nil {
+		return web.Fail(err)
 	}
-	switch filters.Supported {
-	case "yes":
-		query = query.WhereEq("supported", true)
-	case "no":
-		query = query.WhereEq("supported", false)
-	default:
-		query = query.OrderByDesc("supported")
-	}
-
-	countries, err := query.OrderBy("country_name").OrderBy("id").Paginate(r, r.Page(50))
+	available, err := list(r, false, filters.AvailableSearch, "available_page")
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	var ids []int64
-	for _, country := range countries.Items() {
-		ids = append(ids, country.ID)
-	}
-
-	counts := map[int64]int{}
-	if len(ids) > 0 {
-		type total struct {
-			CountryID int64 `db:"country_id"`
-			Total     int   `db:"total"`
-		}
-		rows, err := db.Table("admins").
-			Select("country_id").
-			SelectRaw("count(*) as total").
-			WhereIn("country_id", ids).
-			GroupBy("country_id").
-			Get[total](r)
-		if err != nil {
-			return web.Fail(err)
-		}
-		for _, row := range rows {
-			counts[row.CountryID] = row.Total
-		}
-	}
-
-	items := countries.Map(func(country models.Country) Item {
-		return Item{
-			ID: country.ID, Name: country.CountryName, Code: country.CountryCode,
-			Supported: country.Supported, Timezone: country.Timezone, AdminsCount: counts[country.ID],
-		}
+	return inertia.Render("admin/Countries", inertia.Props{
+		"supported": supported,
+		"available": available,
+		"filters":   filters,
 	})
-
-	return inertia.Render("admin/Countries", inertia.Props{"countries": items, "filters": filters})
 }
 
-// CountryForm is what the page saves for one country.
+func list(r *web.Request, supported bool, search, pageName string) (any, error) {
+	query := model.Query[models.Country]().WhereEq("supported", supported)
+	if search != "" {
+		pattern := "%" + models.EscapeLike(search) + "%"
+		query = query.WhereGroup(func(q *model.Builder[models.Country]) *model.Builder[models.Country] {
+			return q.WhereLike("country_name", pattern, false).OrWhereLike("country_code", pattern, false)
+		})
+	}
+
+	countries, err := query.OrderBy("country_name").OrderBy("id").Paginate(r, r.PageNamed(pageName, perPage))
+	if err != nil {
+		return nil, err
+	}
+
+	return countries.Map(func(country models.Country) Item {
+		item := Item{ID: country.ID, Name: country.CountryName, Code: country.CountryCode, Timezone: country.Timezone}
+		if country.Supported {
+			item.SupportedSince = &country.UpdatedAt
+		}
+
+		return item
+	}).WithQueryString(), nil
+}
+
+// CountryForm is what the page saves for one country. Nothing else is read: the time zone is the capital's.
 type CountryForm struct {
-	Supported bool   `json:"supported"`
-	Timezone  string `json:"timezone"`
-}
-
-func (f *CountryForm) Rules() validation.Rules {
-	return validation.For(f, rule.Field(&f.Timezone, rule.Max(64)))
+	Supported bool `json:"supported"`
 }
 
 // PUT /admin/countries/{country}
@@ -127,18 +103,22 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	err = actions.UpdateCountrySupport(r, &country, actions.CountrySupport{Supported: form.Supported, Timezone: form.Timezone}, admin.Actor(r), reason)
-	if inUse, ok := errors.AsType[actions.ErrCountryInUse](err); ok {
-		return web.Invalid("supported", lang.Get(r, inUse.Error(), "count", inUse.Admins))
+	if !form.Supported {
+		if country.Supported {
+			return web.Fail(actions.CountryStaysSupported(r))
+		}
+
+		return admin.Back(r, "admin.countries.index")
 	}
-	if err != nil {
+
+	if err := actions.UpdateCountrySupport(r, &country, admin.Actor(r), reason); err != nil {
 		return web.Fail(err)
 	}
 
-	return web.Back().With("status", lang.Get(r, "Country saved."))
+	return admin.Back(r, "admin.countries.index").With("status", lang.Get(r, "Country saved."))
 }

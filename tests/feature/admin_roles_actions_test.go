@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +215,91 @@ func TestARoleNameIsUnique(t *testing.T) {
 	}
 	if _, err := actions.CreateRole(ctx, granter, input, actorOf(boss), ""); err == nil {
 		t.Fatal("duplicate name was accepted")
+	}
+}
+
+func notificationCount(t *testing.T, client *laraveltest.Client, adminID int64) int {
+	t.Helper()
+
+	count, err := db.Table("admin_notifications").WhereEq("admin_id", adminID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return count
+}
+
+func TestCreatingARoleNotifiesTheOtherActiveSuperAdminsOnly(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	creator, peer := admin(client), admin(client)
+	gone := admin(client)
+	if _, err := db.Table("admins").WhereEq("id", gone.ID).Update(ctx, db.Values{"deactivated_at": client.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	staff := roleAdmin(client, models.RolesManage, models.VendorsView)
+
+	role, err := actions.CreateRole(ctx, permissionsOf(t, client, creator), actions.RoleInput{Name: "Viewer", Permissions: []models.Permission{models.VendorsView}}, actorOf(creator), "Needed for the new team")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	link := fmt.Sprintf("/admin/roles/%d/edit", role.ID)
+	client.AssertDatabaseHas("admin_notifications", db.Values{"admin_id": peer.ID, "type": "role.created", "title": "New role: Viewer", "url": link})
+	if n := notificationCount(t, client, peer.ID); n != 1 {
+		t.Errorf("peer notifications = %d, want 1", n)
+	}
+	for name, id := range map[string]int64{"creator": creator.ID, "deactivated": gone.ID, "non-super": staff.ID} {
+		if n := notificationCount(t, client, id); n != 0 {
+			t.Errorf("%s notifications = %d, want 0", name, n)
+		}
+	}
+
+	entry, err := db.Table("admin_notifications").WhereEq("admin_id", peer.ID).First[struct {
+		Body string `db:"body"`
+	}](ctx)
+	if err != nil || !strings.Contains(entry.Body, "Needed for the new team") || !strings.Contains(entry.Body, creator.Name) {
+		t.Errorf("body = %q, %v, want the creator and the reason", entry.Body, err)
+	}
+}
+
+func TestAFailedRoleCreateNotifiesNobody(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	creator, peer := admin(client), admin(client)
+	granter := permissionsOf(t, client, creator)
+
+	input := actions.RoleInput{Name: "Twice", Permissions: []models.Permission{models.VendorsView}}
+	if _, err := actions.CreateRole(ctx, granter, input, actorOf(creator), "First time around"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := actions.CreateRole(ctx, granter, input, actorOf(creator), "Second time around"); err == nil {
+		t.Fatal("a duplicate name was accepted")
+	}
+	if _, err := actions.CreateRole(ctx, permissionsOf(t, client, roleAdmin(client, models.RolesManage)), actions.RoleInput{Name: "Bad", Permissions: []models.Permission{models.AdminsEdit}}, actorOf(creator), "Not allowed"); err == nil {
+		t.Fatal("an ungrantable permission was accepted")
+	}
+
+	if n := notificationCount(t, client, peer.ID); n != 1 {
+		t.Errorf("peer notifications = %d, want only the one for the role that was stored", n)
+	}
+}
+
+func TestUpdatingAndDeletingARoleNotifiesNobody(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+	creator, peer := admin(client), admin(client)
+	granter := permissionsOf(t, client, creator)
+
+	role, err := actions.CreateRole(ctx, granter, actions.RoleInput{Name: "Short lived", Permissions: []models.Permission{models.VendorsView}}, actorOf(creator), "Temporary role")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := actions.DeleteRole(ctx, &role, actorOf(creator), "Not needed any more"); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := notificationCount(t, client, peer.ID); n != 1 {
+		t.Errorf("peer notifications = %d, want only the creation notice", n)
 	}
 }

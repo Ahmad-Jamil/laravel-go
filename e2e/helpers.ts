@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
@@ -51,4 +53,26 @@ export async function chooseCountry(page: Page, label: string) {
     await field.fill(label.split(' (')[0]);
     await page.getByRole('option', { name: label }).click();
     await expect(field).toHaveValue(label);
+}
+
+export const adminEmail = 'admin@example.test';
+
+/**
+ * Logs in at /admin. The first login on a browser is a new device, so the code that would be texted is read from
+ * the file the app writes in local development.
+ */
+export async function adminLogIn(page: Page) {
+    await page.goto('/admin/login');
+    await page.getByLabel('Email address').fill(adminEmail);
+    await page.getByLabel('Password').fill(password);
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.waitForURL('**/admin/login/code');
+
+    const line = readFileSync('storage/logs/admin-login-code.txt', 'utf8');
+    const code = new RegExp(`${adminEmail} (\\d{6})`).exec(line)?.[1];
+    expect(code, 'the login code the app wrote for the admin').toBeTruthy();
+
+    await page.getByLabel('Code').fill(code ?? '');
+    await page.getByRole('button', { name: 'Log in' }).click();
+    await page.waitForURL((url) => url.pathname.startsWith('/admin') && !url.pathname.startsWith('/admin/login'));
 }

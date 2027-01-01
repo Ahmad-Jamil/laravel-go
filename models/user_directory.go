@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,11 +14,34 @@ import (
 	"go.laravel.com/validation/rule"
 )
 
-// DirectoryFilter is what an admin narrows the users or vendors list with. Country is required.
+// The statuses an admin can filter users by. They never overlap: a suspended user is only suspended, a blocked
+// user is only blocked, whether or not the email was verified. An admin's suspension wins over the no-show block.
+const (
+	UserStatusActivated    = "activated"
+	UserStatusNotActivated = "not_activated"
+	UserStatusBlocked      = "blocked"
+	UserStatusSuspended    = "suspended"
+)
+
+// UserStatus is the one status of a user.
+func UserStatus(suspended, blocked, verified bool) string {
+	switch {
+	case suspended:
+		return UserStatusSuspended
+	case blocked:
+		return UserStatusBlocked
+	case verified:
+		return UserStatusActivated
+	default:
+		return UserStatusNotActivated
+	}
+}
+
+// DirectoryFilter is what an admin narrows the users or vendors list with. Country is required. CreatedBefore is
+// the last day to include, in the country's time zone.
 type DirectoryFilter struct {
 	Country       int64  `json:"country"`
-	Activated     string `json:"activated"`      // "", "yes", "no"
-	Blocked       string `json:"blocked"`        // "", "yes", "no" (users only)
+	Status        string `json:"status"`         // "" or a status of the list
 	CreatedBefore string `json:"created_before"` // "" or YYYY-MM-DD
 	Search        string `json:"search"`
 }
@@ -32,14 +56,20 @@ func (p FilterProblem) Error() string { return "the directory filter is not vali
 
 // Validate refuses a country that is missing or not supported, and any value outside the ones above.
 func (f DirectoryFilter) Validate(ctx context.Context) error {
+	return f.validate(ctx, UserStatusActivated, UserStatusNotActivated, UserStatusBlocked, UserStatusSuspended)
+}
+
+func (f DirectoryFilter) validate(ctx context.Context, statuses ...string) error {
 	problems, err := validation.Validate(ctx, &f,
-		rule.Field(&f.Activated, rule.In("yes", "no")),
-		rule.Field(&f.Blocked, rule.In("yes", "no")),
 		rule.Field(&f.CreatedBefore, rule.DateFormat(time.DateOnly)),
 		rule.Field(&f.Search, rule.Max(100)),
 	)
 	if err != nil {
 		return err
+	}
+
+	if f.Status != "" && !slices.Contains(statuses, f.Status) {
+		problems.Add("status", lang.Get(ctx, "The selected status is invalid."))
 	}
 
 	supported := false
@@ -60,7 +90,8 @@ func (f DirectoryFilter) Validate(ctx context.Context) error {
 	return nil
 }
 
-// CreatedBeforeUTC is the start of the chosen day in the admin's zone, as UTC, or nil when no day was chosen.
+// CreatedBeforeUTC is the start of the day after the chosen one in the country's zone, as UTC: everything created
+// before it was created on or before the chosen day. It is nil when no day was chosen.
 func (f DirectoryFilter) CreatedBeforeUTC(zone *time.Location) (*time.Time, error) {
 	if f.CreatedBefore == "" {
 		return nil, nil
@@ -74,7 +105,8 @@ func (f DirectoryFilter) CreatedBeforeUTC(zone *time.Location) (*time.Time, erro
 		return nil, err
 	}
 
-	utc := day.UTC()
+	y, m, d := day.Date()
+	utc := time.Date(y, m, d+1, 0, 0, 0, 0, zone).UTC()
 
 	return &utc, nil
 }
@@ -87,6 +119,7 @@ type UserRow struct {
 	CreatedAt       time.Time       `json:"created_at"`
 	EmailVerifiedAt *time.Time      `json:"email_verified_at"`
 	BlockedAt       *time.Time      `json:"blocked_at"`
+	Status          string          `json:"status"`
 	Reminders       ReminderSummary `json:"reminders"`
 }
 
@@ -99,17 +132,15 @@ func filteredUsers(f DirectoryFilter, zone *time.Location) (*model.Builder[User]
 	}
 
 	query := model.Query[User]().WhereEq("country_id", f.Country).WhereNull("deleted_at")
-	switch f.Activated {
-	case "yes":
-		query = query.WhereNotNull("email_verified_at")
-	case "no":
-		query = query.WhereNull("email_verified_at")
-	}
-	switch f.Blocked {
-	case "yes":
-		query = query.WhereNotNull("blocked_at")
-	case "no":
-		query = query.WhereNull("blocked_at")
+	switch f.Status {
+	case UserStatusSuspended:
+		query = query.WhereNotNull("suspended_at")
+	case UserStatusBlocked:
+		query = query.WhereNotNull("blocked_at").WhereNull("suspended_at")
+	case UserStatusActivated:
+		query = query.WhereNotNull("email_verified_at").WhereNull("blocked_at").WhereNull("suspended_at")
+	case UserStatusNotActivated:
+		query = query.WhereNull("email_verified_at").WhereNull("blocked_at").WhereNull("suspended_at")
 	}
 	if before != nil {
 		query = query.Where("created_at", "<", *before)
@@ -149,12 +180,13 @@ func SearchUsers(ctx context.Context, f DirectoryFilter, zone *time.Location, pa
 		return UserRow{
 			ID: user.ID, Name: user.Name, Email: MaskEmail(user.Email), CreatedAt: user.CreatedAt,
 			EmailVerifiedAt: user.EmailVerifiedAt, BlockedAt: user.BlockedAt, Reminders: reminders[user.ID],
+			Status: UserStatus(user.SuspendedAt != nil, user.BlockedAt != nil, user.EmailVerifiedAt != nil),
 		}
 	}), nil
 }
 
-// UnactivatedUserIDs are the ids of the first limit users the filter matches, oldest first, and how many matched in all.
-func UnactivatedUserIDs(ctx context.Context, f DirectoryFilter, zone *time.Location, limit int) ([]int64, int, error) {
+// FilteredUserIDs are the ids of the first limit users the filter matches, oldest first, and how many matched in all.
+func FilteredUserIDs(ctx context.Context, f DirectoryFilter, zone *time.Location, limit int) ([]int64, int, error) {
 	query, err := filteredUsers(f, zone)
 	if err != nil {
 		return nil, 0, err

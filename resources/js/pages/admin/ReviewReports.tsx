@@ -2,8 +2,10 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
 import { Rating } from '../../components/Stars';
-import { Button, Field, inputClass, Notice, Sheet } from '../../components/ui';
+import ReasonField from '../../components/admin/ReasonField';
+import { Button, Notice, Sheet } from '../../components/ui';
 import AdminLayout from '../../layouts/AdminLayout';
+import PageHeader from '../../components/admin/PageHeader';
 import { useAdminTime } from '../../lib/adminTime';
 import { useTranslate } from '../../lib/i18n';
 
@@ -32,6 +34,7 @@ function Item({ report }: { report: Report }) {
     const time = useAdminTime();
     const [reason, setReason] = useState('');
     const [processing, setProcessing] = useState(false);
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
 
     const decide = (decision: 'hide' | 'keep') => {
         setProcessing(true);
@@ -63,26 +66,23 @@ function Item({ report }: { report: Report }) {
             </div>
 
             <div className="mt-3 max-w-[60ch]">
-                <Field label={t('Reason for hiding it (kept in the log)')} htmlFor={`reason-${report.id}`}>
-                    <input
-                        id={`reason-${report.id}`}
-                        value={reason}
-                        maxLength={500}
-                        onChange={(e) => setReason(e.target.value)}
-                        className={inputClass}
-                    />
-                </Field>
+                <ReasonField id={`reason-${report.id}`} value={reason} onChange={setReason} error={errors.reason} />
             </div>
             <div className="mt-3 flex gap-2">
                 <Button
                     variant="danger"
                     size="sm"
-                    disabled={processing || reason.trim() === ''}
+                    disabled={processing || reason.trim().length < 10}
                     onClick={() => decide('hide')}
                 >
                     {t('Hide the review')}
                 </Button>
-                <Button variant="secondary" size="sm" disabled={processing} onClick={() => decide('keep')}>
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={processing || reason.trim().length < 10}
+                    onClick={() => decide('keep')}
+                >
                     {t('Keep the review')}
                 </Button>
             </div>
@@ -98,12 +98,12 @@ export default function ReviewReports({ reports }: { reports: Report[] }) {
         <AdminLayout>
             <Head title={t('Reported reviews')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Reported reviews')}</h1>
-            <p className="mt-2 max-w-[60ch] text-base text-muted">
-                {t(
+            <PageHeader
+                title={t('Reported reviews')}
+                description={t(
                     'Hide a review only if it is abusive, not about the service, or fake. Say why: the reason is kept. Disliking a review is not a reason.',
                 )}
-            </p>
+            />
 
             {status && <Notice className="mt-6">{status}</Notice>}
 

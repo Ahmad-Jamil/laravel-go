@@ -1,26 +1,91 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useRef } from 'react';
 import type { SyntheticEvent } from 'react';
 
-import EmailCodeButton from '../../../components/admin/EmailCodeButton';
-import { Button, Field, inputClass, Notice, Sheet } from '../../../components/ui';
+import { Avatar, Button, Field, inputClass, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useAdminTime } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
 
 type Account = {
     name: string;
     email: string;
+    phone: string | null;
+    picture: string | null;
     country: string;
     timezone: string;
     roles: string[];
     last_login_at: string | null;
 };
 
+function PictureForm({ account }: { account: Account }) {
+    const t = useTranslate();
+    const input = useRef<HTMLInputElement>(null);
+    const { data, setData, put, processing, errors, reset, clearErrors } = useForm<{ picture: File | null }>({
+        picture: null,
+    });
+
+    const submit = (e: SyntheticEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        put('/admin/account/picture', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                reset();
+                if (input.current) input.current.value = '';
+            },
+        });
+    };
+
+    return (
+        <Sheet className="mt-8">
+            <h2 className="font-display text-xl font-bold">{t('Profile picture')}</h2>
+            <div className="mt-5 flex flex-wrap items-start gap-6">
+                <Avatar src={account.picture} name={account.name} size="lg" />
+                <form onSubmit={submit} className="grid min-w-64 max-w-md flex-1 gap-4">
+                    <Field
+                        label={t('Choose a picture')}
+                        htmlFor="picture"
+                        error={errors.picture}
+                        hint={t('A JPEG or PNG up to 2 MB, at least 32 and at most 4000 pixels wide and high.')}
+                    >
+                        <input
+                            ref={input}
+                            id="picture"
+                            type="file"
+                            accept="image/jpeg,image/png"
+                            onChange={(e) => {
+                                clearErrors();
+                                setData('picture', e.target.files?.[0] ?? null);
+                            }}
+                            className={inputClass}
+                        />
+                    </Field>
+                    <div className="flex flex-wrap gap-3">
+                        <Button type="submit" disabled={processing || data.picture === null}>
+                            {processing ? t('Saving...') : t('Save picture')}
+                        </Button>
+                        {account.picture && (
+                            <Button
+                                variant="secondary"
+                                disabled={processing}
+                                onClick={() => router.delete('/admin/account/picture', { preserveScroll: true })}
+                            >
+                                {t('Remove picture')}
+                            </Button>
+                        )}
+                    </div>
+                </form>
+            </div>
+        </Sheet>
+    );
+}
+
 function PasswordForm() {
     const t = useTranslate();
     const { data, setData, put, processing, errors, reset } = useForm({
         current_password: '',
-        code: '',
         password: '',
         password_confirmation: '',
     });
@@ -72,26 +137,6 @@ function PasswordForm() {
                         required
                     />
                 </Field>
-                <EmailCodeButton />
-                <Field
-                    label={t('Code from the email')}
-                    htmlFor="password_code"
-                    error={errors.code}
-                    hint={t('Enter the 6-digit code we emailed you.')}
-                >
-                    <input
-                        id="password_code"
-                        type="text"
-                        dir="ltr"
-                        inputMode="numeric"
-                        maxLength={6}
-                        autoComplete="one-time-code"
-                        value={data.code}
-                        onChange={(e) => setData('code', e.target.value)}
-                        className={inputClass}
-                        required
-                    />
-                </Field>
                 <div>
                     <Button type="submit" disabled={processing}>
                         {processing ? t('Saving...') : t('Change password')}
@@ -110,6 +155,7 @@ export default function Show({ account }: { account: Account }) {
     const details: [string, string][] = [
         [t('Name'), account.name],
         [t('Email'), account.email],
+        [t('Phone'), account.phone ?? '—'],
         [t('Country'), account.country],
         [t('Time zone'), account.timezone],
         [t('Roles'), account.roles.join(', ') || '—'],
@@ -120,7 +166,7 @@ export default function Show({ account }: { account: Account }) {
         <AdminLayout>
             <Head title={t('My account')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('My account')}</h1>
+            <PageHeader title={t('My account')} />
 
             {status && <Notice className="mt-6">{status}</Notice>}
 
@@ -135,6 +181,8 @@ export default function Show({ account }: { account: Account }) {
                 </dl>
                 <p className="mt-6 text-sm text-muted">{t('Roles and country are changed by another admin.')}</p>
             </Sheet>
+
+            <PictureForm account={account} />
 
             <PasswordForm />
 

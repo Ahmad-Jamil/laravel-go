@@ -15,8 +15,6 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/urls"
-	"go.laravel.com/validation"
-	"go.laravel.com/web"
 
 	"app/mails"
 	"app/models"
@@ -28,20 +26,17 @@ const PasswordResetWindow = 60 * time.Minute
 // dummyPassword gives the forgot-password form for an unknown email the same work as one for a real admin.
 const dummyPassword = "not-a-real-password"
 
-// ChangeAdminPassword sets a new password for an admin who gives the current password and an emailed code, and ends their
-// other sessions. It leaves a validation error on "current_password" or "code" when one is wrong. On success
+// ChangeAdminPassword sets a new password for an admin who gives the current password, and ends their other
+// sessions. It leaves a validation error on "current_password" when it is wrong. On success
 // admin.SessionsRevokedAt is the moment the other sessions ended, and the caller keeps its own session alive by
 // logging it in at that moment.
-func ChangeAdminPassword(ctx context.Context, admin *models.Admin, current, code, next string, by models.AdminActor) error {
+func ChangeAdminPassword(ctx context.Context, admin *models.Admin, current, next string, by models.AdminActor) error {
 	if !hash.Check(current, admin.AuthPassword()) {
 		if err := RecordAdminFailure(ctx, admin); err != nil {
 			return err
 		}
 
 		return fieldError(ctx, "current_password", "The password is not correct.")
-	}
-	if err := checkOwnCode(ctx, admin, code, by); err != nil {
-		return err
 	}
 
 	hashed, err := hash.Make(ctx, next)
@@ -76,27 +71,6 @@ func EndOtherAdminSessions(ctx context.Context, admin *models.Admin, by models.A
 			Changes: map[string]any{"own": true},
 		})
 	})
-}
-
-// checkOwnCode checks the code emailed to the admin. A wrong or locked code comes back as a validation error on "code".
-func checkOwnCode(ctx context.Context, admin *models.Admin, code string, by models.AdminActor) error {
-	err := CheckAdminCode(ctx, admin, code)
-
-	if errors.Is(err, ErrAdminCode) {
-		if err := auditAdmin(ctx, by, admin, "admin.two_factor_failed", ""); err != nil {
-			return err
-		}
-
-		return fieldError(ctx, "code", ErrAdminCode.Error())
-	}
-	if locked, ok := errors.AsType[ErrAdminLocked](err); ok {
-		var invalid validation.Errors
-		invalid.Add("code", lang.Get(ctx, locked.Error(), "minutes", locked.Minutes(date.Now(ctx))))
-
-		return &web.InputError{Fields: invalid}
-	}
-
-	return err
 }
 
 // SendAdminPasswordReset emails a reset link to an admin who can log in. Anyone else gets nothing and no error,
@@ -186,6 +160,10 @@ func ResetAdminPassword(ctx context.Context, admin *models.Admin, password strin
 			return &db.NotFoundError{Table: "admins"}
 		}
 		admin.Password = &hashed
+
+		if err := RevokeAdminDevices(ctx, admin); err != nil {
+			return err
+		}
 
 		return auditAdmin(ctx, by, admin, "admin.password_reset", "")
 	})

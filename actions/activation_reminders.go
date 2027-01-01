@@ -24,16 +24,16 @@ const (
 )
 
 // ReminderResult counts the reminders sent and the accounts refused, by reason: already_activated, deleted,
-// blocked, limit_reached, too_soon.
+// blocked (also a suspended user), limit_reached, too_soon.
 type ReminderResult struct {
 	Sent    int
 	Refused map[string]int
 }
 
 // SendActivationReminders sends the verification email again to each account that is not activated yet, within
-// the limits above, and records a reminder and an audit row for each. An account that is refused never stops
+// the limits above, and records a reminder and an audit row, carrying the admin's reason, for each. An account that is refused never stops
 // the others. At most MaxRemindersPerBatch of ids are handled.
-func SendActivationReminders(ctx context.Context, subjectType string, ids []int64, by models.AdminActor) (ReminderResult, error) {
+func SendActivationReminders(ctx context.Context, subjectType string, ids []int64, reason string, by models.AdminActor) (ReminderResult, error) {
 	result := ReminderResult{Refused: map[string]int{}}
 	if subjectType != models.ReminderUser && subjectType != models.ReminderVendor {
 		return result, fmt.Errorf("activation reminders for %q are not supported", subjectType)
@@ -46,7 +46,7 @@ func SendActivationReminders(ctx context.Context, subjectType string, ids []int6
 	}
 
 	if subjectType == models.ReminderVendor {
-		return sendVendorReminders(ctx, ids, by)
+		return sendVendorReminders(ctx, ids, reason, by)
 	}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
@@ -75,7 +75,7 @@ func SendActivationReminders(ctx context.Context, subjectType string, ids []int6
 				result.Refused["deleted"]++
 			case user.EmailVerifiedAt != nil:
 				result.Refused["already_activated"]++
-			case user.BlockedAt != nil:
+			case user.BlockedAt != nil || user.SuspendedAt != nil:
 				result.Refused["blocked"]++
 			case summary.Count >= MaxActivationReminders:
 				result.Refused["limit_reached"]++
@@ -100,6 +100,7 @@ func SendActivationReminders(ctx context.Context, subjectType string, ids []int6
 					Action:      "user.activation_reminder_sent",
 					SubjectType: "user",
 					SubjectID:   &user.ID,
+					Reason:      &reason,
 					Changes:     map[string]any{"count": summary.Count + 1},
 				})
 				if err != nil {
@@ -132,7 +133,7 @@ func sendVerificationLink(ctx context.Context, user *models.User) error {
 
 // sendVendorReminders is SendActivationReminders for vendors. A vendor is activated when its business email is
 // verified, whatever its status; a closed vendor (its owner deleted the account) is refused as deleted.
-func sendVendorReminders(ctx context.Context, ids []int64, by models.AdminActor) (ReminderResult, error) {
+func sendVendorReminders(ctx context.Context, ids []int64, reason string, by models.AdminActor) (ReminderResult, error) {
 	result := ReminderResult{Refused: map[string]int{}}
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
@@ -185,6 +186,7 @@ func sendVendorReminders(ctx context.Context, ids []int64, by models.AdminActor)
 					SubjectType: "vendor",
 					SubjectID:   &vendor.ID,
 					CountryID:   &vendor.CountryID,
+					Reason:      &reason,
 					Changes:     map[string]any{"count": summary.Count + 1},
 				})
 				if err != nil {

@@ -15,7 +15,7 @@ func TestCreatingTheMainSuperAdmin(t *testing.T) {
 	client := tests.New(t)
 	cy := client.Create(factories.Country, func(c *models.Country) { c.CountryCode = "CY" })
 
-	client.Command("admin:create Boss@Example.com --super --country=CY --timezone=Asia/Nicosia").
+	client.Command("admin:create Boss@Example.com --super --country=CY --timezone=Asia/Nicosia --phone=+35799123456").
 		AssertSuccessful().
 		AssertOutputContains("/admin/invitations/")
 
@@ -43,15 +43,15 @@ func TestTheCommandRefusesWhatItCannotDo(t *testing.T) {
 	for _, line := range []string{
 		"admin:create a@example.com --country=GR",
 		"admin:create a@example.com --super --country=ZZ",
-		"admin:create a@example.com --super --country=GR --timezone=Mars/Base",
-		"admin:create a@example.com --super --country=CY",
+		"admin:create a@example.com --super --country=GR --timezone=Mars/Base --phone=+306900000001",
+		"admin:create a@example.com --super --country=CY --phone=+306900000001",
 		"admin:create a@example.com --super",
 	} {
 		client.Command(line).AssertFailed()
 	}
 	client.AssertDatabaseCount("admins", 0)
 
-	client.Command("admin:create dup@example.com --super --country=GR").AssertSuccessful()
-	client.Command("admin:create DUP@example.com --super --country=GR").AssertFailed()
+	client.Command("admin:create dup@example.com --super --country=GR --phone=+306900000001").AssertSuccessful()
+	client.Command("admin:create DUP@example.com --super --country=GR --phone=+306900000002").AssertFailed()
 	client.AssertDatabaseCount("admins", 1)
 }

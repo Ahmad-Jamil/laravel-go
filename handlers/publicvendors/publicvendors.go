@@ -35,7 +35,7 @@ type Filters struct {
 func (f *Filters) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Q, rule.Max(100)),
-		rule.Field(&f.Category, model.Exists[models.Category]()),
+		rule.Field(&f.Category, models.EnabledCategory{}),
 		rule.Field(&f.Type, rule.In(models.VendorTypeIndividual, models.VendorTypeCompany)),
 		rule.Field(&f.Area, rule.Max(100)),
 		rule.Field(&f.Sort, rule.In(SortName, SortRating)),
@@ -80,7 +80,7 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := models.EnabledCategories(r)
 	if err != nil {
 		return web.Fail(err)
 	}

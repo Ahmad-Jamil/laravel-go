@@ -58,8 +58,8 @@ func TestInvitingAnAdminSendsTheSetupEmail(t *testing.T) {
 	client.Create(factories.User, func(u *models.User) { u.Email = "ada@example.com" })
 
 	invited, err := actions.InviteAdminByEmail(client.Context(), actions.InviteAdmin{
-		Name: "Ada", Email: "Ada@Example.com", CountryID: boss.CountryID, RoleIDs: []int64{role},
-	}, boss, actorFor(boss))
+		Name: "Ada", Email: "Ada@Example.com", Phone: "+30 690 000 0001", CountryID: boss.CountryID, RoleIDs: []int64{role},
+	}, boss, actorFor(boss), fraudReason)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,8 +85,8 @@ func TestNobodyGivesARoleTheyCouldNotBuild(t *testing.T) {
 
 	for name, roleID := range map[string]int64{"vendors.disable": disable, "super admin": super.ID} {
 		_, err := actions.InviteAdminByEmail(client.Context(), actions.InviteAdmin{
-			Name: "Eve", Email: name + "@example.com", CountryID: actor.CountryID, RoleIDs: []int64{roleID},
-		}, actor, actorFor(actor))
+			Name: "Eve", Email: name + "@example.com", Phone: "+306900000002", CountryID: actor.CountryID, RoleIDs: []int64{roleID},
+		}, actor, actorFor(actor), fraudReason)
 		var refused actions.ErrCannotGrant
 		if !errors.As(err, &refused) {
 			t.Fatalf("%s: err = %v, want ErrCannotGrant", name, err)
@@ -98,8 +98,8 @@ func TestNobodyGivesARoleTheyCouldNotBuild(t *testing.T) {
 	client.AssertDatabaseMissing("admins", db.Values{"email": "vendors.disable@example.com"})
 
 	if _, err := actions.InviteAdminByEmail(client.Context(), actions.InviteAdmin{
-		Name: "Fay", Email: "fay@example.com", CountryID: actor.CountryID, RoleIDs: []int64{view},
-	}, actor, actorFor(actor)); err != nil {
+		Name: "Fay", Email: "fay@example.com", Phone: "+306900000003", CountryID: actor.CountryID, RoleIDs: []int64{view},
+	}, actor, actorFor(actor), fraudReason); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -184,14 +184,14 @@ func TestResendIsRefusedAfterSetup(t *testing.T) {
 	boss := admin(client)
 	done := readyAdmin(t, client)
 
-	if err := actions.ResendInvitation(client.Context(), &done, actorFor(boss)); !errors.Is(err, actions.ErrAlreadySetUp) {
+	if err := actions.ResendInvitation(client.Context(), &done, actorFor(boss), fraudReason); !errors.Is(err, actions.ErrAlreadySetUp) {
 		t.Fatalf("err = %v, want ErrAlreadySetUp", err)
 	}
 	client.AssertDatabaseHas("admins", db.Values{"id": done.ID, "invitation_token_hash": nil})
 	emails.AssertNothingSent()
 
 	invited, oldToken := invitedAdmin(t, client)
-	if err := actions.ResendInvitation(client.Context(), &invited, actorFor(boss)); err != nil {
+	if err := actions.ResendInvitation(client.Context(), &invited, actorFor(boss), fraudReason); err != nil {
 		t.Fatal(err)
 	}
 	client.Get("/admin/invitations/" + oldToken).AssertStatus(404).AssertInertia("admin/auth/InvitationExpired")
@@ -229,5 +229,55 @@ func TestChangingRolesAndCountryIsAudited(t *testing.T) {
 	client.AssertDatabaseMissing("admin_roles", db.Values{"admin_id": target.ID, "role_id": superRole.ID})
 	for _, action := range []string{"admin.role_assigned", "admin.role_removed", "admin.country_changed"} {
 		client.AssertDatabaseHas("audit_logs", db.Values{"action": action, "subject_id": target.ID, "actor_id": boss.ID})
+	}
+}
+
+func TestOnlyASuperAdminCanChangeASuperAdminsPhone(t *testing.T) {
+	const newPhone = "+306999999999"
+
+	client := tests.New(t)
+	target := readyAdmin(t, client, func(a *models.Admin) { a.Phone = new("+306911111111") })
+	editor := roleAdmin(client, models.AdminsView, models.AdminsEdit)
+	boss := readyAdmin(t, client)
+	superRole, _ := models.SuperAdminRole(client.Context())
+	keep := []int64{superRole.ID}
+
+	err := actions.UpdateAdmin(client.Context(), &target, actions.AdminChanges{CountryID: target.CountryID, Phone: newPhone, RoleIDs: keep}, editor, actorFor(editor), "Taking over the login")
+	if !errors.Is(err, actions.ErrSuperAdminTarget) {
+		t.Fatalf("err = %v, want ErrSuperAdminTarget", err)
+	}
+	client.AssertDatabaseHas("admins", db.Values{"id": target.ID, "phone": "+306911111111"})
+	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "admin.phone_changed"})
+
+	other := client.Create(factories.Country, func(c *models.Country) { c.Supported = true })
+	err = actions.UpdateAdmin(client.Context(), &target, actions.AdminChanges{CountryID: other.ID, RoleIDs: keep}, editor, actorFor(editor), "Moving them")
+	if !errors.Is(err, actions.ErrSuperAdminTarget) {
+		t.Fatalf("country err = %v, want ErrSuperAdminTarget", err)
+	}
+	client.AssertDatabaseHas("admins", db.Values{"id": target.ID, "country_id": target.CountryID})
+
+	err = actions.UpdateAdmin(client.Context(), &target, actions.AdminChanges{CountryID: target.CountryID, Phone: newPhone, RoleIDs: keep}, boss, actorFor(boss), "Their phone was lost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseHas("admins", db.Values{"id": target.ID, "phone": newPhone})
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.phone_changed", "subject_id": target.ID, "actor_id": boss.ID})
+}
+
+func TestChangingAnAdminsPhoneEndsTheirSessions(t *testing.T) {
+	client := tests.New(t)
+	country := client.Create(factories.Country)
+	target := client.Create(factories.Admin, func(a *models.Admin) {
+		a.CountryID = country.ID
+		a.Phone = new("+306911111111")
+	})
+	boss := readyAdmin(t, client)
+
+	err := actions.UpdateAdmin(client.Context(), &target, actions.AdminChanges{CountryID: target.CountryID, Phone: "+306999999999"}, boss, actorFor(boss), "Their phone was lost")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored := client.Find[models.Admin](target.ID); stored.SessionsRevokedAt == nil {
+		t.Fatal("sessions_revoked_at was not set")
 	}
 }

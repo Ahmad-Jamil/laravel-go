@@ -4,27 +4,13 @@ import (
 	"strconv"
 	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
-	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"app/handlers/admin"
 	"app/handlers/vendors/dashboard"
 	"app/models"
 )
-
-// Totals are the platform's size right now, whatever the range.
-type Totals struct {
-	ActiveVendors int `json:"active_vendors"`
-	Users         int `json:"users"`
-}
-
-// Filter narrows the overview to one supported country. Empty means every supported country.
-type Filter struct {
-	Country *int64 `json:"country"`
-}
 
 // pickedCountry reads the country parameter strictly: r.Query drops a value that is not a number, which
 // would show every country for a crafted URL.
@@ -44,14 +30,10 @@ func pickedCountry(r *web.Request) (*int64, bool) {
 
 // GET /admin/overview
 //
-// What the vendors' appointments add up to across the platform, in the admin's time zone.
+// One row per supported country, each counted in its own time zone, and the full statistics of one
+// country when it is picked. A country that is not supported falls back to all of them.
 func Index(r *web.Request) *web.Response {
 	period, err := r.Query[dashboard.Period]()
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	filter, err := r.Query[Filter]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -60,7 +42,6 @@ func Index(r *web.Request) *web.Response {
 	if !ok {
 		return web.Invalid("country", lang.Get(r, "Choose a supported country."))
 	}
-	filter.Country = country
 
 	countries, err := models.SupportedCountries(r)
 	if err != nil {
@@ -69,50 +50,58 @@ func Index(r *web.Request) *web.Response {
 
 	var selected *models.Country
 	for i := range countries {
-		if filter.Country != nil && countries[i].ID == *filter.Country {
+		if country != nil && countries[i].ID == *country {
 			selected = &countries[i]
 		}
 	}
-	if filter.Country != nil && selected == nil {
-		return web.Invalid("country", lang.Get(r, "Choose a supported country."))
-	}
 
-	zone := admin.Zone(r)
+	// Only the order and the length of the range depend on no zone, so UTC validates them for every country.
+	// Without a range, the last 30 days end today in the picked country's zone, or in UTC for all of them.
+	zone := time.UTC
+	if selected != nil {
+		zone = selected.LocationOrUTC()
+	}
 	from, to, problem := period.BoundsIn(r, zone)
 	if problem != "" {
 		return web.Invalid("to", problem)
 	}
+	first, last := calendarDay(from), calendarDay(to.AddDate(0, 0, -1))
 
-	stats, err := models.PlatformStats(r, from, to, zone, filter.Country)
+	rows, err := models.PlatformStatsByCountry(r, first, last, countries)
 	if err != nil {
 		return web.Fail(err)
 	}
-
-	supported := db.Table("countries").Select("id").WhereEq("supported", true)
-	vendorsQuery, usersQuery := models.ActiveVendors(), model.Query[models.User]().WhereNull("deleted_at")
-	if filter.Country != nil {
-		vendorsQuery, usersQuery = vendorsQuery.WhereEq("country_id", *filter.Country), usersQuery.WhereEq("country_id", *filter.Country)
-	} else {
-		vendorsQuery, usersQuery = vendorsQuery.WhereIn("country_id", supported), usersQuery.WhereIn("country_id", supported)
+	var total models.CountryStats
+	for _, row := range rows {
+		total.Add(row)
 	}
 
-	vendors, err := vendorsQuery.Count(r)
-	if err != nil {
-		return web.Fail(err)
+	props := inertia.Props{
+		"rows":                rows,
+		"total":               total,
+		"countries":           countries,
+		"country":             nil,
+		"country_unsupported": country != nil && selected == nil,
+		"stats":               nil,
+		"from":                first.Format(time.DateOnly),
+		"to":                  last.Format(time.DateOnly),
+		"timezone":            nil,
 	}
 
-	users, err := usersQuery.Count(r)
-	if err != nil {
-		return web.Fail(err)
+	if selected != nil {
+		stats, err := models.PlatformStats(r, from, to, zone, &selected.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		props["country"] = selected.ID
+		props["stats"] = stats
+		props["timezone"] = zone.String()
 	}
 
-	return inertia.Render("admin/Overview", inertia.Props{
-		"stats":     stats,
-		"countries": countries,
-		"country":   filter.Country,
-		"totals":    Totals{ActiveVendors: vendors, Users: users},
-		"from":      from.Format(time.DateOnly),
-		"to":        to.AddDate(0, 0, -1).Format(time.DateOnly),
-		"timezone":  zone.String(),
-	})
+	return inertia.Render("admin/Overview", props)
+}
+
+// calendarDay is the date of t as a UTC midnight, which is how the model takes a calendar day.
+func calendarDay(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }

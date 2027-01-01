@@ -2,6 +2,7 @@ import { Head, Link, usePage } from '@inertiajs/react';
 
 import { buttonClass, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useCan } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
 import type { RoleSummary } from '../../../types/admin';
@@ -15,19 +16,21 @@ export default function Index({ roles }: { roles: RoleSummary[] }) {
         <AdminLayout>
             <Head title={t('Roles')} />
 
-            <div className="flex flex-wrap items-center justify-between gap-4">
-                <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Roles')}</h1>
-                {can('roles.manage') && (
-                    <Link href="/admin/roles/create" className={buttonClass()}>
-                        {t('New role')}
-                    </Link>
-                )}
-            </div>
+            <PageHeader
+                title={t('Roles')}
+                action={
+                    can('roles.manage') && (
+                        <Link href="/admin/roles/create" className={buttonClass()}>
+                            {t('New role')}
+                        </Link>
+                    )
+                }
+            />
 
             {status && <Notice className="mt-6">{status}</Notice>}
 
             <Sheet className="mt-8 !p-0">
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto" role="region" tabIndex={0} aria-label={t('Roles')}>
                     <table className="w-full text-start text-base">
                         <thead>
                             <tr className="border-b border-line text-sm text-muted">

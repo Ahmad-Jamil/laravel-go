@@ -256,7 +256,7 @@ func TestAdminsUnblockUsersWhoCanThenLogInAgain(t *testing.T) {
 	client.ActingAs(&other).Get(userPage(user.ID)).AssertRedirect("/admin/login")
 	actingAdmin(client, &boss).Get(userPage(user.ID)).AssertOK().AssertProp("person.email", user.Email)
 
-	actingAdmin(client, &boss).Delete(blockPath(user.ID)).AssertRedirect(userPage(user.ID))
+	actingAdmin(client, &boss).DeleteJSON(blockPath(user.ID), reasonBody).AssertRedirect(userPage(user.ID))
 	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "blocked_at": nil})
 
 	client.NewBrowser().Post("/login", url.Values{"email": {user.Email}, "password": {"password"}}).AssertAuthenticatedAs(&user)

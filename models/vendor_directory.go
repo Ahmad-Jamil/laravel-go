@@ -11,35 +11,22 @@ import (
 	"go.laravel.com/pagination"
 )
 
-// VendorFilter is the users filter plus the status and category of a vendor. Blocked does not apply to vendors.
+// VendorFilter is the users filter plus the category of a vendor. Its Status is a vendor status.
 type VendorFilter struct {
 	DirectoryFilter
-	Status   string `json:"status"`   // "", active, pending, disabled
-	Category int64  `json:"category"` // 0 for all
+	Category int64 `json:"category"` // 0 for all
 }
 
-// Validate checks the shared filter, then the status and the category, and refuses the blocked filter.
+// Validate checks the shared filter with the vendor statuses, then the category.
 func (f VendorFilter) Validate(ctx context.Context) error {
-	problems := map[string]string{}
+	var invalid FilterProblem
 
-	if err := f.DirectoryFilter.Validate(ctx); err != nil {
+	if err := f.DirectoryFilter.validate(ctx, VendorStatusActive, VendorStatusPending, VendorStatusDisabled); err != nil {
 		problem, ok := err.(FilterProblem)
 		if !ok {
 			return err
 		}
-		for field, messages := range problem.Errors.All() {
-			problems[field] = messages[0]
-		}
-	}
-
-	switch f.Status {
-	case "", VendorStatusActive, VendorStatusPending, VendorStatusDisabled:
-	default:
-		problems["status"] = lang.Get(ctx, "The selected status is invalid.")
-	}
-
-	if f.Blocked != "" {
-		problems["blocked"] = lang.Get(ctx, "The selected blocked is invalid.")
+		invalid = problem
 	}
 
 	if f.Category != 0 {
@@ -48,17 +35,12 @@ func (f VendorFilter) Validate(ctx context.Context) error {
 			return err
 		}
 		if !known {
-			problems["category"] = lang.Get(ctx, "The selected category is invalid.")
+			invalid.Errors.Add("category", lang.Get(ctx, "The selected category is invalid."))
 		}
 	}
 
-	if len(problems) == 0 {
+	if len(invalid.Errors) == 0 {
 		return nil
-	}
-
-	var invalid FilterProblem
-	for field, message := range problems {
-		invalid.Errors.Add(field, message)
 	}
 
 	return invalid
@@ -89,12 +71,6 @@ func filteredVendors(f VendorFilter, zone *time.Location) (*model.Builder[Vendor
 	}
 
 	query := model.Query[Vendor]().WhereEq("country_id", f.Country).WhereNull("deleted_at")
-	switch f.Activated {
-	case "yes":
-		query = query.WhereNotNull("email_verified_at")
-	case "no":
-		query = query.WhereNull("email_verified_at")
-	}
 	if f.Status != "" {
 		query = query.WhereEq("status", f.Status)
 	}
@@ -182,8 +158,8 @@ func SearchVendors(ctx context.Context, f VendorFilter, zone *time.Location, pag
 	}), nil
 }
 
-// UnactivatedVendorIDs are the ids of the first limit vendors the filter matches, oldest first, and how many matched in all.
-func UnactivatedVendorIDs(ctx context.Context, f VendorFilter, zone *time.Location, limit int) ([]int64, int, error) {
+// FilteredVendorIDs are the ids of the first limit vendors the filter matches, oldest first, and how many matched in all.
+func FilteredVendorIDs(ctx context.Context, f VendorFilter, zone *time.Location, limit int) ([]int64, int, error) {
 	query, err := filteredVendors(f, zone)
 	if err != nil {
 		return nil, 0, err

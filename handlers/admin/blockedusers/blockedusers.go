@@ -12,7 +12,7 @@ import (
 
 // GET /admin/blocked-users
 func Index(r *web.Request) *web.Response {
-	query := url.Values{"blocked": {"yes"}, "country": {fmt.Sprint(r.User[models.Admin]().CountryID)}}
+	query := url.Values{"status": {models.UserStatusBlocked}, "country": {fmt.Sprint(r.User[models.Admin]().CountryID)}}
 
 	return web.Redirect("/admin/users?" + query.Encode())
 }

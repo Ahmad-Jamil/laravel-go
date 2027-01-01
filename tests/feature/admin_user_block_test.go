@@ -19,7 +19,7 @@ func TestUnblockFromTheUserPage(t *testing.T) {
 	boss := admin(client)
 	user := blockedUser(t, client)
 
-	actingAdmin(client, &boss).Delete(blockPath(user.ID)).
+	actingAdmin(client, &boss).DeleteJSON(blockPath(user.ID), reasonBody).
 		AssertRedirect(userPage(user.ID)).
 		AssertSessionHas("status", "User unblocked.")
 
@@ -33,7 +33,7 @@ func TestUnblockingAUserWhoIsNotBlockedChangesNothing(t *testing.T) {
 	boss := admin(client)
 	user := directoryUser(t, client, boss.CountryID)
 
-	actingAdmin(client, &boss).Delete(blockPath(user.ID)).
+	actingAdmin(client, &boss).DeleteJSON(blockPath(user.ID), reasonBody).
 		AssertRedirect(userPage(user.ID)).
 		AssertSessionHas("status", "This user is not blocked.")
 	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "user.unblocked"})
@@ -44,7 +44,7 @@ func TestUnblockNeedsItsPermission(t *testing.T) {
 	staff := roleAdmin(client, models.UsersView)
 	user := blockedUser(t, client)
 
-	if status := actingAdmin(client, &staff).WithoutRedirects().Delete(blockPath(user.ID)).Status; status != http.StatusForbidden {
+	if status := actingAdmin(client, &staff).WithoutRedirects().DeleteJSON(blockPath(user.ID), reasonBody).Status; status != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", status)
 	}
 	if got := storedUser(t, client, user.ID); got.BlockedAt == nil {
@@ -57,5 +57,5 @@ func TestOldBlockedUsersPageRedirectsToTheFilter(t *testing.T) {
 	staff := roleAdmin(client, models.UsersView)
 
 	actingAdmin(client, &staff).Get("/admin/blocked-users").
-		AssertRedirect(fmt.Sprintf("/admin/users?blocked=yes&country=%d", staff.CountryID))
+		AssertRedirect(fmt.Sprintf("/admin/users?country=%d&status=blocked", staff.CountryID))
 }

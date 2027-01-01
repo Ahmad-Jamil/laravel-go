@@ -18,7 +18,7 @@ var ErrResetTooSoon = errors.New("a reset link was sent less than a minute ago")
 
 // SendUserPasswordReset sends the user the same reset email "Forgot password" sends. The admin never sees the
 // link or the password. It takes the request because the framework builds the link from it.
-func SendUserPasswordReset(r *web.Request, user *models.User, by models.AdminActor) error {
+func SendUserPasswordReset(r *web.Request, user *models.User, reason string, by models.AdminActor) error {
 	stored, err := model.Find[models.User](r, user.ID)
 	if err != nil {
 		return err
@@ -31,7 +31,7 @@ func SendUserPasswordReset(r *web.Request, user *models.User, by models.AdminAct
 	err = laravelauth.SendResetLinkWith(r, stored.Email, func(ctx context.Context, found *models.User, link string) error {
 		return db.Transaction(ctx, func(ctx context.Context) error {
 			err := by.Audit(ctx, models.AuditEntry{
-				Action: "user.password_reset_sent", SubjectType: "user", SubjectID: &found.ID, CountryID: found.CountryID,
+				Action: "user.password_reset_sent", SubjectType: "user", SubjectID: &found.ID, CountryID: found.CountryID, Reason: &reason,
 			})
 			if err != nil {
 				return err
@@ -49,23 +49,4 @@ func SendUserPasswordReset(r *web.Request, user *models.User, by models.AdminAct
 	}
 
 	return nil
-}
-
-// EndUserSessions logs the user out on every device: their remember token is forgotten, so no "remember me"
-// cookie works, and their rows in the session store are deleted.
-func EndUserSessions(ctx context.Context, user *models.User, by models.AdminActor) error {
-	return db.Transaction(ctx, func(ctx context.Context) error {
-		if _, err := lockedUser(ctx, user.ID); err != nil {
-			return err
-		}
-
-		if err := ForgetRememberToken(ctx, user.ID); err != nil {
-			return err
-		}
-		if _, err := db.Table("sessions").WhereEq("user_id", user.ID).Delete(ctx); err != nil {
-			return err
-		}
-
-		return by.Audit(ctx, models.AuditEntry{Action: "user.sessions_ended", SubjectType: "user", SubjectID: &user.ID, CountryID: user.CountryID})
-	})
 }

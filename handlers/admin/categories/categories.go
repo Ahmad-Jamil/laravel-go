@@ -1,6 +1,10 @@
 package categories
 
 import (
+	"context"
+	"strings"
+
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
@@ -15,34 +19,47 @@ import (
 
 // GET /admin/categories
 func Index(r *web.Request) *web.Response {
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := model.Query[models.Category]().WithCount("vendors").OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	return inertia.Render("admin/Categories", inertia.Props{"categories": categories})
+	return inertia.Render("admin/Categories", inertia.Props{
+		"categories": categories,
+		"can_enable": r.User[models.Admin]().Permissions.IsSuperAdmin(),
+	})
 }
 
-// CategoryForm is the add and rename form.
+// CategoryForm is the add form.
 type CategoryForm struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
 }
 
-func (f *CategoryForm) Rules(r *web.Request) (validation.Rules, error) {
-	unique := model.Unique[models.Category]()
+func (f *CategoryForm) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.Name, rule.Required, rule.Max(255), freeName{}),
+		rule.Field(&f.Reason, rule.Required, rule.Min(10), rule.Max(1000)),
+	)
+}
 
-	if r.PathValue("category") != "" {
-		category, err := model.FromRoute[models.Category](r)
-		if err != nil {
-			return validation.Rules{}, err
+// freeName refuses a name a category already has, and says so when that category is only disabled.
+type freeName struct{}
+
+func (freeName) Validate(ctx context.Context, field validation.Field) error {
+	existing, err := model.Query[models.Category]().WhereEq("name", strings.TrimSpace(field.String())).First(ctx)
+	if err != nil {
+		if db.IsNotFound(err) {
+			return nil
 		}
-
-		unique = unique.Ignore(category)
+		return err
 	}
 
-	return validation.For(f,
-		rule.Field(&f.Name, rule.Required, rule.Max(255), unique),
-	), nil
+	if !existing.Enabled {
+		return field.Fail(lang.Get(ctx, "A category with this name exists but is disabled. A super admin can enable it."))
+	}
+
+	return field.Fail(lang.Get(ctx, "A category with this name already exists."))
 }
 
 // POST /admin/categories
@@ -52,50 +69,10 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if _, err := actions.CreateCategory(r, form.Name, admin.Actor(r)); err != nil {
+	if _, err := actions.CreateCategory(r, strings.TrimSpace(form.Name), strings.TrimSpace(form.Reason), admin.Actor(r)); err != nil {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("admin.categories.index").With("status", lang.Get(r, "Category added."))
-}
-
-// PUT /admin/categories/{category}
-func Update(r *web.Request) *web.Response {
-	category, err := model.FromRoute[models.Category](r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	form, err := r.Validate[CategoryForm]()
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	if err := actions.RenameCategory(r, &category, form.Name, admin.Actor(r)); err != nil {
-		return web.Fail(err)
-	}
-
-	return web.RedirectRoute("admin.categories.index").With("status", lang.Get(r, "Category renamed."))
-}
-
-// DELETE /admin/categories/{category}
-func Destroy(r *web.Request) *web.Response {
-	category, err := model.FromRoute[models.Category](r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	inUse, err := model.Query[models.Vendor]().WhereEq("category_id", category.ID).Exists(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if inUse {
-		return web.Invalid("category", lang.Get(r, "Vendors still use this category."))
-	}
-
-	if err := actions.DeleteCategory(r, &category, admin.Actor(r)); err != nil {
-		return web.Fail(err)
-	}
-
-	return web.RedirectRoute("admin.categories.index").With("status", lang.Get(r, "Category deleted."))
+	return web.RedirectRoute("admin.categories.index").
+		With("status", lang.Get(r, "Category added. It stays disabled until a super admin enables it."))
 }

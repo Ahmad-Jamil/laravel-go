@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useStatusLabel } from '../../components/admin/AppointmentDetail';
 import { Sheet } from '../../components/ui';
 import AdminLayout from '../../layouts/AdminLayout';
+import PageHeader from '../../components/admin/PageHeader';
 import { useAdminTime, useCan } from '../../lib/adminTime';
 import { useTranslate } from '../../lib/i18n';
 import type { UserRow } from '../../types/adminDirectory';
@@ -56,10 +57,12 @@ export default function Search({
         <AdminLayout>
             <Head title={t('Search')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Search')}</h1>
-            <p className="mt-2 text-base text-muted">
-                {t('Find a user or vendor by name or email, or an appointment by its number, in every country.')}
-            </p>
+            <PageHeader
+                title={t('Search')}
+                description={t(
+                    'Find a user or vendor by name or email, or an appointment by its number, in every country.',
+                )}
+            />
             {errors.q && (
                 <p role="alert" className="mt-4 text-base font-semibold text-danger">
                     {errors.q}

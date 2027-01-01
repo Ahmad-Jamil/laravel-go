@@ -25,18 +25,28 @@ func statuses(r *web.Request) []map[string]string {
 
 // GET /admin/vendors
 //
-// One country's vendors, narrowed by the filters. Without a supported country the page renders only the
-// picker and the problem, never every vendor.
+// One country's vendors, narrowed by the filters. A list without a country opens on the admin's own country (or
+// the first supported one), and the date defaults to today in that country's zone. With no supported country the
+// page renders only an empty state, never every vendor.
 func Index(r *web.Request) *web.Response {
+	countries, err := models.SupportedCountries(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if to, ok := admin.DirectoryRedirect(r, "/admin/vendors", countries, true); ok {
+		return to
+	}
+
 	filter, err := r.Query[models.VendorFilter]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	countries, err := models.SupportedCountries(r)
-	if err != nil {
-		return web.Fail(err)
+	zone := admin.CountryZone(countries, filter.Country)
+	if filter.CreatedBefore == "" {
+		filter.CreatedBefore = admin.Today(r, zone)
 	}
+
 	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
 	if err != nil {
 		return web.Fail(err)
@@ -45,20 +55,22 @@ func Index(r *web.Request) *web.Response {
 	problems := map[string]string{}
 
 	var vendors any = []models.VendorRow{}
-	if err := filter.Validate(r); err != nil {
-		var problem models.FilterProblem
-		if !errors.As(err, &problem) {
-			return web.Fail(err)
+	if len(countries) > 0 {
+		if err := filter.Validate(r); err != nil {
+			var problem models.FilterProblem
+			if !errors.As(err, &problem) {
+				return web.Fail(err)
+			}
+			for field, messages := range problem.Errors.All() {
+				problems[field] = messages[0]
+			}
+		} else {
+			paginator, err := models.SearchVendors(r, filter, zone, r.Page(perPage))
+			if err != nil {
+				return web.Fail(err)
+			}
+			vendors = paginator.WithQueryString()
 		}
-		for field, messages := range problem.Errors.All() {
-			problems[field] = messages[0]
-		}
-	} else {
-		paginator, err := models.SearchVendors(r, filter, admin.Zone(r), r.Page(perPage))
-		if err != nil {
-			return web.Fail(err)
-		}
-		vendors = paginator.WithQueryString()
 	}
 
 	return inertia.Render("admin/vendors/Index", inertia.Props{
@@ -67,7 +79,7 @@ func Index(r *web.Request) *web.Response {
 		"countries":  countries,
 		"categories": categories,
 		"statuses":   statuses(r),
-		"zone":       admin.Zone(r).String(),
+		"zone":       zone.String(),
 		"errors":     problems,
 	})
 }

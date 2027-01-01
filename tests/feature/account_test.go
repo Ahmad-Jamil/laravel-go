@@ -419,7 +419,7 @@ func TestAnAdminCannotReEnableADeletedVendor(t *testing.T) {
 
 	deleteAccount(t, client, owner)
 
-	actingAdmin(client, &boss).Delete(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID)).AssertNotFound()
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), reasonBody).AssertNotFound()
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": models.VendorStatusDisabled})
 }
 
@@ -433,11 +433,11 @@ func TestDeletedUsersAreLeftOutOfAdminListsAndCandidates(t *testing.T) {
 	countryOf(t, client, leaving, vendor.CountryID)
 	countryOf(t, client, owner, vendor.CountryID)
 
-	before := actingAdmin(client, &boss).Get("/admin/overview").Prop[float64]("totals.users")
+	before := actingAdmin(client, &boss).Get("/admin/overview").Prop[float64]("total.users")
 	deleteAccount(t, client, leaving)
 	deleteAccount(t, client, owner)
 
-	actingAdmin(client, &boss).Get("/admin/overview").AssertProp("totals.users", before-2)
+	actingAdmin(client, &boss).Get("/admin/overview").AssertProp("total.users", before-2)
 	actingAdmin(client, &boss).Get(vendorsURL(vendor.CountryID, nil)).AssertPropCount("vendors.data", 0)
 }
 
@@ -505,7 +505,7 @@ func TestAnUnblockedUserCanDeleteTheirAccount(t *testing.T) {
 	user := blockedUser(t, client)
 	boss := admin(client)
 
-	actingAdmin(client, &boss).Delete(blockPath(user.ID)).AssertRedirect(userPage(user.ID))
+	actingAdmin(client, &boss).DeleteJSON(blockPath(user.ID), reasonBody).AssertRedirect(userPage(user.ID))
 	user = storedUser(t, client, user.ID)
 
 	deleteAccount(t, client, user)

@@ -2,17 +2,16 @@ package feature_test
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
-	"go.laravel.com/mailtest"
 	"go.laravel.com/webtest"
 
 	"app/actions"
 	"app/database/factories"
-	"app/mails"
 	"app/models"
 	"app/tests"
 )
@@ -63,10 +62,15 @@ func adminPassword(client *laraveltest.Client, admin models.Admin) *webtest.Resp
 	return client.Post("/admin/login", url.Values{"email": {admin.Email}, "password": {"password"}})
 }
 
+// adminLogin logs the admin in on the client's browser: with a texted code on a new device, and without one on a
+// trusted device. The returned response is the last step.
 func adminLogin(t *testing.T, client *laraveltest.Client, admin models.Admin) *webtest.Response {
 	t.Helper()
 
-	adminPassword(client, admin).AssertRedirect("/admin/login/code")
+	probe := client.WithoutRedirects().Post("/admin/login", url.Values{"email": {admin.Email}, "password": {"password"}})
+	if !strings.HasSuffix(probe.Header.Get("Location"), "/admin/login/code") {
+		return adminPassword(client, admin)
+	}
 
 	return client.Post("/admin/login/code", url.Values{"code": {validCode(t, client, admin)}})
 }
@@ -84,7 +88,7 @@ func TestAnAdminLogsInWithPasswordAndCode(t *testing.T) {
 	for _, path := range []string{"/admin/login", "/admin/invitations/x"} {
 		client.Get(path).
 			AssertHeader("Cache-Control", "no-store").
-			AssertHeader("Referrer-Policy", "no-referrer").
+			AssertHeader("Referrer-Policy", "same-origin").
 			AssertHeader("X-Robots-Tag", "noindex")
 	}
 
@@ -93,61 +97,6 @@ func TestAnAdminLogsInWithPasswordAndCode(t *testing.T) {
 	if found := client.Find[models.Admin](admin.ID); found.LastLoginAt == nil || found.LastLoginIP == nil {
 		t.Fatalf("the login was not recorded: %v, %v", found.LastLoginAt, found.LastLoginIP)
 	}
-}
-
-func TestTheLoginCodeComesByEmail(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	admin := readyAdmin(t, client)
-
-	adminPassword(client, admin).AssertRedirect("/admin/login/code")
-	queued := emails.Queued[mails.AdminCode]()
-	if len(queued) != 1 || !queued[0].HasTo(admin.Email) || len(queued[0].Mailable.Code) != 6 {
-		t.Fatalf("queued codes = %+v, want one six-digit code to %s", queued, admin.Email)
-	}
-	code := queued[0].Mailable.Code
-	client.AssertDatabaseMissing("admins", db.Values{"id": admin.ID, "email_code_hash": code})
-
-	client.Post("/admin/login/code", url.Values{"code": {code}}).AssertRedirect("/admin/overview")
-	client.AssertDatabaseHas("admins", db.Values{"id": admin.ID, "email_code_hash": nil, "email_code_expires_at": nil})
-
-	// The code works once.
-	client.Post("/admin/logout", nil).AssertRedirect("/admin/login")
-	client.Travel(time.Minute)
-	adminPassword(client, admin).AssertRedirect("/admin/login/code")
-	client.Post("/admin/login/code", url.Values{"code": {code}}).AssertInvalid("code")
-	client.WithoutRedirects().Get("/admin").AssertRedirect("/admin/login")
-}
-
-func TestANewLoginCodeCanBeAskedForOnceAMinute(t *testing.T) {
-	client := tests.New(t)
-	emails := mailtest.New(client)
-	admin := readyAdmin(t, client)
-
-	client.Post("/admin/login/code/resend", nil).AssertRedirect("/admin/login")
-	emails.AssertNothingSent()
-
-	adminPassword(client, admin).AssertRedirect("/admin/login/code")
-	first := emails.Queued[mails.AdminCode]()[0].Mailable.Code
-
-	client.Post("/admin/login/code/resend", nil).AssertInvalid("code")
-	emails.AssertQueuedTimes[mails.AdminCode](1)
-
-	// Logging in again within the minute sends nothing new: the first code still works.
-	adminPassword(client, admin).AssertRedirect("/admin/login/code")
-	emails.AssertQueuedTimes[mails.AdminCode](1)
-
-	client.Travel(time.Minute)
-	client.Post("/admin/login/code/resend", nil).
-		AssertRedirect("/admin/login/code").
-		AssertProp("status", "We emailed you a new code.")
-	emails.AssertQueuedTimes[mails.AdminCode](2)
-	second := emails.Queued[mails.AdminCode]()[1].Mailable.Code
-
-	if first != second {
-		client.Post("/admin/login/code", url.Values{"code": {first}}).AssertInvalid("code")
-	}
-	client.Post("/admin/login/code", url.Values{"code": {second}}).AssertRedirect("/admin/overview")
 }
 
 func TestTheCodeStepNeedsAFreshPasswordStep(t *testing.T) {

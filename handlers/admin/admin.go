@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
 	"go.laravel.com/model"
+	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -19,19 +21,21 @@ const (
 	// IdleTimeout and SessionLifetime end an admin session that stays unused, or open, for too long.
 	IdleTimeout     = 30 * time.Minute
 	SessionLifetime = 12 * time.Hour
-	// ConfirmationWindow is how long a confirmed code lets critical actions go on without asking again.
-	ConfirmationWindow = 10 * time.Minute
 	// PendingLifetime is how long the code step stays open after the password step.
 	PendingLifetime = 5 * time.Minute
 
-	sessionKey  = "admin"
-	idKey       = "admin.id"
-	loggedInAt  = "admin.logged_in_at"
-	lastSeenAt  = "admin.last_seen_at"
-	confirmedAt = "admin.confirmed_at"
-	pendingKey  = "admin.pending"
-	pendingID   = "admin.pending.id"
-	pendingAt   = "admin.pending.at"
+	sessionKey = "admin"
+	idKey      = "admin.id"
+	loggedInAt = "admin.logged_in_at"
+	lastSeenAt = "admin.last_seen_at"
+	pendingKey = "admin.pending"
+	pendingID  = "admin.pending.id"
+	pendingAt  = "admin.pending.at"
+	// PictureDisk is where admin pictures are stored, the disk customer pictures use.
+	PictureDisk = "public"
+	// BackgroundHeader marks a request the page sent by itself, such as the bell's polling. It does not count as
+	// the admin being active, so it cannot keep an idle session open.
+	BackgroundHeader = "X-Admin-Background"
 	// IntendedKey holds the admin page a guest asked for, to open after the login.
 	IntendedKey = "admin.intended"
 )
@@ -96,7 +100,9 @@ func Current(r *web.Request) (*models.Admin, error) {
 		return nil, err
 	}
 
-	session.Put(lastSeenAt, now.Unix())
+	if r.Header.Get(BackgroundHeader) == "" {
+		session.Put(lastSeenAt, now.Unix())
+	}
 
 	return &admin, nil
 }
@@ -145,14 +151,14 @@ func ForgetPendingLogin(r *web.Request) {
 }
 
 func forget(r *web.Request) {
-	r.Session().Forget(idKey, loggedInAt, lastSeenAt, confirmedAt)
+	r.Session().Forget(idKey, loggedInAt, lastSeenAt)
 }
 
 // Headers keeps admin pages out of caches, referrers and search engines.
 func Headers(r *web.Request, next web.Next) *web.Response {
 	return next(r).
 		WithHeader("Cache-Control", "no-store").
-		WithHeader("Referrer-Policy", "no-referrer").
+		WithHeader("Referrer-Policy", "same-origin").
 		WithHeader("X-Robots-Tag", "noindex")
 }
 
@@ -187,8 +193,74 @@ type AdminProp struct {
 	Email       string              `json:"email"`
 	Country     string              `json:"country"`
 	Timezone    string              `json:"timezone"`
+	Picture     *string             `json:"picture"`
+	Roles       []string            `json:"roles"`
 	Permissions []models.Permission `json:"permissions"`
-	Confirmed   bool                `json:"confirmed"`
+	// IdleSeconds is how long the session lasts without activity, and LifetimeSeconds how long until it ends
+	// whatever the admin does (the 12 hour limit). The page warns before the shorter of the two runs out.
+	IdleSeconds     int `json:"idle_seconds"`
+	LifetimeSeconds int `json:"lifetime_seconds"`
+}
+
+// roleNames are the names of the admin's roles that have not expired.
+func roleNames(r *web.Request, adminID int64) ([]string, error) {
+	names, err := db.Table("admin_roles").
+		Join("roles", "roles.id", "=", "admin_roles.role_id").
+		WhereEq("admin_roles.admin_id", adminID).
+		WhereGroup(func(q *db.Query) *db.Query {
+			return q.WhereNull("admin_roles.expires_at").OrWhereGt("admin_roles.expires_at", date.Now(r))
+		}).
+		OrderBy("roles.name").
+		Pluck[string](r, "roles.name")
+	if names == nil {
+		names = []string{}
+	}
+
+	return names, err
+}
+
+// PictureURL is where the admin's picture is served from, or nil when they have none.
+func PictureURL(ctx context.Context, picture *string) (*string, error) {
+	if picture == nil {
+		return nil, nil
+	}
+
+	url, err := storage.Use(PictureDisk).URL(ctx, *picture)
+	if err != nil {
+		return nil, err
+	}
+
+	return &url, nil
+}
+
+// lifetimeLeft is how many seconds remain before the 12 hour limit ends this session.
+func lifetimeLeft(r *web.Request) int {
+	loggedIn, _ := r.Session().Value[int64](loggedInAt)
+	left := time.Unix(loggedIn, 0).Add(SessionLifetime).Sub(date.Now(r))
+
+	return max(0, int(left.Seconds()))
+}
+
+// latestNotifications is how many notifications the admin bell lists.
+const latestNotifications = 5
+
+// notifications is the admin's unread count and newest notifications, for the bell.
+func notifications(r *web.Request, adminID int64) (map[string]any, error) {
+	unread, err := models.UnreadAdminNotificationCount(r, adminID)
+	if err != nil {
+		return nil, err
+	}
+	latest, err := models.LatestAdminNotifications(r, adminID, latestNotifications)
+	if err != nil {
+		return nil, err
+	}
+
+	items := make([]models.AdminNotificationItem, len(latest))
+	for i, notification := range latest {
+		items[i] = notification.Item()
+	}
+
+	return map[string]any{"unread": unread, "latest": items}, nil
 }
 
 // Share gives every admin page the "admin" prop. It runs after auth.Via(Current).
@@ -200,14 +272,33 @@ func Share(r *web.Request, next web.Next) *web.Response {
 		return web.Fail(err)
 	}
 
+	picture, err := PictureURL(r, current.Picture)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	roles, err := roleNames(r, current.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	inertia.Share(r, "admin", AdminProp{
-		Name:        current.Name,
-		Email:       current.Email,
-		Country:     country.CountryName,
-		Timezone:    zoneOf(country).String(),
-		Permissions: current.Permissions.Names(),
-		Confirmed:   Confirmed(r),
+		Name:            current.Name,
+		Email:           current.Email,
+		Country:         country.CountryName,
+		Timezone:        zoneOf(country).String(),
+		Picture:         picture,
+		Roles:           roles,
+		Permissions:     current.Permissions.Names(),
+		IdleSeconds:     int(IdleTimeout.Seconds()),
+		LifetimeSeconds: lifetimeLeft(r),
 	})
+
+	bell, err := notifications(r, current.ID)
+	if err != nil {
+		return web.Fail(err)
+	}
+	inertia.Share(r, "notifications", bell)
 
 	return next(r)
 }
@@ -232,11 +323,4 @@ func zoneOf(country models.Country) *time.Location {
 	}
 
 	return zone
-}
-
-// Confirmed reports whether a code was confirmed in the last ConfirmationWindow.
-func Confirmed(r *web.Request) bool {
-	at, ok := r.Session().Value[int64](confirmedAt)
-
-	return ok && date.Now(r).Sub(time.Unix(at, 0)) < ConfirmationWindow
 }

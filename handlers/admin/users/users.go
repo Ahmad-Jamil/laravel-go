@@ -15,48 +15,54 @@ const perPage = 25
 
 // GET /admin/users
 //
-// One country's users, narrowed by the filters. Without a supported country the page renders only the
-// picker and the problem, never every user.
+// One country's users, narrowed by the filters. A list without a country opens on the admin's own country (or the
+// first supported one), and the date defaults to today in that country's zone. With no supported country the page
+// renders only an empty state, never every user.
 func Index(r *web.Request) *web.Response {
+	countries, err := models.SupportedCountries(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if to, ok := admin.DirectoryRedirect(r, "/admin/users", countries, false); ok {
+		return to
+	}
+
 	filter, err := r.Query[models.DirectoryFilter]()
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	countries, err := models.SupportedCountries(r)
-	if err != nil {
-		return web.Fail(err)
+	zone := admin.CountryZone(countries, filter.Country)
+	if filter.CreatedBefore == "" {
+		filter.CreatedBefore = admin.Today(r, zone)
 	}
 
 	problems := map[string]string{}
-	rows := []models.UserRow{}
 
-	var users any
-	if err := filter.Validate(r); err != nil {
-		var problem models.FilterProblem
-		if !errors.As(err, &problem) {
-			return web.Fail(err)
+	var users any = []models.UserRow{}
+	if len(countries) > 0 {
+		if err := filter.Validate(r); err != nil {
+			var problem models.FilterProblem
+			if !errors.As(err, &problem) {
+				return web.Fail(err)
+			}
+			for field, messages := range problem.Errors.All() {
+				problems[field] = messages[0]
+			}
+		} else {
+			paginator, err := models.SearchUsers(r, filter, zone, r.Page(perPage))
+			if err != nil {
+				return web.Fail(err)
+			}
+			users = paginator.WithQueryString()
 		}
-		for field, messages := range problem.Errors.All() {
-			problems[field] = messages[0]
-		}
-	} else {
-		paginator, err := models.SearchUsers(r, filter, admin.Zone(r), r.Page(perPage))
-		if err != nil {
-			return web.Fail(err)
-		}
-		users = paginator.WithQueryString()
-	}
-
-	if users == nil {
-		users = rows
 	}
 
 	return inertia.Render("admin/users/Index", inertia.Props{
 		"users":     users,
 		"filters":   filter,
 		"countries": countries,
-		"zone":      admin.Zone(r).String(),
+		"zone":      zone.String(),
 		"errors":    problems,
 	})
 }

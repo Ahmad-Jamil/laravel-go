@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"go.laravel.com/db"
-	"go.laravel.com/laraveltest"
 
 	"app/models"
 	"app/tests"
@@ -13,9 +12,9 @@ import (
 
 const newPassword = "Fresh-horse-4242"
 
-func passwordForm(client *laraveltest.Client, current, code, next string) url.Values {
+func passwordForm(current, next string) url.Values {
 	return url.Values{
-		"current_password": {current}, "code": {code}, "password": {next}, "password_confirmation": {next},
+		"current_password": {current}, "password": {next}, "password_confirmation": {next},
 	}
 }
 
@@ -26,7 +25,7 @@ func TestChangingThePasswordKeepsThisTabOnly(t *testing.T) {
 	adminLogin(t, client, staff).AssertRedirect("/admin/overview")
 	adminLogin(t, other, staff).AssertRedirect("/admin/overview")
 
-	client.Put("/admin/account/password", passwordForm(client, "password", validCode(t, client, staff), newPassword)).
+	client.Put("/admin/account/password", passwordForm("password", newPassword)).
 		AssertRedirect("/admin/account").
 		AssertProp("status", "Your password was changed.")
 
@@ -41,23 +40,21 @@ func TestChangingThePasswordKeepsThisTabOnly(t *testing.T) {
 	fresh.Post("/admin/login", url.Values{"email": {staff.Email}, "password": {newPassword}}).AssertRedirect("/admin/login/code")
 }
 
-func TestAWrongCurrentPasswordOrCodeChangesNothing(t *testing.T) {
+func TestAWrongCurrentPasswordOrAWeakNewOneChangesNothing(t *testing.T) {
 	client := tests.New(t)
 	staff := readyAdmin(t, client)
 	adminLogin(t, client, staff).AssertRedirect("/admin/overview")
 
-	client.Put("/admin/account/password", passwordForm(client, "not-my-password", validCode(t, client, staff), newPassword)).
+	client.Put("/admin/account/password", passwordForm("not-my-password", newPassword)).
 		AssertInvalid("current_password")
-	client.Put("/admin/account/password", passwordForm(client, "password", wrongCode(t, client, staff), newPassword)).
-		AssertInvalid("code")
-	client.Put("/admin/account/password", passwordForm(client, "password", validCode(t, client, staff), "short")).
+	client.Put("/admin/account/password", passwordForm("password", "short")).
 		AssertInvalid("password")
 
 	if found := client.Find[models.Admin](staff.ID); *found.Password != *staff.Password {
 		t.Fatal("the password changed")
 	}
 	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "admin.password_changed"})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.two_factor_failed", "subject_id": staff.ID})
+	client.AssertDatabaseHas("admins", db.Values{"id": staff.ID, "failed_logins": 1})
 }
 
 func TestLoggingOutOtherDevices(t *testing.T) {

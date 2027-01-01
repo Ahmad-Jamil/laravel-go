@@ -2,10 +2,12 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import AppointmentDetail, { useStatusLabel } from '../../../components/admin/AppointmentDetail';
-import CriticalActionDialog from '../../../components/admin/CriticalActionDialog';
+import ReasonField from '../../../components/admin/ReasonField';
 import StaffNotes from '../../../components/admin/StaffNotes';
-import { Button, buttonClass, Notice, Sheet } from '../../../components/ui';
+import { Button, buttonClass, ConfirmDialog, Notice, Sheet } from '../../../components/ui';
+import StatusBadge from '../../../components/admin/StatusBadge';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useAdminTime, useCan } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
 import type { AppointmentFull, VendorDetail, VendorHistory } from '../../../types/adminVendor';
@@ -16,7 +18,6 @@ const reminderGapMs = 24 * 60 * 60 * 1000;
 
 const statuses = ['booked', 'completed', 'no_show', 'cancelled'];
 const reload = ['history', 'filters'];
-const dots = { pending: 'bg-saffron', active: 'bg-success', disabled: 'bg-muted' };
 const labels = { pending: 'Pending', active: 'Active', disabled: 'Disabled' };
 
 export default function Show({
@@ -44,7 +45,8 @@ export default function Show({
         locale: string;
     }>().props;
     const [openId, setOpenId] = useState<number | null>(appointment?.id ?? null);
-    const [disabling, setDisabling] = useState(false);
+    const [action, setAction] = useState<'disable' | 'enable' | 'reminder' | null>(null);
+    const [reason, setReason] = useState('');
     const [processing, setProcessing] = useState(false);
 
     const status = filters?.status ?? '';
@@ -86,13 +88,27 @@ export default function Show({
         }
     };
 
-    const disable = (confirmation: { reason: string; code: string }) => {
+    const close = () => {
+        setAction(null);
+        setReason('');
+    };
+
+    const confirm = () => {
         setProcessing(true);
-        router.post(`/admin/vendors/${vendor.id}/disabled`, confirmation, {
+
+        const options = {
             preserveScroll: true,
-            onSuccess: () => setDisabling(false),
+            onSuccess: close,
+            onError: (problems: Record<string, string>) => {
+                if (!problems.reason) close();
+            },
             onFinish: () => setProcessing(false),
-        });
+        };
+        const url = `/admin/vendors/${vendor.id}/disabled`;
+
+        if (action === 'disable') router.post(url, { reason }, options);
+        if (action === 'enable') router.delete(url, { ...options, data: { reason } });
+        if (action === 'reminder') router.post(`/admin/vendors/${vendor.id}/reminders`, { reason }, options);
     };
 
     const reminders = vendor.reminders;
@@ -149,12 +165,11 @@ export default function Show({
                 {t('Back to vendors')}
             </Link>
 
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-                <h1 className="font-display text-4xl font-bold sm:text-5xl">{vendor.name}</h1>
-                <span className="inline-flex items-center gap-1.5 text-base font-semibold">
-                    <span aria-hidden="true" className={`size-2.5 rounded-full ${dots[vendor.status]}`} />
-                    {t(labels[vendor.status])}
-                </span>
+            <div className="mt-3">
+                <PageHeader
+                    title={vendor.name}
+                    action={<StatusBadge status={vendor.status} label={t(labels[vendor.status])} />}
+                />
             </div>
             {notice && <Notice className="mt-6">{notice}</Notice>}
             {vendor.deleted_at && (
@@ -181,17 +196,12 @@ export default function Show({
                 <div className="mt-4 flex flex-wrap gap-3">
                     {vendor.status === 'disabled'
                         ? can('vendors.enable') && (
-                              <Button
-                                  variant="secondary"
-                                  onClick={() =>
-                                      router.delete(`/admin/vendors/${vendor.id}/disabled`, { preserveScroll: true })
-                                  }
-                              >
+                              <Button variant="secondary" onClick={() => setAction('enable')}>
                                   {t('Enable')}
                               </Button>
                           )
                         : can('vendors.disable') && (
-                              <Button variant="danger" onClick={() => setDisabling(true)}>
+                              <Button variant="danger" onClick={() => setAction('disable')}>
                                   {t('Disable')}
                               </Button>
                           )}
@@ -250,13 +260,7 @@ export default function Show({
                                             type="button"
                                             size="sm"
                                             disabled={reminderBlock !== null}
-                                            onClick={() =>
-                                                router.post(
-                                                    `/admin/vendors/${vendor.id}/reminders`,
-                                                    {},
-                                                    { preserveScroll: true },
-                                                )
-                                            }
+                                            onClick={() => setAction('reminder')}
                                         >
                                             {t('Send reminder')}
                                         </Button>
@@ -395,18 +399,37 @@ export default function Show({
 
             {vendor.notes && <StaffNotes notes={vendor.notes} url={`/admin/vendors/${vendor.id}/notes`} />}
 
-            <CriticalActionDialog
-                open={disabling}
-                title={t('Disable this vendor?')}
-                description={t(
-                    'The vendor disappears from the site and its upcoming appointments are cancelled. Customers are told.',
-                )}
-                confirmLabel={t('Disable vendor')}
+            <ConfirmDialog
+                open={action !== null}
+                title={
+                    action === 'reminder'
+                        ? t('Send an activation reminder?')
+                        : action === 'enable'
+                          ? t('Enable this vendor?')
+                          : t('Disable this vendor?')
+                }
+                description={
+                    action === 'reminder'
+                        ? t('The vendor is emailed the activation link again.')
+                        : action === 'enable'
+                          ? t("The vendor comes back to the status its owner's email verification allows.")
+                          : t(
+                                'The vendor disappears from the site and its upcoming appointments are cancelled. Customers are told.',
+                            )
+                }
+                confirmLabel={
+                    action === 'reminder'
+                        ? t('Send reminder')
+                        : action === 'enable'
+                          ? t('Enable vendor')
+                          : t('Disable vendor')
+                }
                 processing={processing}
-                errors={errors}
-                onConfirm={disable}
-                onCancel={() => setDisabling(false)}
-            />
+                onConfirm={confirm}
+                onCancel={close}
+            >
+                <ReasonField value={reason} onChange={setReason} error={errors.reason} />
+            </ConfirmDialog>
         </AdminLayout>
     );
 }

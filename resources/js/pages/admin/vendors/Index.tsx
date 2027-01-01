@@ -2,8 +2,11 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import DirectoryFilters from '../../../components/admin/DirectoryFilters';
-import { Button, buttonClass, Notice, Sheet } from '../../../components/ui';
+import ReasonField from '../../../components/admin/ReasonField';
+import { Button, buttonClass, ConfirmDialog, Notice, Sheet } from '../../../components/ui';
+import StatusBadge from '../../../components/admin/StatusBadge';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useAdminTime, useCan } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
 import type {
@@ -15,7 +18,6 @@ import type {
 } from '../../../types/adminDirectory';
 import type { VendorRow } from '../../../types/adminVendor';
 
-const dots = { pending: 'bg-saffron', active: 'bg-success', disabled: 'bg-muted' };
 const labels = { pending: 'Pending', active: 'Active', disabled: 'Disabled' };
 
 export default function Index({
@@ -24,18 +26,23 @@ export default function Index({
     countries,
     categories,
     statuses,
+    errors,
 }: {
     vendors: Pagination<VendorRow> | VendorRow[];
     filters: DirectoryFilter;
     countries: DirectoryCountry[];
     categories: DirectoryCategory[];
     statuses: DirectoryStatus[];
+    errors: Record<string, string>;
 }) {
     const t = useTranslate();
     const time = useAdminTime();
     const can = useCan();
     const { status: notice } = usePage<{ status?: string | null }>().props;
     const [selected, setSelected] = useState<number[]>([]);
+    const [bulk, setBulk] = useState<'selected' | 'all' | null>(null);
+    const [reason, setReason] = useState('');
+    const [processing, setProcessing] = useState(false);
     const page = Array.isArray(vendors) ? null : vendors;
     const rows = page ? page.data : [];
 
@@ -48,14 +55,11 @@ export default function Index({
     useEffect(() => setSelected([]), [vendors]);
 
     const total = page ? page.total : 0;
-    const showBar =
-        can('vendors.send_reminder') &&
-        filters.activated === 'no' &&
-        (selected.length > 0 || filters.created_before !== '');
+    const canRemind = can('vendors.send_reminder') && filters.status === 'pending';
+    const showBar = canRemind && (selected.length > 0 || total > 0);
     const sent = {
         country: filters.country,
-        activated: filters.activated,
-        status: filters.status ?? '',
+        status: filters.status,
         category: filters.category ?? '',
         created_before: filters.created_before,
         search: filters.search,
@@ -64,21 +68,30 @@ export default function Index({
     const toggle = (id: number) =>
         setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
 
-    const sendSelected = () =>
-        router.post('/admin/vendors/reminders', { ...sent, ids: selected }, { preserveScroll: true });
+    const close = () => {
+        setBulk(null);
+        setReason('');
+    };
 
-    const sendAll = () => {
-        const count = Math.min(total, 100);
-        if (window.confirm(t('Send a reminder to :count vendors?', { count }))) {
-            router.post('/admin/vendors/reminders', { ...sent, all_matching: '1' }, { preserveScroll: true });
-        }
+    const confirm = () => {
+        setProcessing(true);
+        const data = bulk === 'all' ? { ...sent, all_matching: '1', reason } : { ...sent, ids: selected, reason };
+
+        router.post('/admin/vendors/reminders', data, {
+            preserveScroll: true,
+            onSuccess: close,
+            onError: (problems: Record<string, string>) => {
+                if (!problems.reason) close();
+            },
+            onFinish: () => setProcessing(false),
+        });
     };
 
     return (
         <AdminLayout>
             <Head title={t('Vendors')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Vendors')}</h1>
+            <PageHeader title={t('Vendors')} />
 
             {notice && <Notice className="mt-6">{notice}</Notice>}
 
@@ -87,22 +100,24 @@ export default function Index({
             {showBar && (
                 <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-edge p-4">
                     {selected.length > 0 && (
-                        <Button type="button" onClick={sendSelected}>
+                        <Button type="button" onClick={() => setBulk('selected')}>
                             {t('Send reminder to :count selected', { count: selected.length })}
                         </Button>
                     )}
-                    {filters.created_before !== '' && total > 0 && (
-                        <Button type="button" variant="secondary" onClick={sendAll}>
+                    {total > 0 && (
+                        <Button type="button" variant="secondary" onClick={() => setBulk('all')}>
                             {t('Send reminder to all :total matching (the oldest 100)', { total })}
                         </Button>
                     )}
                 </div>
             )}
 
-            {!page ? (
-                !filters.country && (
-                    <p className="mt-8 text-base text-muted">{t('Choose a country to see its vendors.')}</p>
-                )
+            {countries.length === 0 ? (
+                <p className="mt-8 text-base text-muted">{t('No country is supported yet.')}</p>
+            ) : !page ? (
+                <p className="mt-8 text-base text-muted">
+                    {errors.country ?? t('Choose a country to see its vendors.')}
+                </p>
             ) : (
                 <Sheet className="mt-8 !p-0">
                     {rows.length === 0 ? (
@@ -111,7 +126,7 @@ export default function Index({
                         <ul className="divide-y divide-line">
                             {rows.map((vendor) => (
                                 <li key={vendor.id} className="flex items-center hover:bg-surface">
-                                    {can('vendors.send_reminder') && filters.activated === 'no' && (
+                                    {canRemind && (
                                         <input
                                             type="checkbox"
                                             aria-label={t('Select :name', { name: vendor.name })}
@@ -150,16 +165,7 @@ export default function Index({
                                                 </p>
                                             )}
                                         </div>
-                                        <span className="inline-flex items-center gap-1.5 text-base font-semibold">
-                                            <span
-                                                aria-hidden="true"
-                                                className={`size-2.5 rounded-full ${dots[vendor.status]}`}
-                                            />
-                                            {t(labels[vendor.status])}
-                                        </span>
-                                        <span className="rounded-full border border-edge px-3 py-1 text-xs font-semibold">
-                                            {vendor.email_verified_at ? t('Activated') : t('Not activated')}
-                                        </span>
+                                        <StatusBadge status={vendor.status} label={t(labels[vendor.status])} />
                                     </Link>
                                     <Link
                                         href={`/admin/users/${vendor.owner_id}`}
@@ -197,6 +203,22 @@ export default function Index({
                     )}
                 </nav>
             )}
+
+            <ConfirmDialog
+                open={bulk !== null}
+                title={t('Send activation reminders?')}
+                description={
+                    bulk === 'all'
+                        ? t('Send a reminder to :count vendors?', { count: Math.min(total, 100) })
+                        : t('Send reminder to :count selected', { count: selected.length })
+                }
+                confirmLabel={t('Send reminder')}
+                processing={processing}
+                onConfirm={confirm}
+                onCancel={close}
+            >
+                <ReasonField value={reason} onChange={setReason} error={errors.reason} />
+            </ConfirmDialog>
         </AdminLayout>
     );
 }

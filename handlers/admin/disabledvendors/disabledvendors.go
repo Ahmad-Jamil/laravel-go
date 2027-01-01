@@ -19,7 +19,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -45,7 +45,12 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)
 	}
 
-	if err := actions.EnableVendor(r, &vendor, admin.Actor(r)); err != nil {
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := actions.EnableVendor(r, &vendor, admin.Actor(r), reason); err != nil {
 		return web.Fail(err)
 	}
 

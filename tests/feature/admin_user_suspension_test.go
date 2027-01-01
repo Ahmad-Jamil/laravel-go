@@ -24,18 +24,18 @@ const (
 
 func suspensionPath(id int64) string { return fmt.Sprintf("/admin/users/%d/suspension", id) }
 
-// suspend has boss suspend the user with suspensionReason and a valid code.
+// suspend has boss suspend the user with suspensionReason.
 func suspend(t *testing.T, client *laraveltest.Client, boss models.Admin, user models.User) {
 	t.Helper()
 
-	form := url.Values{"reason": {suspensionReason}, "code": {validCode(t, client, boss)}}
+	form := url.Values{"reason": {suspensionReason}}
 	actingAdmin(client, &boss).Post(suspensionPath(user.ID), form).AssertRedirect(userPage(user.ID))
 }
 
 func reactivate(t *testing.T, client *laraveltest.Client, boss models.Admin, user models.User) {
 	t.Helper()
 
-	form := map[string]string{"reason": "Spoke with the user on the phone", "code": validCode(t, client, boss)}
+	form := map[string]string{"reason": "Spoke with the user on the phone"}
 	actingAdmin(client, &boss).DeleteJSON(suspensionPath(user.ID), form).AssertRedirect(userPage(user.ID))
 }
 
@@ -71,15 +71,15 @@ func TestASuspendedUsersOpenSessionEnds(t *testing.T) {
 	browser.Get("/appointments").AssertRedirect("/login").AssertGuest()
 }
 
-func TestSuspendingNeedsAReasonAndACode(t *testing.T) {
+func TestSuspendingNeedsAReason(t *testing.T) {
 	client := tests.New(t)
 	boss := admin(client)
 	user := client.Create(factories.User)
 	browser := actingAdmin(client, &boss)
 
-	browser.Post(suspensionPath(user.ID), url.Values{}).AssertInvalid("reason", "code")
-	browser.Post(suspensionPath(user.ID), url.Values{"reason": {suspensionReason}, "code": {wrongCode(t, client, boss)}}).AssertInvalid("code")
-	long := url.Values{"reason": {strings.Repeat("a", 501)}, "code": {validCode(t, client, boss)}}
+	browser.Post(suspensionPath(user.ID), url.Values{}).AssertInvalid("reason")
+	browser.Post(suspensionPath(user.ID), url.Values{"reason": {"too short"}}).AssertInvalid("reason")
+	long := url.Values{"reason": {strings.Repeat("a", 501)}}
 	browser.Post(suspensionPath(user.ID), long).AssertInvalid("reason")
 
 	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "suspended_at": nil})
@@ -91,7 +91,7 @@ func TestSuspendingNeedsItsPermission(t *testing.T) {
 	staff := roleAdmin(client, models.UsersView, models.UsersUnblock)
 	user := client.Create(factories.User)
 
-	actingAdmin(client, &staff).Post(suspensionPath(user.ID), confirmation(t, client, staff)).AssertForbidden()
+	actingAdmin(client, &staff).Post(suspensionPath(user.ID), withReason()).AssertForbidden()
 	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "suspended_at": nil})
 }
 
@@ -135,7 +135,7 @@ func TestReactivatingDoesNotUnblock(t *testing.T) {
 		AssertInvalidMessage("email", blockedText).
 		AssertGuest()
 
-	actingAdmin(client, &boss).Delete(blockPath(user.ID))
+	actingAdmin(client, &boss).DeleteJSON(blockPath(user.ID), reasonBody)
 	client.NewBrowser().Post("/login", url.Values{"email": {user.Email}, "password": {"password"}}).AssertAuthenticatedAs(&user)
 }
 
@@ -145,7 +145,7 @@ func TestUnblockingDoesNotReactivate(t *testing.T) {
 	user := blockedUser(t, client)
 
 	suspend(t, client, boss, user)
-	actingAdmin(client, &boss).Delete(blockPath(user.ID)).AssertRedirect(userPage(user.ID))
+	actingAdmin(client, &boss).DeleteJSON(blockPath(user.ID), reasonBody).AssertRedirect(userPage(user.ID))
 
 	client.NewBrowser().Post("/login", url.Values{"email": {user.Email}, "password": {"password"}}).
 		AssertInvalidMessage("email", suspendedText).
@@ -158,13 +158,13 @@ func TestSuspendingTwiceIsRefused(t *testing.T) {
 	user := client.Create(factories.User)
 
 	suspend(t, client, boss, user)
-	actingAdmin(client, &boss).Post(suspensionPath(user.ID), url.Values{"reason": {suspensionReason}, "code": {validCode(t, client, boss)}}).
+	actingAdmin(client, &boss).Post(suspensionPath(user.ID), url.Values{"reason": {suspensionReason}}).
 		AssertRedirect(userPage(user.ID)).
 		AssertSessionHas("status", "This user is already suspended.")
 	client.AssertDatabaseCount("audit_logs", countAudits(t, client, "user.suspended", 1))
 
 	other := client.Create(factories.User)
-	actingAdmin(client, &boss).DeleteJSON(suspensionPath(other.ID), map[string]string{"reason": "Spoke with the user on the phone", "code": validCode(t, client, boss)}).
+	actingAdmin(client, &boss).DeleteJSON(suspensionPath(other.ID), map[string]string{"reason": "Spoke with the user on the phone"}).
 		AssertRedirect(userPage(other.ID)).
 		AssertSessionHas("status", "This user is not suspended.")
 	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "user.reactivated"})
@@ -175,7 +175,7 @@ func TestADeletedUserCannotBeSuspended(t *testing.T) {
 	boss := admin(client)
 	user := client.Create(factories.User, func(u *models.User) { u.DeletedAt = new(client.Now()) })
 
-	actingAdmin(client, &boss).Post(suspensionPath(user.ID), confirmation(t, client, boss)).AssertNotFound()
+	actingAdmin(client, &boss).Post(suspensionPath(user.ID), withReason()).AssertNotFound()
 	client.AssertDatabaseHas("users", db.Values{"id": user.ID, "suspended_at": nil})
 }
 

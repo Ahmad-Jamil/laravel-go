@@ -15,7 +15,6 @@ import (
 // PasswordForm changes the admin's own password.
 type PasswordForm struct {
 	CurrentPassword      string `json:"current_password"`
-	Code                 string `json:"code"`
 	Password             string `json:"password"`
 	PasswordConfirmation string `json:"password_confirmation"`
 }
@@ -23,7 +22,6 @@ type PasswordForm struct {
 func (f *PasswordForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.CurrentPassword, rule.Required, rule.Max(1024)),
-		rule.Field(&f.Code, rule.Required, rule.Max(32)),
 		rule.Field(&f.Password, rule.Required, rule.Password.Min(12).Letters().MixedCase().Numbers(), rule.Max(1024), hash.Password, rule.Confirmed),
 	)
 }
@@ -37,7 +35,7 @@ func Update(r *web.Request) *web.Response {
 
 	// The action reloads the admin, so it gets a copy.
 	current := *r.User[models.Admin]()
-	if err := actions.ChangeAdminPassword(r, &current, form.CurrentPassword, form.Code, form.Password, admin.Actor(r)); err != nil {
+	if err := actions.ChangeAdminPassword(r, &current, form.CurrentPassword, form.Password, admin.Actor(r)); err != nil {
 		return admin.Refuse(r, err)
 	}
 

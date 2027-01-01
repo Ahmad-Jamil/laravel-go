@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/lang"
 	"go.laravel.com/mail"
 	"go.laravel.com/model"
+	"go.laravel.com/sms"
 	"go.laravel.com/urls"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
@@ -37,10 +38,13 @@ const (
 
 var (
 	ErrAdminEmailTaken  = errors.New("an admin with this email already exists")
+	ErrAdminPhoneTaken  = errors.New("an admin with this phone already exists")
 	ErrAdminCredentials = errors.New("These credentials do not match our records.")
 	ErrAdminCode        = errors.New("The code is not valid.")
+	ErrAdminNoPhone     = errors.New("This admin has no phone to text a code to.")
 	ErrLastSuperAdmin   = errors.New("There must always be at least one active super admin.")
 	ErrAlreadySetUp     = errors.New("This admin has already set up their account.")
+	ErrSuperAdminTarget = errors.New("Only a super admin can change a super admin.")
 )
 
 // ErrAdminLocked is returned while too many failed logins keep the admin out.
@@ -58,8 +62,48 @@ func (e ErrAdminLocked) Minutes(now time.Time) int {
 type NewAdmin struct {
 	Name      string
 	Email     string
+	Phone     string // E.164, already normalised (NormalizePhone)
 	CountryID int64
 	InvitedBy *int64
+}
+
+var errInvalidPhone = errors.New("invalid phone")
+
+// NormalizePhone joins what the admin typed with the country's phone extension and returns the E.164 number.
+// A number that starts with "+" is used as it is. Otherwise one leading zero is dropped, as in 050 123 4567.
+// Spaces, dots, hyphens and parentheses are ignored. The result has 8 to 15 digits.
+func NormalizePhone(country models.Country, raw string) (string, error) {
+	typed := strings.TrimSpace(raw)
+	if !strings.HasPrefix(typed, "+") {
+		typed = country.PhoneExtension + strings.TrimPrefix(stripPhoneMarks(typed), "0")
+	}
+
+	number, err := sms.Normalize(typed)
+	if err != nil || len(number) < 9 {
+		return "", errInvalidPhone
+	}
+
+	return number, nil
+}
+
+func stripPhoneMarks(s string) string {
+	return strings.Map(func(r rune) rune {
+		if strings.ContainsRune(" -.()", r) {
+			return -1
+		}
+
+		return r
+	}, s)
+}
+
+// phoneFor normalises the phone for a form, with a field error on "phone" when it is not a number.
+func phoneFor(ctx context.Context, country models.Country, raw string) (string, error) {
+	number, err := NormalizePhone(country, raw)
+	if err != nil {
+		return "", fieldError(ctx, "phone", "Enter a valid phone number.")
+	}
+
+	return number, nil
 }
 
 // CreateAdmin stores the admin with a fresh invitation and returns the plain token, which is never stored.
@@ -74,6 +118,7 @@ func CreateAdmin(ctx context.Context, input NewAdmin) (models.Admin, string, err
 	admin := models.Admin{
 		Name:                input.Name,
 		Email:               strings.ToLower(input.Email),
+		Phone:               nullIfEmpty(input.Phone),
 		CountryID:           input.CountryID,
 		InvitedBy:           input.InvitedBy,
 		InvitationTokenHash: new(InvitationTokenHash(token)),
@@ -82,6 +127,12 @@ func CreateAdmin(ctx context.Context, input NewAdmin) (models.Admin, string, err
 
 	if err := model.Create(ctx, &admin); err != nil {
 		if db.IsUniqueViolation(err) {
+			if input.Phone != "" {
+				if taken, err := model.Query[models.Admin]().WhereEq("phone", input.Phone).Exists(ctx); err == nil && taken {
+					return models.Admin{}, "", ErrAdminPhoneTaken
+				}
+			}
+
 			return models.Admin{}, "", ErrAdminEmailTaken
 		}
 
@@ -208,12 +259,17 @@ func CheckAdminCode(ctx context.Context, admin *models.Admin, code string) error
 		*admin = fresh
 
 		now := date.Now(ctx)
-		switch {
-		case admin.LockedAt(now):
+		if admin.LockedAt(now) {
 			return ErrAdminLocked{Until: *admin.LockedUntil}
-		case !admin.CanLogIn(now):
+		}
+		if !admin.CanLogIn(now) {
 			return ErrAdminCredentials
-		case !matchesAdminCode(*admin, code, now):
+		}
+		matches, err := matchesAdminCode(ctx, *admin, code, now)
+		if err != nil {
+			return err
+		}
+		if !matches {
 			return ErrAdminCode
 		}
 
@@ -308,7 +364,8 @@ func sessionsEnd(ctx context.Context) time.Time {
 	return date.Now(ctx).Truncate(time.Second).Add(time.Second)
 }
 
-// RevokeAdminSessions refuses every session of the admin that logged in before at.
+// RevokeAdminSessions refuses every session of the admin that logged in before at, and forgets their trusted
+// devices, so the next login on any browser asks for a texted code.
 func RevokeAdminSessions(ctx context.Context, admin *models.Admin, at time.Time) error {
 	_, err := model.Query[models.Admin]().WhereEq("id", admin.ID).Update(ctx, db.Values{"sessions_revoked_at": at})
 	if err != nil {
@@ -317,23 +374,29 @@ func RevokeAdminSessions(ctx context.Context, admin *models.Admin, at time.Time)
 
 	admin.SessionsRevokedAt = &at
 
-	return nil
+	return RevokeAdminDevices(ctx, admin)
 }
 
 type InviteAdmin struct {
 	Name      string
 	Email     string
+	Phone     string // as typed: the country's extension is added when it has no "+"
 	CountryID int64
 	RoleIDs   []int64
 }
 
 // InviteAdminByEmail creates the admin with the roles and sends the setup link. The actor must be allowed to
 // give every role.
-func InviteAdminByEmail(ctx context.Context, input InviteAdmin, actor models.Admin, by models.AdminActor) (models.Admin, error) {
+func InviteAdminByEmail(ctx context.Context, input InviteAdmin, actor models.Admin, by models.AdminActor, reason string) (models.Admin, error) {
 	var invited models.Admin
 
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		country, err := supportedCountry(ctx, input.CountryID)
+		if err != nil {
+			return err
+		}
+
+		phone, err := phoneFor(ctx, country, input.Phone)
 		if err != nil {
 			return err
 		}
@@ -348,10 +411,13 @@ func InviteAdminByEmail(ctx context.Context, input InviteAdmin, actor models.Adm
 		}
 
 		admin, token, err := CreateAdmin(ctx, NewAdmin{
-			Name: input.Name, Email: input.Email, CountryID: country.ID, InvitedBy: &actor.ID,
+			Name: input.Name, Email: input.Email, Phone: phone, CountryID: country.ID, InvitedBy: &actor.ID,
 		})
 		if errors.Is(err, ErrAdminEmailTaken) {
 			return fieldError(ctx, "email", "This email already belongs to an admin.")
+		}
+		if errors.Is(err, ErrAdminPhoneTaken) {
+			return fieldError(ctx, "phone", "This phone already belongs to an admin.")
 		}
 		if err != nil {
 			return err
@@ -376,7 +442,8 @@ func InviteAdminByEmail(ctx context.Context, input InviteAdmin, actor models.Adm
 			SubjectType: "admin",
 			SubjectID:   &admin.ID,
 			CountryID:   &admin.CountryID,
-			Changes:     map[string]any{"roles": names, "country": country.CountryCode},
+			Reason:      nullable(reason),
+			Changes:     map[string]any{"roles": names, "country": country.CountryCode, "phone": admin.MaskedPhone()},
 		})
 	})
 	if err != nil {
@@ -387,7 +454,7 @@ func InviteAdminByEmail(ctx context.Context, input InviteAdmin, actor models.Adm
 }
 
 // ResendInvitation replaces the setup link of an admin who has not finished setting up. The old link stops working.
-func ResendInvitation(ctx context.Context, admin *models.Admin, by models.AdminActor) error {
+func ResendInvitation(ctx context.Context, admin *models.Admin, by models.AdminActor, reason string) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
 		fresh, err := model.Query[models.Admin]().WhereEq("id", admin.ID).LockForUpdate().First(ctx)
 		if err != nil {
@@ -409,16 +476,20 @@ func ResendInvitation(ctx context.Context, admin *models.Admin, by models.AdminA
 
 		return by.Audit(ctx, models.AuditEntry{
 			Action: "admin.invitation_resent", SubjectType: "admin", SubjectID: &admin.ID, CountryID: &admin.CountryID,
+			Reason: nullable(reason),
 		})
 	})
 }
 
 type AdminChanges struct {
 	CountryID int64
-	RoleIDs   []int64
+	// Phone is as typed. Empty keeps the phone the admin has.
+	Phone   string
+	RoleIDs []int64
 }
 
-// UpdateAdmin sets the admin's country and roles. Both the roles that are added and the ones removed must be
+// UpdateAdmin sets the admin's country, phone and roles. Only a super admin may change an admin who holds a super
+// admin role (ErrSuperAdminTarget). Both the roles that are added and the ones removed must be
 // roles the actor could build themselves, so nobody strips power they could not give.
 func UpdateAdmin(ctx context.Context, target *models.Admin, changes AdminChanges, actor models.Admin, by models.AdminActor, reason string) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
@@ -447,6 +518,12 @@ func UpdateAdmin(ctx context.Context, target *models.Admin, changes AdminChanges
 		if err != nil {
 			return err
 		}
+		heldRoles, err := loadRoles(ctx, held)
+		if err != nil {
+			return err
+		}
+		// Changing a super admin's phone or country would let a lesser admin take over their login.
+		protected := !granter.IsSuperAdmin() && slices.ContainsFunc(heldRoles, func(role models.Role) bool { return isSuperAdminRole(&role) })
 		wanted := slices.Compact(slices.Sorted(slices.Values(changes.RoleIDs)))
 		added := idsMissingFrom(wanted, held)
 		removed := idsMissingFrom(held, wanted)
@@ -474,6 +551,9 @@ func UpdateAdmin(ctx context.Context, target *models.Admin, changes AdminChanges
 		}
 		if err := checkGrantableRoles(ctx, granter, removedRoles); err != nil {
 			return err
+		}
+		if protected && (newCountry != nil || len(added)+len(removed) > 0) {
+			return ErrSuperAdminTarget
 		}
 
 		entry := func(action string, changes map[string]any) models.AuditEntry {
@@ -516,7 +596,41 @@ func UpdateAdmin(ctx context.Context, target *models.Admin, changes AdminChanges
 			target.CountryID = newCountry.ID
 		}
 
-		return nil
+		if strings.TrimSpace(changes.Phone) == "" {
+			return nil
+		}
+		country, err := model.Find[models.Country](ctx, target.CountryID)
+		if err != nil {
+			return err
+		}
+		number, err := phoneFor(ctx, country, changes.Phone)
+		if err != nil {
+			return err
+		}
+		if current.Phone != nil && *current.Phone == number {
+			return nil
+		}
+		if protected {
+			return ErrSuperAdminTarget
+		}
+
+		if _, err := model.Query[models.Admin]().WhereEq("id", current.ID).Update(ctx, db.Values{"phone": number}); err != nil {
+			if db.IsUniqueViolation(err) {
+				return fieldError(ctx, "phone", "This phone already belongs to an admin.")
+			}
+
+			return err
+		}
+		before := current.MaskedPhone()
+		current.Phone = &number
+		target.Phone = &number
+
+		// A new number is a new second factor: sessions and devices trusted through the old one must prove themselves again.
+		if err := RevokeAdminSessions(ctx, &current, sessionsEnd(ctx)); err != nil {
+			return err
+		}
+
+		return by.Audit(ctx, entry("admin.phone_changed", map[string]any{"phone": []string{before, current.MaskedPhone()}}))
 	})
 }
 

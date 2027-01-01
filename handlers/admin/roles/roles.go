@@ -33,23 +33,27 @@ func Index(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	ids := make([]int64, len(found))
+	for i, role := range found {
+		ids[i] = role.ID
+	}
+	stored, err := models.RolePermissionsFor(r, ids)
+	if err != nil {
+		return web.Fail(err)
+	}
+	admins, err := models.AdminsWithRoles(r, ids)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	list := make([]indexRole, len(found))
 	for i, role := range found {
-		stored, err := models.RolePermissions(r, role.ID)
-		if err != nil {
-			return web.Fail(err)
-		}
-		admins, err := models.AdminsWithRole(r, role.ID)
-		if err != nil {
-			return web.Fail(err)
-		}
-
-		known, unknown := splitPermissions(stored)
+		known, unknown := splitPermissions(stored[role.ID])
 		count := len(known)
 		if isSuperAdmin(role) {
 			count = len(models.Permissions)
 		}
-		list[i] = indexRole{Role: role, PermissionsCount: count, AdminsCount: admins, UnknownPermissions: unknown}
+		list[i] = indexRole{Role: role, PermissionsCount: count, AdminsCount: admins[role.ID], UnknownPermissions: unknown}
 	}
 
 	return inertia.Render("admin/roles/Index", inertia.Props{"roles": list})
@@ -167,7 +171,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -208,7 +212,7 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -233,7 +237,7 @@ func Destroy(r *web.Request) *web.Response {
 		return forbidden(r)
 	}
 
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}

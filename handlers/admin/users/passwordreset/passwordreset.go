@@ -20,9 +20,14 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	page := web.RedirectRoute("admin.users.show", "user", user.ID)
 
-	err = actions.SendUserPasswordReset(r, &user, admin.Actor(r))
+	err = actions.SendUserPasswordReset(r, &user, reason, admin.Actor(r))
 	switch {
 	case err == nil:
 		return page.With("status", lang.Get(r, "Password reset email sent."))

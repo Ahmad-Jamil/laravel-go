@@ -21,9 +21,14 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	page := web.RedirectRoute("admin.users.show", "user", user.ID)
 
-	err = actions.UnblockUser(r, &user, admin.Actor(r))
+	err = actions.UnblockUser(r, &user, reason, admin.Actor(r))
 	if errors.Is(err, actions.ErrNotBlocked) {
 		return page.With("status", lang.Get(r, "This user is not blocked."))
 	}

@@ -1,7 +1,10 @@
-import { Head, Link, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import type { FormEvent } from 'react';
 
-import { buttonClass, inputClass, Notice, Sheet } from '../../../components/ui';
+import DataTable from '../../../components/admin/DataTable';
+import PageHeader from '../../../components/admin/PageHeader';
+import StatusBadge from '../../../components/admin/StatusBadge';
+import { Avatar, Button, buttonClass, inputClass, Notice } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
 import { useAdminTime } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
@@ -14,49 +17,85 @@ export const statusLabels: Record<AdminStatus, string> = {
     deactivated: 'Deactivated',
 };
 
+type Filters = { q: string; status: string; role: string };
+
+type Page = {
+    current_page: number;
+    last_page: number;
+    total: number;
+    prev_page_url: string | null;
+    next_page_url: string | null;
+};
+
 export default function Index({
     admins,
     role_names,
     can_invite,
+    filters,
+    page,
 }: {
     admins: AdminSummary[];
     role_names: string[];
     can_invite: boolean;
+    filters: Filters;
+    page: Page;
 }) {
     const t = useTranslate();
     const time = useAdminTime();
     const { status } = usePage<{ status?: string | null }>().props;
-    const [statusFilter, setStatusFilter] = useState('');
-    const [roleFilter, setRoleFilter] = useState('');
 
-    const shown = admins.filter(
-        (admin) =>
-            (!statusFilter || admin.status === statusFilter) && (!roleFilter || admin.roles.includes(roleFilter)),
-    );
+    const apply = (e: FormEvent<HTMLFormElement>) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        const query: Record<string, string> = {};
+        for (const key of ['q', 'status', 'role']) {
+            const value = data.get(key);
+            if (typeof value === 'string' && value.trim() !== '') query[key] = value.trim();
+        }
+
+        router.get('/admin/admins', query, { preserveState: true });
+    };
+
+    const filtered = filters.q !== '' || filters.status !== '' || filters.role !== '';
 
     return (
         <AdminLayout>
             <Head title={t('Admins')} />
 
-            <div className="flex flex-wrap items-center justify-between gap-4">
-                <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Admins')}</h1>
-                {can_invite && (
-                    <Link href="/admin/admins/create" className={buttonClass()}>
-                        {t('Invite admin')}
-                    </Link>
-                )}
-            </div>
+            <PageHeader
+                title={t('Admins')}
+                description={t(':count admins', { count: page.total })}
+                action={
+                    can_invite && (
+                        <Link href="/admin/admins/create" className={buttonClass()}>
+                            {t('Invite admin')}
+                        </Link>
+                    )
+                }
+            />
 
             {status && <Notice className="mt-6">{status}</Notice>}
 
-            <div className="mt-6 flex flex-wrap gap-4">
-                <label className="flex items-center gap-2 text-base font-semibold">
+            <form
+                role="search"
+                aria-label={t('Find admins')}
+                onSubmit={apply}
+                className="mt-6 flex flex-wrap items-end gap-4"
+            >
+                <label className="grid min-w-56 flex-1 gap-1 text-base font-semibold">
+                    {t('Search')}
+                    <input
+                        type="search"
+                        name="q"
+                        maxLength={100}
+                        defaultValue={filters.q}
+                        placeholder={t('Name or email')}
+                        className={inputClass}
+                    />
+                </label>
+                <label className="grid gap-1 text-base font-semibold">
                     {t('Status')}
-                    <select
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        className={`${inputClass} !w-auto`}
-                    >
+                    <select name="status" defaultValue={filters.status} className={`${inputClass} !w-auto`}>
                         <option value="">{t('All')}</option>
                         {Object.entries(statusLabels).map(([value, label]) => (
                             <option key={value} value={value}>
@@ -65,13 +104,9 @@ export default function Index({
                         ))}
                     </select>
                 </label>
-                <label className="flex items-center gap-2 text-base font-semibold">
+                <label className="grid gap-1 text-base font-semibold">
                     {t('Role')}
-                    <select
-                        value={roleFilter}
-                        onChange={(e) => setRoleFilter(e.target.value)}
-                        className={`${inputClass} !w-auto`}
-                    >
+                    <select name="role" defaultValue={filters.role} className={`${inputClass} !w-auto`}>
                         <option value="">{t('All')}</option>
                         {role_names.map((name) => (
                             <option key={name} value={name}>
@@ -80,60 +115,60 @@ export default function Index({
                         ))}
                     </select>
                 </label>
-            </div>
-
-            <Sheet className="mt-6 !p-0">
-                {shown.length === 0 ? (
-                    <p className="p-6 text-base text-muted">{t('No admins match.')}</p>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-start text-base">
-                            <thead>
-                                <tr className="border-b border-line text-sm text-muted">
-                                    <th scope="col" className="p-4 text-start font-semibold sm:px-6">
-                                        {t('Name')}
-                                    </th>
-                                    <th scope="col" className="p-4 text-start font-semibold">
-                                        {t('Country')}
-                                    </th>
-                                    <th scope="col" className="p-4 text-start font-semibold">
-                                        {t('Roles')}
-                                    </th>
-                                    <th scope="col" className="p-4 text-start font-semibold">
-                                        {t('Status')}
-                                    </th>
-                                    <th scope="col" className="p-4 text-start font-semibold">
-                                        {t('Last login')}
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-line">
-                                {shown.map((admin) => (
-                                    <tr key={admin.id}>
-                                        <th scope="row" className="p-4 text-start font-semibold sm:px-6">
-                                            <Link
-                                                href={`/admin/admins/${admin.id}`}
-                                                className="text-lapis underline underline-offset-4 hover:text-lapis-dark"
-                                            >
-                                                {admin.name}
-                                            </Link>
-                                            <p dir="ltr" className="text-start text-sm font-normal text-muted">
-                                                {admin.email}
-                                            </p>
-                                        </th>
-                                        <td className="p-4">{admin.country}</td>
-                                        <td className="p-4">{admin.roles.join(', ') || '—'}</td>
-                                        <td className="p-4 font-semibold">{t(statusLabels[admin.status])}</td>
-                                        <td className="p-4">
-                                            {admin.last_login_at ? time.dateTime(admin.last_login_at) : '—'}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                <Button type="submit">{t('Apply')}</Button>
+                {filtered && (
+                    <Link href="/admin/admins" className={buttonClass('secondary')}>
+                        {t('Clear filters')}
+                    </Link>
                 )}
-            </Sheet>
+            </form>
+
+            <div className="mt-6">
+                <DataTable
+                    caption={t('Admins')}
+                    rows={admins}
+                    rowKey={(admin) => admin.id}
+                    empty={t('No admins match.')}
+                    page={page}
+                    columns={[
+                        {
+                            key: 'name',
+                            header: t('Name'),
+                            rowHeader: true,
+                            cell: (admin) => (
+                                <div className="flex items-center gap-3">
+                                    <Avatar src={admin.picture} name={admin.name} size="sm" />
+                                    <div className="min-w-0">
+                                        <Link
+                                            href={`/admin/admins/${admin.id}`}
+                                            className="text-lapis underline underline-offset-4 hover:text-lapis-dark"
+                                        >
+                                            {admin.name}
+                                        </Link>
+                                        <p dir="ltr" className="text-start text-sm font-normal text-muted">
+                                            {admin.email}
+                                        </p>
+                                    </div>
+                                </div>
+                            ),
+                        },
+                        { key: 'country', header: t('Country'), cell: (admin) => admin.country },
+                        { key: 'roles', header: t('Roles'), cell: (admin) => admin.roles.join(', ') || '—' },
+                        {
+                            key: 'status',
+                            header: t('Status'),
+                            cell: (admin) => (
+                                <StatusBadge status={admin.status} label={t(statusLabels[admin.status])} />
+                            ),
+                        },
+                        {
+                            key: 'last_login',
+                            header: t('Last login'),
+                            cell: (admin) => (admin.last_login_at ? time.dateTime(admin.last_login_at) : '—'),
+                        },
+                    ]}
+                />
+            </div>
         </AdminLayout>
     );
 }

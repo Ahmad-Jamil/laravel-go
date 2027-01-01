@@ -57,3 +57,44 @@ func AdminsWithRole(ctx context.Context, roleID int64) (int, error) {
 
 	return int(count), err
 }
+
+// RolePermissionsFor are the stored permission names of each role, in one query.
+func RolePermissionsFor(ctx context.Context, roleIDs []int64) (map[int64][]string, error) {
+	names := map[int64][]string{}
+	if len(roleIDs) == 0 {
+		return names, nil
+	}
+
+	rows, err := db.Table("role_permissions").WhereIn("role_id", roleIDs).OrderBy("permission").Get[struct {
+		RoleID     int64  `db:"role_id"`
+		Permission string `db:"permission"`
+	}](ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		names[row.RoleID] = append(names[row.RoleID], row.Permission)
+	}
+
+	return names, nil
+}
+
+// AdminsWithRoles counts the admins each role is given to, in one query.
+func AdminsWithRoles(ctx context.Context, roleIDs []int64) (map[int64]int, error) {
+	counts := map[int64]int{}
+	if len(roleIDs) == 0 {
+		return counts, nil
+	}
+
+	rows, err := db.Table("admin_roles").WhereIn("role_id", roleIDs).Select("role_id").Get[struct {
+		RoleID int64 `db:"role_id"`
+	}](ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		counts[row.RoleID]++
+	}
+
+	return counts, nil
+}

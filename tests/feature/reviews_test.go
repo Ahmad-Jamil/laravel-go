@@ -522,10 +522,12 @@ func TestAdminsDecideReportedReviews(t *testing.T) {
 		actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", report.ID), values)
 	}
 
-	// Hiding needs a reason, and takes the review out of the rating.
+	// Either decision needs a reason, and hiding takes the review out of the rating.
 	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[0].ID), url.Values{"decision": {"hide"}}).AssertInvalid("reason")
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[1].ID), url.Values{"decision": {"keep"}}).AssertInvalid("reason")
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[1].ID), url.Values{"decision": {"keep"}, "reason": {"short"}}).AssertInvalid("reason")
 	decide(reports[0], url.Values{"decision": {"hide"}, "reason": {"Insults the owner and says nothing about the service"}})
-	decide(reports[1], url.Values{"decision": {"keep"}})
+	decide(reports[1], url.Values{"decision": {"keep"}, "reason": {"Rude, but about the service"}})
 
 	client.AssertDatabaseHas("reviews", db.Values{"id": abusive.ID, "status": "hidden", "hidden_reason": "Insults the owner and says nothing about the service"})
 	client.AssertDatabaseHas("reviews", db.Values{"id": fine.ID, "status": "published"})
@@ -776,7 +778,7 @@ func TestDecidingAReportRecordsTheAdmin(t *testing.T) {
 	}
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "review.hidden", "actor_id": boss.ID, "subject_type": "review", "subject_id": abusive.ID, "reason": hidden})
 
-	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[1].ID), url.Values{"decision": {"keep"}})
+	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/review-reports/%d", reports[1].ID), url.Values{"decision": {"keep"}, "reason": {"Rude, but about the service"}})
 	client.AssertDatabaseHas("review_reports", db.Values{"id": reports[1].ID, "handled_by": boss.ID})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "review_report.dismissed", "actor_id": boss.ID, "subject_id": reports[1].ID})
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "review_report.dismissed", "actor_id": boss.ID, "subject_id": reports[1].ID, "reason": "Rude, but about the service"})
 }

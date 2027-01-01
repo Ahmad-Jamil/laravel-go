@@ -122,9 +122,39 @@ func (*E2ESeed) Run(ctx context.Context, c *console.Console) error {
 		return err
 	}
 
-	c.Successf("Created customer@example.test, arabic@example.test and vendor@example.test, all with the password %s.", E2EPassword)
+	if err := createAdmin(ctx, hashed); err != nil {
+		return err
+	}
+
+	c.Successf("Created customer@example.test, arabic@example.test, vendor@example.test and admin@example.test, all with the password %s.", E2EPassword)
 
 	return nil
+}
+
+// createAdmin adds the super admin the browser tests use in /admin. Their login code is texted, and in local
+// development written to actions.DevAdminCodeFile, which the login helper reads.
+func createAdmin(ctx context.Context, password string) error {
+	cyprus, err := model.Query[models.Country]().WhereEq("country_code", "CY").First(ctx)
+	if err != nil {
+		return err
+	}
+
+	boss, err := factories.Admin.Create(ctx, func(a *models.Admin) {
+		a.Name = "Admin Alex"
+		a.Email = "admin@example.test"
+		a.Password = &password
+		a.CountryID = cyprus.ID
+	})
+	if err != nil {
+		return err
+	}
+
+	role, err := models.SuperAdminRole(ctx)
+	if err != nil {
+		return err
+	}
+
+	return models.AssignRole(ctx, boss.ID, role.ID, nil)
 }
 
 // CustomerPhone is the phone on the seeded customer's profile, in Greece, which a vendor can find them by.

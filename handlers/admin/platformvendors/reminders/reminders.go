@@ -2,7 +2,6 @@ package reminders
 
 import (
 	"errors"
-	"net/url"
 	"strconv"
 
 	"go.laravel.com/lang"
@@ -19,7 +18,6 @@ type Form struct {
 	IDs           []int64 `json:"ids"`
 	AllMatching   string  `json:"all_matching"`
 	Country       int64   `json:"country"`
-	Activated     string  `json:"activated"`
 	Status        string  `json:"status"`
 	Category      int64   `json:"category"`
 	CreatedBefore string  `json:"created_before"`
@@ -28,10 +26,8 @@ type Form struct {
 
 func (f Form) filter() models.VendorFilter {
 	return models.VendorFilter{
-		DirectoryFilter: models.DirectoryFilter{
-			Country: f.Country, Activated: f.Activated, CreatedBefore: f.CreatedBefore, Search: f.Search,
-		},
-		Status: f.Status, Category: f.Category,
+		DirectoryFilter: models.DirectoryFilter{Country: f.Country, Status: f.Status, CreatedBefore: f.CreatedBefore, Search: f.Search},
+		Category:        f.Category,
 	}
 }
 
@@ -41,23 +37,28 @@ func (f Form) listURL() string {
 		return "/admin/vendors"
 	}
 
-	query := url.Values{"country": {strconv.FormatInt(f.Country, 10)}}
-	for key, value := range map[string]string{"activated": f.Activated, "status": f.Status, "created_before": f.CreatedBefore, "search": f.Search} {
-		if value != "" {
-			query.Set(key, value)
-		}
-	}
+	category := ""
 	if f.Category != 0 {
-		query.Set("category", strconv.FormatInt(f.Category, 10))
+		category = strconv.FormatInt(f.Category, 10)
 	}
 
-	return "/admin/vendors?" + query.Encode()
+	return "/admin/vendors?" + admin.DirectoryQuery(map[string]string{
+		"country": strconv.FormatInt(f.Country, 10), "status": f.Status, "category": category,
+		"created_before": f.CreatedBefore, "search": f.Search,
+	})
 }
 
 // POST /admin/vendors/reminders
 //
-// "all_matching" needs the not-activated filter and a date, so no click can mail every vendor of a country.
+// "all_matching" needs the pending status, so no click can mail every vendor of a country, and it sends to
+// exactly the vendors the list shows for the same filters. The date defaults to today in the country's zone, as
+// in the list. The reason is mandatory and kept in each audit row.
 func Store(r *web.Request) *web.Response {
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	form, err := r.Validate[Form]()
 	if err != nil {
 		return web.Fail(err)
@@ -66,12 +67,22 @@ func Store(r *web.Request) *web.Response {
 	ids, more := form.IDs, 0
 	if form.AllMatching == "1" {
 		filter := form.filter()
-		if filter.Activated != "no" || filter.CreatedBefore == "" {
+		if filter.Status != models.VendorStatusPending {
 			var invalid validation.Errors
-			invalid.Add("all_matching", lang.Get(r, "Choose Not activated and a date before sending to everyone who matches."))
+			invalid.Add("all_matching", lang.Get(r, "Choose Pending before sending to everyone who matches."))
 
 			return web.Fail(&web.InputError{Fields: invalid})
 		}
+
+		countries, err := models.SupportedCountries(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		zone := admin.CountryZone(countries, filter.Country)
+		if filter.CreatedBefore == "" {
+			filter.CreatedBefore = admin.Today(r, zone)
+		}
+
 		if err := filter.Validate(r); err != nil {
 			var problem models.FilterProblem
 			if errors.As(err, &problem) {
@@ -82,7 +93,7 @@ func Store(r *web.Request) *web.Response {
 		}
 
 		var total int
-		ids, total, err = models.UnactivatedVendorIDs(r, filter, admin.Zone(r), actions.MaxRemindersPerBatch)
+		ids, total, err = models.FilteredVendorIDs(r, filter, zone, actions.MaxRemindersPerBatch)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -99,7 +110,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(&web.InputError{Fields: invalid})
 	}
 
-	result, err := actions.SendActivationReminders(r, models.ReminderVendor, ids, admin.Actor(r))
+	result, err := actions.SendActivationReminders(r, models.ReminderVendor, ids, reason, admin.Actor(r))
 	if err != nil {
 		return web.Fail(err)
 	}

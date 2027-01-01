@@ -15,23 +15,19 @@ export default function DirectoryFilters({
     filters,
     statuses,
     categories,
-    onlyUsers = false,
 }: {
     countries: DirectoryCountry[];
     filters: DirectoryFilter;
-    statuses?: DirectoryStatus[];
+    statuses: DirectoryStatus[];
     categories?: DirectoryCategory[];
-    onlyUsers?: boolean;
 }) {
     const t = useTranslate();
-    const { url, props } = usePage<{ errors: Record<string, string> }>();
+    const { url, props } = usePage<{ errors: Record<string, string>; zone?: string }>();
     const path = url.split('?')[0];
     const errors = props.errors ?? {};
 
     const [values, setValues] = useState({
         country: filters.country ? String(filters.country) : '',
-        activated: filters.activated ?? '',
-        blocked: filters.blocked ?? '',
         status: filters.status ?? '',
         category: filters.category ? String(filters.category) : '',
         created_before: filters.created_before ?? '',
@@ -67,7 +63,6 @@ export default function DirectoryFilters({
                     onChange={(e) => change('country', e.target.value, e.target.value !== '')}
                     className={inputClass}
                 >
-                    <option value="">{t('Choose a country')}</option>
                     {countries.map((c) => (
                         <option key={c.id} value={c.id}>
                             {c.country_name}
@@ -76,38 +71,22 @@ export default function DirectoryFilters({
                 </select>
             </Field>
 
-            <Field label={t('Activated')} htmlFor="activated" error={errors.activated}>
+            <Field label={t('Status')} htmlFor="status" error={errors.status}>
                 <select
-                    id="activated"
-                    name="activated"
-                    value={values.activated}
-                    onChange={(e) => change('activated', e.target.value, true)}
+                    id="status"
+                    name="status"
+                    value={values.status}
+                    onChange={(e) => change('status', e.target.value, true)}
                     className={inputClass}
                 >
                     <option value="">{t('All')}</option>
-                    <option value="yes">{t('Activated')}</option>
-                    <option value="no">{t('Not activated')}</option>
+                    {statuses.map((s) => (
+                        <option key={s.value} value={s.value}>
+                            {s.label}
+                        </option>
+                    ))}
                 </select>
             </Field>
-
-            {!onlyUsers && statuses && (
-                <Field label={t('Status')} htmlFor="status" error={errors.status}>
-                    <select
-                        id="status"
-                        name="status"
-                        value={values.status}
-                        onChange={(e) => change('status', e.target.value, true)}
-                        className={inputClass}
-                    >
-                        <option value="">{t('All')}</option>
-                        {statuses.map((s) => (
-                            <option key={s.value} value={s.value}>
-                                {s.label}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
-            )}
 
             {categories && (
                 <Field label={t('Category')} htmlFor="category" error={errors.category}>
@@ -128,23 +107,12 @@ export default function DirectoryFilters({
                 </Field>
             )}
 
-            {!statuses && (
-                <Field label={t('Blocked')} htmlFor="blocked" error={errors.blocked}>
-                    <select
-                        id="blocked"
-                        name="blocked"
-                        value={values.blocked}
-                        onChange={(e) => change('blocked', e.target.value, true)}
-                        className={inputClass}
-                    >
-                        <option value="">{t('All')}</option>
-                        <option value="yes">{t('Blocked')}</option>
-                        <option value="no">{t('Not blocked')}</option>
-                    </select>
-                </Field>
-            )}
-
-            <Field label={t('Created before')} htmlFor="created_before" error={errors.created_before}>
+            <Field
+                label={t('Created on or before')}
+                htmlFor="created_before"
+                error={errors.created_before}
+                hint={props.zone ? t('Days are counted in :zone.', { zone: props.zone }) : undefined}
+            >
                 <input
                     id="created_before"
                     name="created_before"
