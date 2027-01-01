@@ -22,7 +22,7 @@ export default function VerifyEmail({ email }: Props) {
             </p>
 
             <p className="mt-5 text-base text-muted">
-                {t('Please check your inbox and click the link to activate your account.')}
+                {t('Please check your inbox and spam or junk folder, and click the link to activate your account.')}
             </p>
 
             {status && <Notice className="mt-5">{status}</Notice>}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Resets the database with demo data and starts the application.
 #
-#   ./demo.sh             fresh migrations, every seeder, then start the app
+#   ./demo.sh             fresh migrations, every seeder, then start Mailpit and the app
 #   ./demo.sh --no-start  only reset and seed the database
 #
 # WARNING: migrate:fresh drops every table in the database named by DATABASE_URL.
@@ -59,6 +59,17 @@ Demo accounts (password for all: Passw0rd-demo)
 EOF
 
 if [[ $START -eq 1 ]]; then
+    if nc -z 127.0.0.1 1025 2>/dev/null; then
+        echo "==> Mailpit is already running, emails at http://localhost:8025"
+    elif command -v mailpit >/dev/null 2>&1; then
+        echo "==> Starting Mailpit, emails at http://localhost:8025"
+        mailpit >/dev/null 2>&1 &
+        MAILPIT_PID=$!
+        trap 'kill "$MAILPIT_PID" 2>/dev/null' EXIT
+    else
+        echo "==> Mailpit is not installed (brew install mailpit), emails will not be delivered"
+    fi
+
     echo "==> Starting the app (server, queue worker and Vite) at http://localhost:8000"
-    exec npm run dev
+    npm run dev
 fi

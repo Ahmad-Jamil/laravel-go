@@ -80,7 +80,7 @@ func TestRegistrationRefusesAnUnsupportedCountry(t *testing.T) {
 	client := tests.New(t)
 	greece := namedCountry(client, "Greece", false)
 
-	client.Post("/register", registrationForm("a@example.com", "Secret123", greece.ID)).
+	client.Post("/register", registrationForm("a@example.com", validPassword, greece.ID)).
 		AssertInvalid("country_id").
 		AssertGuest()
 	client.AssertDatabaseMissing("users", db.Values{"email": "a@example.com"})

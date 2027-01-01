@@ -31,18 +31,18 @@ func RejectBlocked(r *web.Request, next web.Next) *web.Response {
 	return web.RedirectRoute("login").With("status", lang.Get(r, user.LoginRefusal()))
 }
 
-// NotBlockedEmail answers the blocked message for the email of a blocked account, which stays taken, so the
-// person learns why instead of reading that the address is in use.
-var NotBlockedEmail = rule.Func(func(ctx context.Context, field validation.Field) error {
-	blocked, err := model.Query[models.User]().
+// NotSuspendedEmail answers the suspended message for the email of a suspended account, so registering
+// again neither touches that account nor reads as if the address were merely taken.
+var NotSuspendedEmail = rule.Func(func(ctx context.Context, field validation.Field) error {
+	suspended, err := model.Query[models.User]().
 		WhereEq("email", field.String()).
-		WhereNotNull("blocked_at").
+		WhereNotNull("suspended_at").
 		Exists(ctx)
 	if err != nil {
 		return err
 	}
-	if blocked {
-		return field.Fail(models.BlockedMessage)
+	if suspended {
+		return field.Fail(models.SuspendedMessage)
 	}
 
 	return nil

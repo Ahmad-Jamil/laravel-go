@@ -30,25 +30,28 @@ type SignUp struct {
 	Email     string `json:"email" transform:"lowercase"`
 	Password  string `json:"password"`
 	CountryID int64  `json:"country_id"`
+	Terms     bool   `json:"terms"`
 }
 
 func (f *SignUp) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Name, rule.Required, rule.Max(255)),
+		rule.Field(&f.Name, rule.Required, HumanName, rule.Max(255)),
 		rule.Field(&f.Email,
 			rule.Required,
 			rule.Email,
 			rule.Max(255),
-			NotBlockedEmail,
+			NotSuspendedEmail,
 			model.Unique[models.User](),
 		),
 		rule.Field(&f.Password,
 			rule.Required,
-			rule.Password,
+			rule.Password.Min(8).Letters().MixedCase().Numbers().Symbols(),
+			PasswordWithoutIdentity(&f.Name, &f.Email),
 			hash.Password,
 			rule.Confirmed,
 		),
 		rule.Field(&f.CountryID, rule.Required, models.SelectableCountry{}),
+		rule.Field(&f.Terms, rule.Accepted.Message("You must accept the Terms of Service and Privacy Policy.")),
 	)
 }
 

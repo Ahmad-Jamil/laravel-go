@@ -25,7 +25,13 @@ export default function Register({ countries }: RegisterProps) {
         country_id: '',
         password: '',
         password_confirmation: '',
+        terms: false,
     });
+
+    const termsLinks: Record<string, { href: string; text: string }> = {
+        ':terms': { href: '/terms', text: t('Terms of Service') },
+        ':privacy': { href: '/privacy', text: t('Privacy Policy') },
+    };
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -33,11 +39,7 @@ export default function Register({ countries }: RegisterProps) {
     };
 
     return (
-        <AuthLayout
-            title={t('Create account')}
-            intro={t('Join us today. It only takes a minute.')}
-            note={t('By creating an account, you agree to our Terms of Service and Privacy Policy.')}
-        >
+        <AuthLayout title={t('Create account')} intro={t('Join us today. It only takes a minute.')}>
             <Head title={t('Create account')} />
 
             {countries.length === 0 ? (
@@ -106,6 +108,44 @@ export default function Register({ countries }: RegisterProps) {
                             required
                         />
                     </Field>
+
+                    <div>
+                        <label htmlFor="terms" className="flex items-start gap-3 text-base">
+                            <input
+                                id="terms"
+                                type="checkbox"
+                                checked={data.terms}
+                                onChange={(e) => setData('terms', e.target.checked)}
+                                className="mt-1 size-5 shrink-0 rounded border-edge accent-lapis"
+                                aria-invalid={errors.terms ? true : undefined}
+                                aria-describedby={errors.terms ? 'terms-error' : undefined}
+                                required
+                            />
+                            <span>
+                                {t('By creating an account, you agree to our :terms and :privacy.')
+                                    .split(/(:terms|:privacy)/)
+                                    .map((part, i) =>
+                                        termsLinks[part] ? (
+                                            <TextLink
+                                                key={i}
+                                                href={termsLinks[part].href}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                            >
+                                                {termsLinks[part].text}
+                                            </TextLink>
+                                        ) : (
+                                            part
+                                        ),
+                                    )}
+                            </span>
+                        </label>
+                        {errors.terms && (
+                            <p id="terms-error" role="alert" className="mt-1.5 text-sm font-semibold text-danger">
+                                {errors.terms}
+                            </p>
+                        )}
+                    </div>
 
                     <div>
                         <Button type="submit" block disabled={processing}>

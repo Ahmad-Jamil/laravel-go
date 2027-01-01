@@ -9,6 +9,7 @@ test('a new user registers and must verify the email before anything else', asyn
     await chooseCountry(page, 'Cyprus (CY)');
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
+    await page.getByRole('checkbox', { name: /Terms of Service/ }).check();
     await page.getByRole('button', { name: 'Create account' }).click();
 
     await expect(page).toHaveURL(/\/email\/verify/);
@@ -28,10 +29,20 @@ test('registration rejects a weak password', async ({ page }) => {
     await chooseCountry(page, 'Cyprus (CY)');
     await page.getByLabel('Password', { exact: true }).fill('short');
     await page.getByLabel('Confirm password').fill('short');
+    await page.getByRole('checkbox', { name: /Terms of Service/ }).check();
     await page.getByRole('button', { name: 'Create account' }).click();
 
     await expect(page.getByRole('alert').first()).toBeVisible();
     await expect(page).toHaveURL(/\/register/);
+});
+
+test('registration requires accepting the terms', async ({ page }) => {
+    await page.goto('/register');
+
+    const form = page.locator('form');
+    await expect(form.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
+    await expect(form.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    await expect(page.getByRole('checkbox', { name: /Terms of Service/ })).toHaveAttribute('required', '');
 });
 
 test('a verified user logs in, sees the account menu and logs out', async ({ page }) => {

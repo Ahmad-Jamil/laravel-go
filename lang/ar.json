@@ -116,7 +116,6 @@
     "Business name": "اسم النشاط التجاري",
     "Business phone": "هاتف النشاط",
     "By creating an account or using :app you agree to these terms. If you do not agree, please do not use the service.": "بإنشاء حساب أو استخدام :app فإنك توافق على هذه الشروط. إذا كنت لا توافق، يرجى عدم استخدام الخدمة.",
-    "By creating an account, you agree to our Terms of Service and Privacy Policy.": "بإنشاء حساب، فإنك توافق على شروط الخدمة وسياسة الخصوصية.",
     "By logging in, you agree to our Terms of Service and Privacy Policy.": "بتسجيل الدخول، فإنك توافق على شروط الخدمة وسياسة الخصوصية.",
     "Calendar": "تقويم",
     "Calendar view": "عرض التقويم",
@@ -332,7 +331,6 @@
     "Personal information": "المعلومات الشخصية",
     "Phone": "الهاتف",
     "Phone number": "رقم الهاتف",
-    "Please check your inbox and click the link to activate your account.": "يرجى التحقق من صندوق الوارد والنقر على الرابط لتفعيل حسابك.",
     "Plumbers, barbers, electricians and more, listed in one directory. Create an account to list your own service.": "سبّاكون وحلاقون وكهربائيون وغيرهم، في دليل واحد. أنشئ حسابًا لإدراج خدمتك.",
     "Plumbing": "السباكة",
     "Postal code": "الرمز البريدي",
@@ -1311,5 +1309,13 @@
     "The picture must be between :min and :max pixels wide and high.": "يجب أن يكون عرض الصورة وارتفاعها بين :min و:max بكسل.",
     "Your picture was saved.": "تم حفظ صورتك.",
     "Your picture was removed.": "تمت إزالة صورتك.",
-    "Only a super admin can change a super admin.": "المشرف العام وحده يمكنه تغيير مشرف عام."
+    "Only a super admin can change a super admin.": "المشرف العام وحده يمكنه تغيير مشرف عام.",
+    "You must accept the Terms of Service and Privacy Policy.": "يجب أن توافق على شروط الخدمة وسياسة الخصوصية.",
+    "Your password must not contain your name or email address.": "يجب ألا تحتوي كلمة المرور على اسمك أو بريدك الإلكتروني.",
+    "By creating an account, you agree to our :terms and :privacy.": "بإنشاء حساب، فإنك توافق على :terms و:privacy.",
+    "Please enter your full name.": "يرجى إدخال اسمك الكامل.",
+    "This link is invalid or has expired": "هذا الرابط غير صالح أو منتهي الصلاحية",
+    "Verification links work for 60 minutes, and only for the account they were sent to.": "تعمل روابط التحقق لمدة 60 دقيقة، وفقط للحساب الذي أُرسلت إليه.",
+    "We can send a new verification link to:": "يمكننا إرسال رابط تحقق جديد إلى:",
+    "Please check your inbox and spam or junk folder, and click the link to activate your account.": "يرجى التحقق من صندوق الوارد ومجلد الرسائل غير المرغوب فيها، والنقر على الرابط لتفعيل حسابك."
 }
