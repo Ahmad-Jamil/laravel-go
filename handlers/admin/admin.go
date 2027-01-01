@@ -2,6 +2,7 @@ package admin
 
 import (
 	"net/http"
+	"slices"
 	"time"
 
 	"go.laravel.com/date"
@@ -163,10 +164,11 @@ func Audit(r *web.Request, entry models.AuditEntry) error {
 	return models.Audit(r, entry)
 }
 
-// Require answers 403 to an admin who lacks the permission.
-func Require(p models.Permission) web.Middleware {
+// Require answers 403 to an admin who holds none of the permissions.
+func Require(permissions ...models.Permission) web.Middleware {
 	return web.MiddlewareFunc(func(r *web.Request, next web.Next) *web.Response {
-		if !r.User[models.Admin]().Permissions.Has(p) {
+		held := r.User[models.Admin]().Permissions
+		if !slices.ContainsFunc(permissions, held.Has) {
 			return web.Abortf(http.StatusForbidden, "%s", lang.Get(r, "You do not have permission to do this."))
 		}
 

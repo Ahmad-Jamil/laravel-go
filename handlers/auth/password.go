@@ -109,6 +109,11 @@ func ResetPassword(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	// A new password does not lift a block or a suspension.
+	if refusal := user.LoginRefusal(); refusal != "" {
+		return web.RedirectRoute("login").With("status", lang.Get(r, refusal))
+	}
+
 	if err := laravelauth.Login(r, user, false); err != nil {
 		return web.Fail(err)
 	}

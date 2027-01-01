@@ -13,10 +13,11 @@ import (
 	"app/models"
 )
 
-// RejectBlocked logs out a blocked or deleted user who still has a session, and sends them to the login page.
+// RejectBlocked logs out a blocked, suspended or deleted user who still has a session (or a "remember me" cookie),
+// and sends them to the login page.
 func RejectBlocked(r *web.Request, next web.Next) *web.Response {
 	user := r.User[models.User]()
-	if user == nil || (user.BlockedAt == nil && user.DeletedAt == nil) {
+	if user == nil || (user.LoginRefusal() == "" && user.DeletedAt == nil) {
 		return next(r)
 	}
 
@@ -27,7 +28,7 @@ func RejectBlocked(r *web.Request, next web.Next) *web.Response {
 		return web.RedirectRoute("login")
 	}
 
-	return web.RedirectRoute("login").With("status", lang.Get(r, models.BlockedMessage))
+	return web.RedirectRoute("login").With("status", lang.Get(r, user.LoginRefusal()))
 }
 
 // NotBlockedEmail answers the blocked message for the email of a blocked account, which stays taken, so the

@@ -59,4 +59,8 @@ var All = []db.Migration{
 	{Name: "2027_01_15_100600_add_sessions_revoked_at_to_admins_table", Run: addSessionsRevokedAtToAdminsTable},
 	{Name: "2027_01_15_100700_add_email_code_to_admins_table", Run: addEmailCodeToAdminsTable},
 	{Name: "2027_01_15_100800_drop_two_factor_from_admins_table", Run: dropTwoFactorFromAdminsTable},
+	{Name: "2027_01_16_100000_add_country_indexes_to_users_and_vendors", Run: addCountryIndexesToUsersAndVendors},
+	{Name: "2027_01_16_100100_create_activation_reminders_table", Run: createActivationRemindersTable},
+	{Name: "2027_01_16_100200_add_suspension_to_users_table", Run: addSuspensionToUsersTable},
+	{Name: "2027_01_16_100300_create_staff_notes_table", Run: createStaffNotesTable},
 }

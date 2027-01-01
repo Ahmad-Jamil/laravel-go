@@ -51,12 +51,12 @@ func TestAConfirmationLastsTenMinutes(t *testing.T) {
 	path := func(v models.Vendor) string { return fmt.Sprintf("/admin/vendors/%d/disabled", v.ID) }
 
 	browser.Get("/admin/vendors").AssertProp("admin.confirmed", false)
-	browser.Post(path(first), confirmation(t, client, boss)).AssertRedirect("/admin/vendors")
+	browser.Post(path(first), confirmation(t, client, boss)).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", first.ID))
 	client.AssertDatabaseHas("vendors", db.Values{"id": first.ID, "status": "disabled"})
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.reauthenticated", "actor_id": boss.ID})
 	browser.Get("/admin/vendors").AssertProp("admin.confirmed", true)
 
-	browser.Post(path(second), url.Values{"reason": {fraudReason}}).AssertRedirect("/admin/vendors")
+	browser.Post(path(second), url.Values{"reason": {fraudReason}}).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", second.ID))
 	client.AssertDatabaseHas("vendors", db.Values{"id": second.ID, "status": "disabled"})
 
 	client.Travel(11 * time.Minute)
@@ -85,7 +85,7 @@ func TestTheDialogGetsItsCodeByEmail(t *testing.T) {
 	browser.PostJSON("/admin/confirmation-code", nil).AssertUnprocessable().AssertDontSee(code)
 	emails.AssertQueuedTimes[mails.AdminCode](1)
 
-	browser.Post(path(first), url.Values{"reason": {fraudReason}, "code": {code}}).AssertRedirect("/admin/vendors")
+	browser.Post(path(first), url.Values{"reason": {fraudReason}, "code": {code}}).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", first.ID))
 	client.AssertDatabaseHas("vendors", db.Values{"id": first.ID, "status": "disabled"})
 	client.AssertDatabaseHas("admins", db.Values{"id": boss.ID, "email_code_hash": nil})
 
@@ -122,5 +122,5 @@ func TestANewCodeReplacesTheLastOne(t *testing.T) {
 	if old != fresh {
 		browser.Post(path, url.Values{"reason": {fraudReason}, "code": {old}}).AssertInvalid("code")
 	}
-	browser.Post(path, url.Values{"reason": {fraudReason}, "code": {fresh}}).AssertRedirect("/admin/vendors")
+	browser.Post(path, url.Values{"reason": {fraudReason}, "code": {fresh}}).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 }

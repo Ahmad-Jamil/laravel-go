@@ -15,7 +15,7 @@ var pages = []struct {
 }{
 	{models.AnalyticsView, "admin.overview.index"},
 	{models.VendorsView, "admin.vendors.index"},
-	{models.UsersView, "admin.blocked-users.index"},
+	{models.UsersView, "admin.users.index"},
 	{models.ReviewsView, "admin.review-reports.index"},
 	{models.CategoriesView, "admin.categories.index"},
 	{models.CountriesManage, "admin.countries.index"},

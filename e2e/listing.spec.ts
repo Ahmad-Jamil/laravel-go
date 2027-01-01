@@ -9,6 +9,7 @@ test('a vendor hides itself from the search and shows again', async ({ customer,
     await vendor.goto('/vendor/settings');
     await vendor.getByLabel('Show my business in search').uncheck();
     await vendor.getByRole('button', { name: 'Save settings' }).click();
+    await expect(vendor.getByText(/^Settings saved\./)).toBeVisible();
 
     try {
         await expect(await search()).toHaveCount(0);
@@ -16,6 +17,7 @@ test('a vendor hides itself from the search and shows again', async ({ customer,
         await vendor.goto('/vendor/settings');
         await vendor.getByLabel('Show my business in search').check();
         await vendor.getByRole('button', { name: 'Save settings' }).click();
+        await expect(vendor.getByText(/^Settings saved\./)).toBeVisible();
     }
 
     await expect((await search()).first()).toBeVisible();

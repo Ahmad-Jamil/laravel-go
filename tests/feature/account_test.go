@@ -429,13 +429,16 @@ func TestDeletedUsersAreLeftOutOfAdminListsAndCandidates(t *testing.T) {
 	vendor := availableVendor(t, client)
 	owner := vendorOwner(t, client, vendor)
 	leaving := client.Create(factories.User)
+	supportAllCountries(t, client)
+	countryOf(t, client, leaving, vendor.CountryID)
+	countryOf(t, client, owner, vendor.CountryID)
 
 	before := actingAdmin(client, &boss).Get("/admin/overview").Prop[float64]("totals.users")
 	deleteAccount(t, client, leaving)
 	deleteAccount(t, client, owner)
 
 	actingAdmin(client, &boss).Get("/admin/overview").AssertProp("totals.users", before-2)
-	actingAdmin(client, &boss).Get("/admin/vendors").AssertPropCount("vendors.data", 0)
+	actingAdmin(client, &boss).Get(vendorsURL(vendor.CountryID, nil)).AssertPropCount("vendors.data", 0)
 }
 
 func TestDeletingTwiceIsHarmless(t *testing.T) {
@@ -502,7 +505,7 @@ func TestAnUnblockedUserCanDeleteTheirAccount(t *testing.T) {
 	user := blockedUser(t, client)
 	boss := admin(client)
 
-	actingAdmin(client, &boss).Delete(fmt.Sprintf("/admin/blocked-users/%d", user.ID)).AssertRedirect("/admin/blocked-users")
+	actingAdmin(client, &boss).Delete(blockPath(user.ID)).AssertRedirect(userPage(user.ID))
 	user = storedUser(t, client, user.ID)
 
 	deleteAccount(t, client, user)
