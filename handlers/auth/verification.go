@@ -1,9 +1,13 @@
 package auth
 
 import (
+	"errors"
+	"net/http"
+
 	laravelauth "go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/lang"
+	"go.laravel.com/urls"
 	"go.laravel.com/web"
 
 	"app/models"
@@ -23,7 +27,14 @@ func Notice(r *web.Request) *web.Response {
 }
 
 func Verify(r *web.Request) *web.Response {
-	if _, err := laravelauth.VerifyEmail[models.User](r); err != nil {
+	_, err := laravelauth.VerifyEmail[models.User](r)
+	if errors.Is(err, urls.ErrExpired) || errors.Is(err, urls.ErrInvalidSignature) || errors.Is(err, laravelauth.ErrInvalidVerificationLink) {
+		return inertia.Render(
+			"auth/VerificationLinkInvalid",
+			inertia.Props{"email": r.User[models.User]().Email},
+		).WithStatus(http.StatusForbidden)
+	}
+	if err != nil {
 		return web.Fail(err)
 	}
 

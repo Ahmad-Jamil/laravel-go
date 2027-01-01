@@ -159,7 +159,7 @@ func TestACountryBecomesAvailableForRegistrationOnceSupported(t *testing.T) {
 		c.Timezone = new("Europe/Athens")
 	})
 	client.Get("/register").AssertOK().AssertPropCount("countries", 0)
-	client.Post("/register", registrationForm("a@example.com", "Secret123", greece.ID)).AssertInvalid("country_id")
+	client.Post("/register", registrationForm("a@example.com", validPassword, greece.ID)).AssertInvalid("country_id")
 	client.AssertDatabaseMissing("users", db.Values{"email": "a@example.com"})
 
 	manager := roleAdmin(client, models.CountriesManage)
@@ -170,7 +170,7 @@ func TestACountryBecomesAvailableForRegistrationOnceSupported(t *testing.T) {
 	client.Get("/register").AssertOK().
 		AssertPropCount("countries", 2).
 		AssertProp("countries.0.country_name", "Greece")
-	client.Post("/register", registrationForm("a@example.com", "Secret123", greece.ID))
+	client.Post("/register", registrationForm("a@example.com", validPassword, greece.ID))
 	client.AssertDatabaseHas("users", db.Values{"email": "a@example.com", "country_id": greece.ID})
 }
 

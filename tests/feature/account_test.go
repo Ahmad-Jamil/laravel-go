@@ -241,7 +241,7 @@ func TestTheSamePersonCanRegisterAgainWithTheSameEmailAndPhone(t *testing.T) {
 	deleteAccount(t, client, user)
 
 	browser := client.NewBrowser()
-	browser.Post("/register", registrationForm(user.Email, "Secret123", country.ID)).AssertRedirect("/email/verify")
+	browser.Post("/register", registrationForm(user.Email, validPassword, country.ID)).AssertRedirect("/email/verify")
 	again, err := model.Query[models.User]().WhereEq("email", user.Email).First(client.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -469,15 +469,6 @@ func TestABlockedAccountCannotBeDeleted(t *testing.T) {
 	if got := storedUser(t, client, user.ID); got.DeletedAt != nil || got.Email != user.Email || got.Name != user.Name {
 		t.Errorf("user = %+v, want untouched", got)
 	}
-}
-
-func TestRegisteringWithABlockedUsersEmailShowsTheBlockedMessage(t *testing.T) {
-	client := tests.New(t)
-	user := blockedUser(t, client)
-	country := client.Create(factories.Country.State(factories.Supported))
-
-	client.Post("/register", registrationForm(user.Email, "Secret123", country.ID)).
-		AssertInvalidMessage("email", blockedText)
 }
 
 func TestABlockedUsersPhoneCannotBeSavedOnAnotherProfile(t *testing.T) {

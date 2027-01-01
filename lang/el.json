@@ -112,7 +112,6 @@
     "Business name": "Επωνυμία επιχείρησης",
     "Business phone": "Τηλέφωνο επιχείρησης",
     "By creating an account or using :app you agree to these terms. If you do not agree, please do not use the service.": "Δημιουργώντας λογαριασμό ή χρησιμοποιώντας το :app αποδέχεστε αυτούς τους όρους. Αν διαφωνείτε, μην χρησιμοποιείτε την υπηρεσία.",
-    "By creating an account, you agree to our Terms of Service and Privacy Policy.": "Δημιουργώντας λογαριασμό, αποδέχεστε τους Όρους Χρήσης και την Πολιτική Απορρήτου μας.",
     "By logging in, you agree to our Terms of Service and Privacy Policy.": "Συνδεόμενοι, αποδέχεστε τους Όρους Χρήσης και την Πολιτική Απορρήτου μας.",
     "Calendar": "Ημερολόγιο",
     "Calendar view": "Προβολή ημερολογίου",
@@ -328,7 +327,6 @@
     "Personal information": "Προσωπικά στοιχεία",
     "Phone": "Τηλέφωνο",
     "Phone number": "Αριθμός τηλεφώνου",
-    "Please check your inbox and click the link to activate your account.": "Ελέγξτε τα εισερχόμενά σας και πατήστε τον σύνδεσμο για να ενεργοποιήσετε τον λογαριασμό σας.",
     "Plumbers, barbers, electricians and more, listed in one directory. Create an account to list your own service.": "Υδραυλικοί, κουρείς, ηλεκτρολόγοι και άλλοι, σε έναν κατάλογο. Δημιουργήστε λογαριασμό για να καταχωρίσετε τη δική σας υπηρεσία.",
     "Plumbing": "Υδραυλικά",
     "Postal code": "Ταχυδρομικός κώδικας",
@@ -1300,5 +1298,13 @@
     "The picture must be between :min and :max pixels wide and high.": "Το πλάτος και το ύψος της εικόνας πρέπει να είναι από :min έως :max pixel.",
     "Your picture was saved.": "Η εικόνα σας αποθηκεύτηκε.",
     "Your picture was removed.": "Η εικόνα σας αφαιρέθηκε.",
-    "Only a super admin can change a super admin.": "Μόνο ένας υπερδιαχειριστής μπορεί να αλλάξει έναν υπερδιαχειριστή."
+    "Only a super admin can change a super admin.": "Μόνο ένας υπερδιαχειριστής μπορεί να αλλάξει έναν υπερδιαχειριστή.",
+    "You must accept the Terms of Service and Privacy Policy.": "Πρέπει να αποδεχτείτε τους Όρους Χρήσης και την Πολιτική Απορρήτου.",
+    "Your password must not contain your name or email address.": "Ο κωδικός σας δεν πρέπει να περιέχει το όνομά σας ή τη διεύθυνση email σας.",
+    "By creating an account, you agree to our :terms and :privacy.": "Δημιουργώντας λογαριασμό, αποδέχεστε τα εξής: :terms και :privacy.",
+    "Please enter your full name.": "Παρακαλούμε εισάγετε το ονοματεπώνυμό σας.",
+    "This link is invalid or has expired": "Αυτός ο σύνδεσμος δεν είναι έγκυρος ή έχει λήξει",
+    "Verification links work for 60 minutes, and only for the account they were sent to.": "Οι σύνδεσμοι επαλήθευσης ισχύουν για 60 λεπτά και μόνο για τον λογαριασμό στον οποίο στάλθηκαν.",
+    "We can send a new verification link to:": "Μπορούμε να στείλουμε νέο σύνδεσμο επαλήθευσης στη διεύθυνση:",
+    "Please check your inbox and spam or junk folder, and click the link to activate your account.": "Ελέγξτε τα εισερχόμενά σας και τον φάκελο ανεπιθύμητης αλληλογραφίας και πατήστε τον σύνδεσμο για να ενεργοποιήσετε τον λογαριασμό σας."
 }
