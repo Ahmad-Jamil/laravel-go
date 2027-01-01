@@ -101,3 +101,27 @@ func TestUsedVerificationLinkDoesNotChangeAnything(t *testing.T) {
 		t.Errorf("email_verified_at = %v after the second visit, want %v", again, verified)
 	}
 }
+
+func TestResendingFromTheRecoveryPageLeadsToTheVerificationNotice(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User.State(factories.Unverified))
+	link := verificationLink(t, client, emails, user)
+
+	client.Travel(61 * time.Minute).Get(link).AssertInertia("auth/VerificationLinkInvalid")
+
+	client.WithHeader("Referer", link).Post("/email/verification-notification", nil).
+		AssertOK().
+		AssertInertia("auth/VerifyEmail").
+		AssertSee("We've sent you a new verification link.")
+}
+
+func TestVerifiedUsersOpeningAnExpiredLinkGoHome(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	user := client.Create(factories.User.State(factories.Unverified))
+	link := verificationLink(t, client, emails, user)
+	client.Get(link).AssertRedirect("/")
+
+	client.Travel(61 * time.Minute).Get(link).AssertRedirect("/")
+}

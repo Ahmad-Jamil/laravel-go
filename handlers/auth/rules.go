@@ -9,15 +9,17 @@ import (
 	"go.laravel.com/validation/rule"
 )
 
-// PasswordWithoutIdentity rejects a password that contains a word from the name or a part of the email's
-// local part. Parts shorter than 3 characters are ignored so short names like "Jo" don't reject every password.
+// PasswordWithoutIdentity rejects a password that contains a word from the name, or a run of letters or of
+// digits from the email's local part ("jsmith" and "2020" in jsmith2020). Parts shorter than 3 characters
+// are ignored so short names like "Jo" don't reject every password.
 func PasswordWithoutIdentity(name, email *string) validation.Rule {
 	return rule.Func(func(ctx context.Context, field validation.Field) error {
 		password := strings.ToLower(field.String())
 		local, _, _ := strings.Cut(*email, "@")
 
 		parts := strings.FieldsFunc(*name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
-		parts = append(parts, strings.FieldsFunc(local, func(r rune) bool { return strings.ContainsRune("._-+", r) })...)
+		parts = append(parts, strings.FieldsFunc(local, func(r rune) bool { return !unicode.IsLetter(r) })...)
+		parts = append(parts, strings.FieldsFunc(local, func(r rune) bool { return !unicode.IsDigit(r) })...)
 
 		for _, part := range parts {
 			part = strings.ToLower(part)

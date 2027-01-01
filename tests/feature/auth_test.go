@@ -64,6 +64,8 @@ func TestRegistrationRejectsPasswordsContainingNameOrEmail(t *testing.T) {
 		{"Taylor Otwell", "taylor@example.com", "Taylor#1234"},
 		{"Taylor Otwell", "a@example.com", "XOTWELL#1234"},
 		{"Taylor Otwell", "shane.smith@example.com", "Smith!Pass1"},
+		{"Taylor Otwell", "jsmith2020@example.com", "Jsmith#99!"},
+		{"Taylor Otwell", "taylor2020@example.com", "Secret#2020"},
 	} {
 		form := registrationForm(c.email, c.password, country.ID)
 		form.Set("name", c.name)
