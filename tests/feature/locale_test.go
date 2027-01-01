@@ -98,7 +98,7 @@ func TestValidationMessagesUseThePreferredLanguage(t *testing.T) {
 func TestChangingTheLanguageTakesEffectOnTheNextPage(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	language := client.Create(factories.Language, func(l *models.Language) { l.Code = "el" })
 
 	form := profileForm(user, country.ID)
@@ -112,7 +112,7 @@ func TestChangingTheLanguageTakesEffectOnTheNextPage(t *testing.T) {
 func TestRemovingThePictureUsesThePreferredLanguage(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := userSpeaking(t, client, "ar")
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	profile, err := model.Query[models.Profile]().WhereEq("user_id", user.ID).First(client.Context())
 	if err != nil {

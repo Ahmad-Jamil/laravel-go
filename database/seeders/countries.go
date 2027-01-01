@@ -101,14 +101,19 @@ var countries = []countrySeed{
 // countriesSeeder is safe to re-run: existing country codes are left untouched.
 func countriesSeeder(ctx context.Context) error {
 	rows := make([]string, len(countries))
-	args := make([]any, 0, len(countries)*3)
+	args := make([]any, 0, len(countries)*5)
 	for i, c := range countries {
-		rows[i] = "(?, ?, ?, now(), now())"
-		args = append(args, c.name, c.code, c.phone)
+		// Only Cyprus starts supported. The row is inserted once, so an admin's later choice is never undone.
+		rows[i] = "(?, ?, ?, ?, ?, now(), now())"
+		if c.code == "CY" {
+			args = append(args, c.name, c.code, c.phone, true, "Asia/Nicosia")
+		} else {
+			args = append(args, c.name, c.code, c.phone, false, nil)
+		}
 	}
 
 	_, err := db.Exec(ctx,
-		"insert ignore into countries (country_name, country_code, phone_extension, created_at, updated_at) values "+
+		"insert ignore into countries (country_name, country_code, phone_extension, supported, timezone, created_at, updated_at) values "+
 			strings.Join(rows, ", "),
 		args...)
 	return err

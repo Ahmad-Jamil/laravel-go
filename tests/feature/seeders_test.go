@@ -48,3 +48,29 @@ func TestSeedersKeepExistingRows(t *testing.T) {
 	client.AssertDatabaseHas("categories", db.Values{"name": "Roofing"})
 	client.AssertDatabaseCount("categories", 4)
 }
+
+func TestASeededDatabaseSupportsCyprusOnly(t *testing.T) {
+	client := tests.New(t)
+
+	client.Seed("countries")
+
+	client.AssertDatabaseHas("countries", db.Values{"country_code": "CY", "supported": true, "timezone": "Asia/Nicosia"})
+	client.AssertDatabaseCount("countries", 249)
+	client.AssertDatabaseHas("countries", db.Values{"country_code": "GR", "supported": false})
+	supported, err := db.Table("countries").WhereEq("supported", true).Count(client.Context())
+	if err != nil || supported != 1 {
+		t.Fatalf("%d supported countries (err %v), want only Cyprus", supported, err)
+	}
+}
+
+func TestSeedingAgainDoesNotSwitchACountryBackOn(t *testing.T) {
+	client := tests.New(t)
+	client.Seed("countries")
+
+	if _, err := db.Table("countries").WhereEq("country_code", "CY").Update(client.Context(), db.Values{"supported": false}); err != nil {
+		t.Fatal(err)
+	}
+	client.Seed("countries")
+
+	client.AssertDatabaseHas("countries", db.Values{"country_code": "CY", "supported": false})
+}

@@ -101,7 +101,11 @@ func renderForm(r *web.Request, component string, vendor *models.Vendor) *web.Re
 		return web.Fail(err)
 	}
 
-	countries, err := model.Query[models.Country]().OrderBy("country_name").Get(r)
+	var current *int64
+	if vendor != nil {
+		current = &vendor.CountryID
+	}
+	countries, err := models.SelectableCountries(r, current)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -158,15 +162,17 @@ func (f *VendorForm) Rules(r *web.Request) (validation.Rules, error) {
 	}
 
 	unique := model.Unique[models.Vendor]()
+	var current *int64
 	if existing != nil {
 		unique = unique.Ignore(existing)
+		current = &existing.CountryID
 	}
 
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Type, rule.Required, rule.In(models.VendorTypeIndividual, models.VendorTypeCompany)),
 		rule.Field(&f.CategoryID, rule.Required, model.Exists[models.Category]()),
-		rule.Field(&f.CountryID, rule.Required, model.Exists[models.Country]()),
+		rule.Field(&f.CountryID, rule.Required, models.SelectableCountry{Current: current}),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255), unique),
 		// The country prefix is not typed by the user, so only digits are accepted.
 		rule.Field(&f.Phone, rule.Required, rule.Regex(`^[0-9]{4,15}$`)),

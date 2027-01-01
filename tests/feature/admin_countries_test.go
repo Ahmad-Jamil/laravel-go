@@ -70,3 +70,16 @@ func TestACraftedTimeZoneAndAnUsedCountryAreRefused(t *testing.T) {
 	browser.Put(fmt.Sprintf("/admin/countries/%d", manager.CountryID), own).AssertInvalid("supported")
 	client.AssertDatabaseHas("countries", db.Values{"id": manager.CountryID, "supported": true})
 }
+
+func TestTheCountriesPageStillListsEveryCountry(t *testing.T) {
+	client := tests.New(t)
+	manager := roleAdmin(client, models.CountriesManage)
+	client.Create(factories.Country)
+	client.Create(factories.Country)
+	total, err := db.Table("countries").Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	actingAdmin(client, &manager).Get("/admin/countries").AssertOK().AssertProp("countries.total", total)
+}

@@ -56,7 +56,7 @@ func TestUsersSeeTheirProfile(t *testing.T) {
 func TestUsersCanSetTheirProfile(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	language := client.Create(factories.Language)
 
 	form := profileForm(user, country.ID)
@@ -85,7 +85,7 @@ func TestUsersCanSetTheirProfile(t *testing.T) {
 func TestUsersCanUpdateAndClearTheirProfile(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	form.Set("city", "Athens")
@@ -101,7 +101,7 @@ func TestUsersCanUpdateAndClearTheirProfile(t *testing.T) {
 func TestChangingTheEmailRequiresTheCurrentPassword(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	form.Set("email", "new@example.com")
@@ -118,7 +118,7 @@ func TestChangingTheEmailRequiresVerificationAgain(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	form.Set("email", "New@Example.com")
@@ -143,7 +143,7 @@ func TestChangingTheEmailTellsTheOldAddress(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	form.Set("email", "new@example.com")
@@ -162,7 +162,7 @@ func TestChangingOnlyTheEmailCaseNeedsNoPassword(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	form.Set("email", strings.ToUpper(user.Email))
@@ -177,7 +177,7 @@ func TestKeepingTheEmailKeepsTheUserVerified(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	client.ActingAs(&user).Post("/profile", profileForm(user, country.ID)).AssertRedirect("/profile")
 
@@ -191,7 +191,7 @@ func TestProfileRejectsInvalidInput(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	other := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	cases := map[string]struct {
 		field string
@@ -219,7 +219,7 @@ func TestProfileRejectsInvalidInput(t *testing.T) {
 func TestUsersCanUploadAndReplaceTheirPicture(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	client.ActingAs(&user).
@@ -244,7 +244,7 @@ func TestUsersCanUploadAndReplaceTheirPicture(t *testing.T) {
 func TestSavingWithoutAPictureKeepsTheCurrentOne(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	client.ActingAs(&user).Upload("/profile", form, webtest.FakeImage("picture", "me.png", 64, 64))
@@ -259,7 +259,7 @@ func TestSavingWithoutAPictureKeepsTheCurrentOne(t *testing.T) {
 func TestProfilePictureMustBeAnImage(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	client.ActingAs(&user).
 		Upload("/profile", profileForm(user, country.ID), webtest.FakeFile("picture", "me.pdf", 10)).
@@ -269,7 +269,7 @@ func TestProfilePictureMustBeAnImage(t *testing.T) {
 func TestProfilePictureCannotBeAnSVG(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	svg := webtest.File{Field: "picture", Name: "me.png", Content: []byte(`<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>`)}
 
 	client.ActingAs(&user).Upload("/profile", profileForm(user, country.ID), svg).AssertInvalid("picture")
@@ -325,7 +325,7 @@ func TestPasswordChangeRejectsWeakPasswords(t *testing.T) {
 func TestNavigationAccountIsSharedOnlyWithSignedInUsers(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	client.Get("/login").AssertProp("auth", nil)
 
@@ -349,7 +349,7 @@ func TestNavigationAccountIsSharedOnlyWithSignedInUsers(t *testing.T) {
 func TestUsersCanRemoveTheirPicture(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	client.ActingAs(&user).
 		Upload("/profile", profileForm(user, country.ID), webtest.FakeImage("picture", "me.png", 64, 64))
@@ -364,7 +364,7 @@ func TestUsersCanRemoveTheirPicture(t *testing.T) {
 func TestRemovingAPictureKeepsTheRestOfTheProfile(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	form := profileForm(user, country.ID)
 	form.Set("city", "Nicosia")
@@ -391,7 +391,7 @@ func TestGuestsCannotRemoveAPicture(t *testing.T) {
 func TestAFailedOldPictureRemovalStillSavesTheProfile(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	// The old picture's path is a folder that holds a file, which the disk cannot delete as a file.
 	broken := "profile-pictures/old.png"
 	if err := storage.Use("public").Put(client.Context(), broken+"/inside.png", []byte("x")); err != nil {

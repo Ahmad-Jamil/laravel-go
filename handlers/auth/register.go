@@ -14,9 +14,7 @@ import (
 
 // GET /register
 func Register(r *web.Request) *web.Response {
-	countries, err := model.Query[models.Country]().
-		OrderBy("country_name").
-		Get(r)
+	countries, err := models.SelectableCountries(r, nil)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -50,7 +48,7 @@ func (f *SignUp) Rules() validation.Rules {
 			hash.Password,
 			rule.Confirmed,
 		),
-		rule.Field(&f.CountryID, rule.Required, model.Exists[models.Country]()),
+		rule.Field(&f.CountryID, rule.Required, models.SelectableCountry{}),
 	)
 }
 

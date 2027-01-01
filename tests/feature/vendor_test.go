@@ -36,6 +36,14 @@ func newVendorFixtures(client *laraveltest.Client) vendorFixtures {
 	}
 }
 
+// newSupportedVendorFixtures is for tests that post the vendor form, which only accepts supported countries.
+func newSupportedVendorFixtures(client *laraveltest.Client) vendorFixtures {
+	fx := newVendorFixtures(client)
+	fx.country = client.Create(factories.Country.State(factories.Supported))
+
+	return fx
+}
+
 func (f vendorFixtures) form(email string) url.Values {
 	return url.Values{
 		"name":           {"Acme Plumbing"},
@@ -101,7 +109,7 @@ func TestUsersCanRegisterAVendor(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	form := fx.form("Biz@Example.com")
 	form.Set("street", "1 Main St")
@@ -139,7 +147,7 @@ func TestUsersCanRegisterAVendor(t *testing.T) {
 func TestUsersCannotRegisterASecondVendor(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	client.ActingAs(&user).Post("/vendor", fx.form("one@example.com")).AssertRedirect("/vendor")
 	client.ActingAs(&user).Post("/vendor", fx.form("two@example.com")).AssertRedirect("/vendor")
@@ -152,7 +160,7 @@ func TestVendorRegistrationRejectsInvalidInput(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	other := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&other).Post("/vendor", fx.form("taken@example.com")).AssertRedirect("/vendor")
 
 	cases := map[string]struct{ field, value, invalid string }{
@@ -192,7 +200,7 @@ func TestVerifyingTheBusinessEmailActivatesTheVendor(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&user).Post("/vendor", fx.form("biz@example.com"))
 	link := vendorLink(t, emails)
 
@@ -215,7 +223,7 @@ func TestVendorVerificationLinksAreBoundToTheOwnerAndTheEmail(t *testing.T) {
 	emails := mailtest.New(client)
 	owner := client.Create(factories.User)
 	stranger := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&owner).Post("/vendor", fx.form("biz@example.com"))
 	link := vendorLink(t, emails)
 
@@ -234,7 +242,7 @@ func TestUsersCanResendTheVendorVerificationEmail(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&user).Post("/vendor", fx.form("biz@example.com"))
 
 	client.ActingAs(&user).Post("/vendor/verification-notification", nil).AssertRedirect("/vendor")
@@ -248,7 +256,7 @@ func TestUsersCanUpdateTheirVendor(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	spoken := client.Create(factories.Language)
 
 	client.ActingAs(&user).
@@ -284,7 +292,7 @@ func TestChangingTheBusinessEmailDeactivatesTheVendorUntilVerified(t *testing.T)
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&user).Post("/vendor", fx.form("old@example.com"))
 	oldLink := vendorLink(t, emails)
 	verifyVendor(t, client, emails, &user)
@@ -308,7 +316,7 @@ func TestVerifyingNeverReenablesADisabledVendor(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&user).Post("/vendor", fx.form("biz@example.com"))
 	link := vendorLink(t, emails)
 
@@ -327,7 +335,7 @@ func TestVerifyingNeverReenablesADisabledVendor(t *testing.T) {
 func TestUsersCanClearTheirSIN(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&user).Post("/vendor", withSIN(fx.form("biz@example.com"), "123456789"))
 
 	form := fx.form("biz@example.com")
@@ -340,7 +348,7 @@ func TestUsersCanClearTheirSIN(t *testing.T) {
 func TestUsersCannotChangeTheirVendorStatus(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	form := fx.form("biz@example.com")
 	form.Set("status", "active")
@@ -367,7 +375,7 @@ func verifyVendor(t *testing.T, client *laraveltest.Client, emails *mailtest.Fak
 func TestVendorsCanDescribeThemselvesAndListServices(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	form := fx.form("biz@example.com")
 	form.Set("description", "Family run since 1998.")
@@ -389,7 +397,7 @@ func TestVendorsCanDescribeThemselvesAndListServices(t *testing.T) {
 func TestUpdatingAVendorReplacesItsServices(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	form := fx.form("biz@example.com")
 	form.Add("services[]", "Boiler repair")
@@ -413,7 +421,7 @@ func TestUpdatingAVendorReplacesItsServices(t *testing.T) {
 func TestVendorDescriptionAndServicesAreValidated(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	t.Run("long description", func(t *testing.T) {
 		form := fx.form("biz@example.com")
@@ -473,7 +481,7 @@ func TestTheBusinessEmailIsABrandedMessageWithAButtonAndAFallbackLink(t *testing
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	user := client.Create(factories.User)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 
 	client.ActingAs(&user).Post("/vendor", fx.form("biz@example.com"))
 

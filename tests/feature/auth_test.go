@@ -26,7 +26,7 @@ func registrationForm(email, password string, countryID int64) url.Values {
 func TestUsersCanRegister(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	client.Post("/register", registrationForm("Taylor@Example.com", "Secret123", country.ID)).
 		AssertRedirect("/email/verify").
@@ -41,7 +41,7 @@ func TestUsersCanRegister(t *testing.T) {
 
 func TestRegistrationRejectsWeakPasswords(t *testing.T) {
 	client := tests.New(t)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	for _, password := range []string{"short1A", "alllowercase1", "NoNumbersHere"} {
 		client.NewBrowser().
@@ -61,7 +61,7 @@ func TestRegistrationRejectsUnknownCountry(t *testing.T) {
 
 func TestRegistrationRejectsExistingEmails(t *testing.T) {
 	client := tests.New(t)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	existing := client.Create(factories.User)
 
 	client.NewBrowser().

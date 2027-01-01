@@ -20,3 +20,9 @@ var Country = factory.New(func(fake *factory.Faker) models.Country {
 		PhoneExtension: "+20",
 	}
 })
+
+// Supported makes a country one that people can choose when they register.
+func Supported(_ *factory.Faker, country *models.Country) {
+	country.Supported = true
+	country.Timezone = new("Asia/Nicosia")
+}
