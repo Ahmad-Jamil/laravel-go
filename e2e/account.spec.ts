@@ -56,9 +56,9 @@ test('a wrong password is refused', async ({ page }) => {
 test('the profile page saves a changed name', async ({ customer: page }) => {
     await page.goto('/profile');
 
-    // The seeded customer has no country yet, and the server requires one to save.
+    // The seeded customer lives in Greece, which is not a supported country but stays in their list.
     await page.getByRole('tab', { name: 'Contact' }).click();
-    await chooseCountry(page, 'Cyprus (CY)');
+    await chooseCountry(page, 'Greece (GR)');
     await page.getByRole('tab', { name: 'Personal information' }).click();
 
     const save = async (name: string) => {
