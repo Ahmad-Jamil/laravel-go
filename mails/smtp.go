@@ -22,6 +22,9 @@ func (s SMTP) Send(ctx context.Context, email *mail.Email) error {
 		to = append(to, a.Email)
 	}
 
-	auth := smtp.PlainAuth("", s.Username, s.Password, s.Host)
+	var auth smtp.Auth
+	if s.Username != "" {
+		auth = smtp.PlainAuth("", s.Username, s.Password, s.Host)
+	}
 	return smtp.SendMail(net.JoinHostPort(s.Host, s.Port), auth, email.From.Email, to, msg)
 }
