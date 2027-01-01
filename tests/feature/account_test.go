@@ -112,8 +112,8 @@ func TestUnverifiedUsersCanDeleteTheirAccount(t *testing.T) {
 func TestDeletingAnAccountMasksTheProfileAndVendor(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("public"))
 	user := client.Create(factories.User)
-	country := client.Create(factories.Country)
-	fx := newVendorFixtures(client)
+	country := client.Create(factories.Country.State(factories.Supported))
+	fx := newSupportedVendorFixtures(client)
 
 	form := profileForm(user, country.ID)
 	for field, value := range map[string]string{"phone": "6912345678", "street": "Odos 1", "area": "Plaka", "city": "Athens", "postal_code": "10558"} {
@@ -226,11 +226,11 @@ func TestAnOpenSessionIsLoggedOutAfterDeletion(t *testing.T) {
 
 func TestTheSamePersonCanRegisterAgainWithTheSameEmailAndPhone(t *testing.T) {
 	client := tests.New(t)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	user := client.Create(factories.User, func(u *models.User) { u.CountryID = &country.ID })
 	phone := "6912345678"
 	setProfile(t, client, user, &phone)
-	fx := newVendorFixtures(client)
+	fx := newSupportedVendorFixtures(client)
 	client.ActingAs(&user).Post("/vendor", fx.form("biz@example.com")).AssertRedirect("/vendor")
 	shop := vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusActive)
 	known := models.VendorCustomer{VendorID: shop.ID, UserID: &user.ID, Name: "Taylor", CountryID: country.ID, Phone: phone}
@@ -474,7 +474,7 @@ func TestABlockedAccountCannotBeDeleted(t *testing.T) {
 func TestRegisteringWithABlockedUsersEmailShowsTheBlockedMessage(t *testing.T) {
 	client := tests.New(t)
 	user := blockedUser(t, client)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 
 	client.Post("/register", registrationForm(user.Email, "Secret123", country.ID)).
 		AssertInvalidMessage("email", blockedText)
@@ -482,7 +482,7 @@ func TestRegisteringWithABlockedUsersEmailShowsTheBlockedMessage(t *testing.T) {
 
 func TestABlockedUsersPhoneCannotBeSavedOnAnotherProfile(t *testing.T) {
 	client := tests.New(t)
-	country := client.Create(factories.Country)
+	country := client.Create(factories.Country.State(factories.Supported))
 	phone := "6912345678"
 	blocked := blockedUser(t, client)
 	livesIn(t, client, &blocked, country)
@@ -494,7 +494,7 @@ func TestABlockedUsersPhoneCannotBeSavedOnAnotherProfile(t *testing.T) {
 	form.Set("phone", phone)
 	client.ActingAs(&other).Post("/profile", form).AssertInvalidMessage("phone", blockedText)
 
-	elsewhere := client.Create(factories.Country)
+	elsewhere := client.Create(factories.Country.State(factories.Supported))
 	form = profileForm(other, elsewhere.ID)
 	form.Set("phone", phone)
 	client.ActingAs(&other).Post("/profile", form).AssertRedirect("/profile")

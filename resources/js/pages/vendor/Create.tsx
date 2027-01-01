@@ -27,14 +27,18 @@ export default function Create({ vendor, logo_url, sin_masked, categories, count
             </p>
 
             <div className="mt-8">
-                <VendorForm
-                    vendor={vendor}
-                    logoUrl={logo_url}
-                    sinMasked={sin_masked ?? null}
-                    categories={categories}
-                    countries={countries}
-                    languages={languages}
-                />
+                {countries.length === 0 ? (
+                    <p className="text-sm text-muted">{t('Registration is not open in any country yet.')}</p>
+                ) : (
+                    <VendorForm
+                        vendor={vendor}
+                        logoUrl={logo_url}
+                        sinMasked={sin_masked ?? null}
+                        categories={categories}
+                        countries={countries}
+                        languages={languages}
+                    />
+                )}
             </div>
         </AppLayout>
     );

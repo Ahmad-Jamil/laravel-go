@@ -1243,5 +1243,7 @@
     "Nothing found.": "لم يُعثر على شيء.",
     "Find a user or vendor by name or email, or an appointment by its number, in every country.": "ابحث عن مستخدم أو مزوّد خدمة بالاسم أو البريد الإلكتروني، أو عن موعد برقمه، في جميع البلدان.",
     "Search users, vendors or an appointment number": "ابحث عن مستخدمين أو مزوّدي خدمة أو رقم موعد",
-    "Notes": "الملاحظات"
+    "Notes": "الملاحظات",
+    "Choose one of the available countries.": "اختر أحد البلدان المتاحة.",
+    "Registration is not open in any country yet.": "التسجيل غير متاح في أي بلد بعد."
 }

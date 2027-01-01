@@ -40,76 +40,80 @@ export default function Register({ countries }: RegisterProps) {
         >
             <Head title={t('Create account')} />
 
-            <form onSubmit={submit} className="space-y-5">
-                <Field label={t('Full name')} htmlFor="name" error={errors.name}>
-                    <input
-                        id="name"
-                        type="text"
-                        autoComplete="name"
-                        value={data.name}
-                        onChange={(e) => setData('name', e.target.value)}
-                        className={inputClass}
-                        placeholder="John Doe"
-                        required
-                    />
-                </Field>
+            {countries.length === 0 ? (
+                <p className="text-sm text-muted">{t('Registration is not open in any country yet.')}</p>
+            ) : (
+                <form onSubmit={submit} className="space-y-5">
+                    <Field label={t('Full name')} htmlFor="name" error={errors.name}>
+                        <input
+                            id="name"
+                            type="text"
+                            autoComplete="name"
+                            value={data.name}
+                            onChange={(e) => setData('name', e.target.value)}
+                            className={inputClass}
+                            placeholder="John Doe"
+                            required
+                        />
+                    </Field>
 
-                <Field label={t('Email address')} htmlFor="email" error={errors.email}>
-                    <input
-                        id="email"
-                        type="email"
-                        dir="ltr"
-                        autoComplete="email"
-                        value={data.email}
-                        onChange={(e) => setData('email', e.target.value)}
-                        className={inputClass}
-                        placeholder="you@example.com"
-                        required
-                    />
-                </Field>
+                    <Field label={t('Email address')} htmlFor="email" error={errors.email}>
+                        <input
+                            id="email"
+                            type="email"
+                            dir="ltr"
+                            autoComplete="email"
+                            value={data.email}
+                            onChange={(e) => setData('email', e.target.value)}
+                            className={inputClass}
+                            placeholder="you@example.com"
+                            required
+                        />
+                    </Field>
 
-                <Field label={t('Country')} htmlFor="country_id" error={errors.country_id}>
-                    <CountrySelect
-                        id="country_id"
-                        countries={countries}
-                        value={data.country_id}
-                        onChange={(value) => setData('country_id', value)}
-                        required
-                    />
-                </Field>
+                    <Field label={t('Country')} htmlFor="country_id" error={errors.country_id}>
+                        <CountrySelect
+                            id="country_id"
+                            countries={countries}
+                            value={data.country_id}
+                            onChange={(value) => setData('country_id', value)}
+                            required
+                        />
+                    </Field>
 
-                <Field label={t('Password')} htmlFor="password" error={errors.password}>
-                    <input
-                        id="password"
-                        type="password"
-                        autoComplete="new-password"
-                        value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
-                        className={inputClass}
-                        placeholder={t('Create a password')}
-                        required
-                    />
-                </Field>
+                    <Field label={t('Password')} htmlFor="password" error={errors.password}>
+                        <input
+                            id="password"
+                            type="password"
+                            autoComplete="new-password"
+                            value={data.password}
+                            onChange={(e) => setData('password', e.target.value)}
+                            className={inputClass}
+                            placeholder={t('Create a password')}
+                            required
+                        />
+                    </Field>
 
-                <Field label={t('Confirm password')} htmlFor="password_confirmation">
-                    <input
-                        id="password_confirmation"
-                        type="password"
-                        autoComplete="new-password"
-                        value={data.password_confirmation}
-                        onChange={(e) => setData('password_confirmation', e.target.value)}
-                        className={inputClass}
-                        placeholder={t('Confirm your password')}
-                        required
-                    />
-                </Field>
+                    <Field label={t('Confirm password')} htmlFor="password_confirmation">
+                        <input
+                            id="password_confirmation"
+                            type="password"
+                            autoComplete="new-password"
+                            value={data.password_confirmation}
+                            onChange={(e) => setData('password_confirmation', e.target.value)}
+                            className={inputClass}
+                            placeholder={t('Confirm your password')}
+                            required
+                        />
+                    </Field>
 
-                <div>
-                    <Button type="submit" block disabled={processing}>
-                        {processing ? t('Creating account...') : t('Create account')}
-                    </Button>
-                </div>
-            </form>
+                    <div>
+                        <Button type="submit" block disabled={processing}>
+                            {processing ? t('Creating account...') : t('Create account')}
+                        </Button>
+                    </div>
+                </form>
+            )}
 
             <p className="mt-6 border-t border-line pt-6 text-base">
                 {t('Already have an account?')} <TextLink href="/login">{t('Log in')}</TextLink>

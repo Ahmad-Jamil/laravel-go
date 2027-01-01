@@ -1232,5 +1232,7 @@
     "Nothing found.": "Δεν βρέθηκε τίποτα.",
     "Find a user or vendor by name or email, or an appointment by its number, in every country.": "Βρείτε χρήστη ή πάροχο με όνομα ή email, ή ραντεβού με τον αριθμό του, σε όλες τις χώρες.",
     "Search users, vendors or an appointment number": "Αναζήτηση χρηστών, παρόχων ή αριθμού ραντεβού",
-    "Notes": "Σημειώσεις"
+    "Notes": "Σημειώσεις",
+    "Choose one of the available countries.": "Επιλέξτε μία από τις διαθέσιμες χώρες.",
+    "Registration is not open in any country yet.": "Η εγγραφή δεν είναι ακόμη διαθέσιμη σε καμία χώρα."
 }

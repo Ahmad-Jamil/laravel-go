@@ -35,7 +35,7 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	countries, err := model.Query[models.Country]().OrderBy("country_name").Get(r)
+	countries, err := models.SelectableCountries(r, user.CountryID)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -103,7 +103,7 @@ func (f *UpdateProfile) Rules(r *web.Request) (validation.Rules, error) {
 			rule.Max(255),
 			model.Unique[models.User]().Ignore(user),
 		),
-		rule.Field(&f.CountryID, rule.Required, model.Exists[models.Country]()),
+		rule.Field(&f.CountryID, rule.Required, models.SelectableCountry{Current: user.CountryID}),
 		// The country prefix is not typed by the user, so only digits are accepted.
 		rule.Field(&f.Phone, rule.Regex(`^[0-9]{4,15}$`), rule.Func(func(ctx context.Context, field validation.Field) error {
 			return notABlockedPhone(ctx, field, user.ID, f.CountryID)

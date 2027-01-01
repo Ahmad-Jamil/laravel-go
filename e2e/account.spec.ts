@@ -6,7 +6,7 @@ test('a new user registers and must verify the email before anything else', asyn
 
     await page.getByLabel('Full name').fill('New Nikos');
     await page.getByLabel('Email address').fill(`nikos-${Date.now()}@example.test`);
-    await chooseCountry(page, 'Greece (GR)');
+    await chooseCountry(page, 'Cyprus (CY)');
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByLabel('Confirm password').fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -25,7 +25,7 @@ test('registration rejects a weak password', async ({ page }) => {
 
     await page.getByLabel('Full name').fill('Weak Wendy');
     await page.getByLabel('Email address').fill(`wendy-${Date.now()}@example.test`);
-    await chooseCountry(page, 'Greece (GR)');
+    await chooseCountry(page, 'Cyprus (CY)');
     await page.getByLabel('Password', { exact: true }).fill('short');
     await page.getByLabel('Confirm password').fill('short');
     await page.getByRole('button', { name: 'Create account' }).click();
@@ -58,7 +58,7 @@ test('the profile page saves a changed name', async ({ customer: page }) => {
 
     // The seeded customer has no country yet, and the server requires one to save.
     await page.getByRole('tab', { name: 'Contact' }).click();
-    await chooseCountry(page, 'Greece (GR)');
+    await chooseCountry(page, 'Cyprus (CY)');
     await page.getByRole('tab', { name: 'Personal information' }).click();
 
     const save = async (name: string) => {

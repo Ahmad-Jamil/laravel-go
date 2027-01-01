@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"go.laravel.com/crypt"
-	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
 
@@ -298,11 +297,6 @@ func idsBy[T any](ctx context.Context, key func(T) (string, int64)) (map[string]
 // createDemoAdmin adds the platform admin: a super admin in Cyprus. The login code is emailed; in local
 // development it is also written to actions.DevAdminCodeFile. Demo only.
 func createDemoAdmin(ctx context.Context, password string, countryID int64) error {
-	_, err := model.Query[models.Country]().WhereEq("id", countryID).Update(ctx, db.Values{"supported": true, "timezone": "Asia/Nicosia"})
-	if err != nil {
-		return err
-	}
-
 	boss, err := factories.Admin.Create(ctx, func(a *models.Admin) {
 		a.Name = "Demo Admin"
 		a.Email = "admin@example.test"
