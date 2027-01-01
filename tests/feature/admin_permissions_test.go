@@ -146,7 +146,6 @@ func TestEveryAdminRouteNeedsItsPermission(t *testing.T) {
 		{"POST", suspensionPath(blocked.ID), models.UsersSuspend},
 		{"DELETE", suspensionPath(blocked.ID), models.UsersSuspend},
 		{"POST", passwordResetPath(blocked.ID), models.UsersSendPasswordReset},
-		{"DELETE", sessionsPath(blocked.ID), models.UsersLogoutEverywhere},
 		{"POST", userNotesPath(blocked.ID), models.NotesWrite},
 		{"POST", vendorNotesPath(vendor.ID), models.NotesWrite},
 		{"GET", searchPath("abc"), models.UsersView},
@@ -156,8 +155,7 @@ func TestEveryAdminRouteNeedsItsPermission(t *testing.T) {
 		{"PUT", "/admin/review-reports/999", models.ReviewsModerate},
 		{"GET", "/admin/categories", models.CategoriesView},
 		{"POST", "/admin/categories", models.CategoriesManage},
-		{"PUT", fmt.Sprintf("/admin/categories/%d", category.ID), models.CategoriesManage},
-		{"DELETE", fmt.Sprintf("/admin/categories/%d", category.ID), models.CategoriesManage},
+		{"PUT", fmt.Sprintf("/admin/categories/%d/enabled", category.ID), models.CategoriesManage},
 	}
 
 	send := func(browser *laraveltest.Client, method, path string) int {

@@ -1,4 +1,4 @@
-export type Category = { id: number; name: string };
+export type Category = { id: number; name: string; enabled?: boolean; vendors_count?: number };
 
 export type Country = {
     id: number;

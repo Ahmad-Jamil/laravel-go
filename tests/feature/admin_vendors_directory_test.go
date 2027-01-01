@@ -72,7 +72,7 @@ func TestVendorsAreListedForOneCountry(t *testing.T) {
 	}
 }
 
-func TestVendorActivatedAndStatusFilters(t *testing.T) {
+func TestVendorStatusFilters(t *testing.T) {
 	client := tests.New(t)
 	country := client.Create(factories.Country)
 	active := directoryVendor(t, client, country.ID, models.VendorStatusActive, nil)
@@ -80,13 +80,12 @@ func TestVendorActivatedAndStatusFilters(t *testing.T) {
 	disabled := directoryVendor(t, client, country.ID, models.VendorStatusDisabled, nil)
 
 	filter := countryFilter(country.ID)
-	filter.Activated = "no"
+	filter.Status = models.VendorStatusPending
 	if ids := vendorIDs(searchVendors(t, client, filter)); len(ids) != 1 || ids[0] != pending.ID {
-		t.Fatalf("not activated = %v", ids)
+		t.Fatalf("pending = %v", ids)
 	}
-	filter.Activated = "yes"
-	if ids := vendorIDs(searchVendors(t, client, filter)); len(ids) != 2 {
-		t.Fatalf("activated = %v, want the active and the disabled vendor (a disabled vendor keeps its verification)", ids)
+	if ids := vendorIDs(searchVendors(t, client, countryFilter(country.ID))); len(ids) != 3 {
+		t.Fatalf("all = %v", ids)
 	}
 
 	filter = countryFilter(country.ID)
@@ -181,10 +180,12 @@ func TestUnknownStatusIsRefused(t *testing.T) {
 		t.Fatal("an unknown category was accepted")
 	}
 
-	filter = countryFilter(country.ID)
-	filter.Blocked = "yes"
-	if err := filter.Validate(client.Context()); err == nil {
-		t.Fatal("the blocked filter was accepted for vendors")
+	for _, userOnly := range []string{models.UserStatusBlocked, models.UserStatusActivated, models.UserStatusNotActivated, models.UserStatusSuspended} {
+		filter = countryFilter(country.ID)
+		filter.Status = userOnly
+		if err := filter.Validate(client.Context()); err == nil {
+			t.Fatalf("the user status %q was accepted for vendors", userOnly)
+		}
 	}
 
 	filter = countryFilter(country.ID)
@@ -220,4 +221,25 @@ func TestSendVendorVerificationQueuesTheLink(t *testing.T) {
 	emails.AssertQueued(func(m mails.VendorVerification, _ mail.QueuedEmail) bool {
 		return strings.Contains(m.URL, "/vendor/verify/")
 	})
+}
+
+func TestVendorCreatedBeforeIncludesTheChosenDayInTheCountryZone(t *testing.T) {
+	client := tests.New(t)
+	country := client.Create(factories.Country)
+	zone, err := time.LoadLocation("Asia/Nicosia")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inside := directoryVendor(t, client, country.ID, models.VendorStatusActive, db.Values{"created_at": time.Date(2027, 2, 28, 21, 59, 0, 0, time.UTC)})
+	directoryVendor(t, client, country.ID, models.VendorStatusActive, db.Values{"created_at": time.Date(2027, 2, 28, 22, 0, 0, 0, time.UTC)})
+
+	filter := countryFilter(country.ID)
+	filter.CreatedBefore = "2027-02-28"
+	vendors, err := models.SearchVendors(client.Context(), filter, zone, pagination.Page{Number: 1, Size: 25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := vendorIDs(vendors.Items()); len(ids) != 1 || ids[0] != inside.ID {
+		t.Fatalf("ids = %v, want only %d", ids, inside.ID)
+	}
 }

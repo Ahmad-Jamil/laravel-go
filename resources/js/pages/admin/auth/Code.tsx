@@ -6,7 +6,7 @@ import { Button, Field, inputClass, Notice, TextLink } from '../../../components
 import AuthLayout from '../../../layouts/AuthLayout';
 import { useTranslate } from '../../../lib/i18n';
 
-export default function Code({ minutes }: { minutes: number }) {
+export default function Code({ minutes, phone_tail }: { minutes: number; phone_tail: string }) {
     const t = useTranslate();
     const { status } = usePage<{ status?: string | null }>().props;
     const [resending, setResending] = useState(false);
@@ -25,10 +25,13 @@ export default function Code({ minutes }: { minutes: number }) {
 
     return (
         <AuthLayout
-            title={t('Check your email')}
-            intro={t('We emailed you a 6-digit code. It works for :minutes minutes.', { minutes })}
+            title={t('Check your phone')}
+            intro={t('We texted a 6-digit code to the phone that ends in :tail. It works for :minutes minutes.', {
+                tail: phone_tail,
+                minutes,
+            })}
         >
-            <Head title={t('Check your email')} />
+            <Head title={t('Check your phone')} />
 
             {status && <Notice className="mb-6">{status}</Notice>}
 
@@ -58,7 +61,7 @@ export default function Code({ minutes }: { minutes: number }) {
                 <Button variant="secondary" size="sm" onClick={resend} disabled={resending}>
                     {resending ? t('Sending...') : t('Send a new code')}
                 </Button>
-                <TextLink href="/admin/login">{t('Back to login')}</TextLink>
+                <TextLink href="/admin/login">{t('Use a different account')}</TextLink>
             </div>
         </AuthLayout>
     );

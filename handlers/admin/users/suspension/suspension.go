@@ -24,7 +24,7 @@ func Destroy(r *web.Request) *web.Response {
 	return change(r, actions.ReactivateUser, "User reactivated.")
 }
 
-// change confirms the admin (emailed code and reason) and suspends or reactivates the user.
+// change asks for a reason and suspends or reactivates the user.
 func change(r *web.Request, act func(ctx context.Context, user *models.User, reason string, by models.AdminActor) error, done string) *web.Response {
 	user, err := model.FromRoute[models.User](r)
 	if err != nil {
@@ -34,7 +34,7 @@ func change(r *web.Request, act func(ctx context.Context, user *models.User, rea
 		return web.Abort(http.StatusNotFound)
 	}
 
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}

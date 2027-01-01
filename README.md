@@ -27,7 +27,7 @@ The password for every account is `Passw0rd-demo`.
 
 | Email | Role |
 | --- | --- |
-| `admin@example.test` | Platform admin: log in at `/admin/login`. Add the secret `JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP` to an authenticator app (demo only). |
+| `admin@example.test` | Platform admin: log in at `/admin/login`. On a new browser the login code is texted; locally it is logged and written to `storage/logs/admin-login-code.txt`. |
 | `carla@example.test` | Customer, English, has appointments |
 | `amal@example.test` | Customer, Arabic (right-to-left) |
 | `giorgos@example.test` | Customer, Greek |
@@ -47,6 +47,7 @@ Set these in the environment before the app serves real users:
 - `APP_URL` is the public `https://` address. Links in emails and the calendar feed are built from it.
 - `SESSION_ENCRYPT=true` and `SESSION_SECURE_COOKIE=true`, and serve the site over HTTPS only, so the session cookie is never sent in the clear.
 - A real `MAIL_MAILER`, `QUEUE_CONNECTION` and `SESSION_DRIVER=database`, with the queue worker (`queue:work`) and the scheduler running.
+- A real SMS provider (`SMS_SENDER=telnyx` with its key and sender). An admin with a phone is texted a login code on every new browser, and outside local development and tests the login refuses to continue (and logs an error) while only the `log` sender is set up, so no admin could log in.
 - Never run `e2e:seed` against it: the command refuses any database that is not meant for the browser tests.
 
 ## Learning Laravel

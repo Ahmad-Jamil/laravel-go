@@ -7,5 +7,5 @@ import (
 )
 
 var Category = factory.New(func(fake *factory.Faker) models.Category {
-	return models.Category{Name: fake.Unique().Word()}
+	return models.Category{Name: fake.Unique().Word(), Enabled: true}
 })

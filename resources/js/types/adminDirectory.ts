@@ -1,11 +1,9 @@
 /** The filters of the admin users and vendors lists, as the server read them. */
 export type DirectoryFilter = {
     country: number;
-    activated: '' | 'yes' | 'no';
-    blocked: '' | 'yes' | 'no';
+    status: string;
     created_before: string;
     search: string;
-    status?: string;
     category?: number;
 };
 
@@ -34,5 +32,6 @@ export type UserRow = {
     created_at: string;
     email_verified_at: string | null;
     blocked_at: string | null;
+    status: 'activated' | 'not_activated' | 'blocked' | 'suspended';
     reminders: ReminderSummary;
 };

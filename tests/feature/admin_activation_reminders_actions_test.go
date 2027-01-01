@@ -22,7 +22,7 @@ func unactivatedUser(client *laraveltest.Client, edit ...func(*models.User)) mod
 func sendReminders(t *testing.T, client *laraveltest.Client, by models.Admin, ids ...int64) actions.ReminderResult {
 	t.Helper()
 
-	result, err := actions.SendActivationReminders(client.Context(), models.ReminderUser, ids, actorFor(by))
+	result, err := actions.SendActivationReminders(client.Context(), models.ReminderUser, ids, "Activation reminder for the test.", actorFor(by))
 	if err != nil {
 		t.Fatal(err)
 	}

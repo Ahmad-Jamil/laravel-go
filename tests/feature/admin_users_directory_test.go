@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -57,34 +58,115 @@ func TestUsersAreListedForOneCountryOnly(t *testing.T) {
 	}
 }
 
-func TestActivatedAndNotActivatedFilters(t *testing.T) {
+func TestStatusFiltersNeverOverlap(t *testing.T) {
 	client := tests.New(t)
 	country := client.Create(factories.Country)
 	active := directoryUser(t, client, country.ID)
 	waiting := directoryUser(t, client, country.ID, func(u *models.User) { u.EmailVerifiedAt = nil })
+	blockedVerified := directoryUser(t, client, country.ID, func(u *models.User) { u.BlockedAt = new(client.Now()) })
+	blockedWaiting := directoryUser(t, client, country.ID, func(u *models.User) {
+		u.EmailVerifiedAt = nil
+		u.BlockedAt = new(client.Now())
+	})
 
-	if ids := userIDs(searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Activated: "yes"})); len(ids) != 1 || ids[0] != active.ID {
-		t.Fatalf("activated = %v", ids)
+	want := map[string][]int64{
+		models.UserStatusActivated:    {active.ID},
+		models.UserStatusNotActivated: {waiting.ID},
+		models.UserStatusBlocked:      {blockedWaiting.ID, blockedVerified.ID},
+		"":                            {blockedWaiting.ID, blockedVerified.ID, waiting.ID, active.ID},
 	}
-	if ids := userIDs(searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Activated: "no"})); len(ids) != 1 || ids[0] != waiting.ID {
-		t.Fatalf("not activated = %v", ids)
+	for status, ids := range want {
+		rows := searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Status: status})
+		if got := userIDs(rows); !slices.Equal(got, ids) {
+			t.Fatalf("status %q = %v, want %v", status, got, ids)
+		}
+		for _, row := range rows {
+			if status != "" && row.Status != status {
+				t.Fatalf("row %d has status %q under the %q filter", row.ID, row.Status, status)
+			}
+		}
 	}
-	if rows := searchUsers(t, client, models.DirectoryFilter{Country: country.ID}); len(rows) != 2 {
-		t.Fatalf("both = %d", len(rows))
+
+	for _, row := range searchUsers(t, client, models.DirectoryFilter{Country: country.ID}) {
+		if row.ID == blockedVerified.ID && row.Status != models.UserStatusBlocked {
+			t.Fatalf("a blocked, verified user shows as %q", row.Status)
+		}
 	}
 }
 
-func TestBlockedFilter(t *testing.T) {
+func TestASuspendedUserIsOnlySuspended(t *testing.T) {
 	client := tests.New(t)
 	country := client.Create(factories.Country)
+	active := directoryUser(t, client, country.ID)
+	suspended := directoryUser(t, client, country.ID, func(u *models.User) { u.SuspendedAt = new(client.Now()) })
+	both := directoryUser(t, client, country.ID, func(u *models.User) {
+		u.SuspendedAt = new(client.Now())
+		u.BlockedAt = new(client.Now())
+	})
+	waiting := directoryUser(t, client, country.ID, func(u *models.User) {
+		u.EmailVerifiedAt = nil
+		u.SuspendedAt = new(client.Now())
+	})
 	blocked := directoryUser(t, client, country.ID, func(u *models.User) { u.BlockedAt = new(client.Now()) })
-	directoryUser(t, client, country.ID)
 
-	if ids := userIDs(searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Blocked: "yes"})); len(ids) != 1 || ids[0] != blocked.ID {
-		t.Fatalf("blocked = %v", ids)
+	want := map[string][]int64{
+		models.UserStatusSuspended: {waiting.ID, both.ID, suspended.ID},
+		models.UserStatusActivated: {active.ID},
+		models.UserStatusBlocked:   {blocked.ID},
 	}
-	if rows := searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Blocked: "no"}); len(rows) != 1 || rows[0].ID == blocked.ID {
-		t.Fatalf("not blocked = %v", userIDs(rows))
+	for status, ids := range want {
+		rows := searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Status: status})
+		if got := userIDs(rows); !slices.Equal(got, ids) {
+			t.Fatalf("status %q = %v, want %v", status, got, ids)
+		}
+		for _, row := range rows {
+			if row.Status != status {
+				t.Fatalf("row %d has status %q under the %q filter", row.ID, row.Status, status)
+			}
+		}
+	}
+
+	if got := len(searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Status: models.UserStatusNotActivated})); got != 0 {
+		t.Fatalf("a suspended user is listed as not activated: %d rows", got)
+	}
+	for _, row := range searchUsers(t, client, models.DirectoryFilter{Country: country.ID}) {
+		suspendedRow := row.ID == suspended.ID || row.ID == both.ID || row.ID == waiting.ID
+		if suspendedRow != (row.Status == models.UserStatusSuspended) {
+			t.Fatalf("row %d has status %q", row.ID, row.Status)
+		}
+	}
+	if got := models.UserStatus(true, true, true); got != models.UserStatusSuspended {
+		t.Fatalf("suspended and blocked = %q, want suspended", got)
+	}
+}
+
+func TestSuspendingAndReactivatingMovesTheUserBetweenStatuses(t *testing.T) {
+	client := tests.New(t)
+	boss := admin(client)
+	country := client.Create(factories.Country)
+	user := directoryUser(t, client, country.ID)
+	filter := func(status string) []int64 {
+		return userIDs(searchUsers(t, client, models.DirectoryFilter{Country: country.ID, Status: status}))
+	}
+
+	if got := filter(models.UserStatusActivated); !slices.Equal(got, []int64{user.ID}) {
+		t.Fatalf("activated = %v before suspending", got)
+	}
+
+	suspend(t, client, boss, user)
+	if got := filter(models.UserStatusSuspended); !slices.Equal(got, []int64{user.ID}) {
+		t.Fatalf("suspended = %v after suspending", got)
+	}
+	if got := filter(models.UserStatusActivated); len(got) != 0 {
+		t.Fatalf("activated = %v after suspending", got)
+	}
+
+	reactivate(t, client, boss, user)
+	if got := filter(models.UserStatusActivated); !slices.Equal(got, []int64{user.ID}) {
+		t.Fatalf("activated = %v after reactivating", got)
+	}
+	if got := filter(models.UserStatusSuspended); len(got) != 0 {
+		t.Fatalf("suspended = %v after reactivating", got)
 	}
 }
 
@@ -106,29 +188,36 @@ func TestCreatedBeforeUsesTheAdminsDay(t *testing.T) {
 		}
 	}
 
-	users, err := models.SearchUsers(client.Context(), models.DirectoryFilter{Country: country.ID, CreatedBefore: "2027-03-01"}, zone, pagination.Page{Number: 1, Size: 25})
+	users, err := models.SearchUsers(client.Context(), models.DirectoryFilter{Country: country.ID, CreatedBefore: "2027-02-28"}, zone, pagination.Page{Number: 1, Size: 25})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if ids := userIDs(users.Items()); len(ids) != 1 || ids[0] != before.ID {
-		t.Fatalf("ids = %v, want only %d: 22:00 UTC is already 2027-03-01 in Nicosia", ids, before.ID)
+		t.Fatalf("ids = %v, want only %d: 22:00 UTC is already the next day in Nicosia", ids, before.ID)
 	}
 }
 
-func TestCreatedBeforeIsTheStartOfTheAdminsDay(t *testing.T) {
+func TestCreatedBeforeIncludesTheWholeChosenDayInTheCountryZone(t *testing.T) {
 	zone, err := time.LoadLocation("Asia/Nicosia")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	winter, err := models.DirectoryFilter{CreatedBefore: "2027-03-01"}.CreatedBeforeUTC(zone)
-	if err != nil || !winter.Equal(time.Date(2027, 2, 28, 22, 0, 0, 0, time.UTC)) {
-		t.Fatalf("winter = %v, %v", winter, err)
+	for day, want := range map[string]time.Time{
+		"2027-03-01": time.Date(2027, 3, 1, 22, 0, 0, 0, time.UTC),
+		"2027-04-01": time.Date(2027, 4, 1, 21, 0, 0, 0, time.UTC),
+		// Clocks go forward on 2027-03-28: that day is 23 hours long, so the next one starts at 21:00 UTC.
+		"2027-03-28": time.Date(2027, 3, 28, 21, 0, 0, 0, time.UTC),
+		"2027-03-27": time.Date(2027, 3, 27, 22, 0, 0, 0, time.UTC),
+		// Clocks go back on 2027-10-31: 25 hours long.
+		"2027-10-31": time.Date(2027, 10, 31, 22, 0, 0, 0, time.UTC),
+	} {
+		got, err := models.DirectoryFilter{CreatedBefore: day}.CreatedBeforeUTC(zone)
+		if err != nil || !got.Equal(want) {
+			t.Fatalf("%s = %v, %v, want %v", day, got, err, want)
+		}
 	}
-	summer, err := models.DirectoryFilter{CreatedBefore: "2027-04-01"}.CreatedBeforeUTC(zone)
-	if err != nil || !summer.Equal(time.Date(2027, 3, 31, 21, 0, 0, 0, time.UTC)) {
-		t.Fatalf("summer = %v, %v", summer, err)
-	}
+
 	none, err := models.DirectoryFilter{}.CreatedBeforeUTC(zone)
 	if err != nil || none != nil {
 		t.Fatalf("none = %v, %v", none, err)
@@ -188,8 +277,8 @@ func TestDirectoryFilterValidation(t *testing.T) {
 	cases := map[string]models.DirectoryFilter{
 		"no country":  {},
 		"unsupported": {Country: unsupported.ID},
-		"activated":   {Country: supported.ID, Activated: "maybe"},
-		"blocked":     {Country: supported.ID, Blocked: "x"},
+		"status":      {Country: supported.ID, Status: "maybe"},
+		"old status":  {Country: supported.ID, Status: "yes"},
 		"date":        {Country: supported.ID, CreatedBefore: "yesterday"},
 	}
 	for name, filter := range cases {
@@ -198,7 +287,7 @@ func TestDirectoryFilterValidation(t *testing.T) {
 			t.Fatalf("%s: err = %v, want a filter problem", name, err)
 		}
 	}
-	if err := (models.DirectoryFilter{Country: supported.ID, Activated: "yes", CreatedBefore: "2027-03-01"}).Validate(client.Context()); err != nil {
+	if err := (models.DirectoryFilter{Country: supported.ID, Status: models.UserStatusBlocked, CreatedBefore: "2027-03-01"}).Validate(client.Context()); err != nil {
 		t.Fatalf("valid filter: %v", err)
 	}
 }
@@ -213,4 +302,12 @@ func TestMaskEmail(t *testing.T) {
 
 func dbUnsupport(client *laraveltest.Client, id int64) (int64, error) {
 	return db.Table("countries").WhereEq("id", id).Update(client.Context(), db.Values{"supported": false})
+}
+
+func setZone(t *testing.T, client *laraveltest.Client, country int64, zone string) {
+	t.Helper()
+
+	if _, err := db.Table("countries").WhereEq("id", country).Update(client.Context(), db.Values{"timezone": zone}); err != nil {
+		t.Fatal(err)
+	}
 }

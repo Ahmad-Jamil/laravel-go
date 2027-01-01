@@ -1,7 +1,6 @@
 package feature_test
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -88,7 +87,7 @@ func TestAdminsCanDisableAVendor(t *testing.T) {
 	for _, status := range []string{models.VendorStatusActive, models.VendorStatusPending} {
 		vendor := vendorWithStatus(t, client, client.Create(factories.User), status)
 
-		actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss)).
+		actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), withReason()).
 			AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 		client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": "disabled"})
@@ -105,9 +104,9 @@ func TestAdminsCanEnableAVendorAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", verified.ID)).
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", verified.ID), reasonBody).
 		AssertRedirect(fmt.Sprintf("/admin/vendors/%d", verified.ID))
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", unverified.ID))
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", unverified.ID), reasonBody)
 
 	// Enabling restores what the owner's email verification allows; it never skips verification.
 	client.AssertDatabaseHas("vendors", db.Values{"id": verified.ID, "status": "active"})
@@ -122,58 +121,9 @@ func TestDisablingAVendorLocksItsOwnerOutOfActiveViews(t *testing.T) {
 
 	client.ActingAs(&owner).Get("/vendor/settings").AssertOK()
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss))
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), withReason())
 
 	client.ActingAs(&owner).Get("/vendor/settings").AssertRedirect("/vendor")
-}
-
-func TestAdminsCanManageCategories(t *testing.T) {
-	client := tests.New(t)
-	boss := admin(client)
-	existing := client.Create(factories.Category)
-
-	actingAdmin(client, &boss).Post("/admin/categories", url.Values{"name": {"Roofing"}}).
-		AssertRedirect("/admin/categories")
-	client.AssertDatabaseHas("categories", db.Values{"name": "Roofing"})
-
-	actingAdmin(client, &boss).Get("/admin/categories").AssertOK().AssertPropCount("categories", 2)
-
-	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/categories/%d", existing.ID), url.Values{"name": {"Painting"}}).
-		AssertRedirect("/admin/categories")
-	client.AssertDatabaseHas("categories", db.Values{"id": existing.ID, "name": "Painting"})
-
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", existing.ID)).
-		AssertRedirect("/admin/categories")
-	client.AssertDatabaseMissing("categories", db.Values{"id": existing.ID})
-}
-
-func TestCategoryNamesAreValidated(t *testing.T) {
-	client := tests.New(t)
-	boss := admin(client)
-	existing := client.Create(factories.Category)
-	other := client.Create(factories.Category)
-
-	post := func() *laraveltest.Client { return actingAdmin(client, &boss) }
-
-	post().Post("/admin/categories", url.Values{"name": {""}}).AssertInvalid("name")
-	post().Post("/admin/categories", url.Values{"name": {existing.Name}}).AssertInvalid("name")
-	post().Post("/admin/categories", url.Values{"name": {string(make([]byte, 256))}}).AssertInvalid("name")
-
-	path := fmt.Sprintf("/admin/categories/%d", other.ID)
-	post().Put(path, url.Values{"name": {existing.Name}}).AssertInvalid("name")
-	post().Put(path, url.Values{"name": {other.Name}}).AssertRedirect("/admin/categories")
-}
-
-func TestACategoryInUseCannotBeDeleted(t *testing.T) {
-	client := tests.New(t)
-	boss := admin(client)
-	owner := client.Create(factories.User)
-	vendor := vendorWithStatus(t, client, owner, models.VendorStatusActive)
-
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", vendor.CategoryID)).
-		AssertInvalid("category")
-
-	client.AssertDatabaseHas("categories", db.Values{"id": vendor.CategoryID})
 }
 
 func TestDisablingAVendorCancelsItsUpcomingAppointmentsAndTellsCustomers(t *testing.T) {
@@ -189,7 +139,7 @@ func TestDisablingAVendorCancelsItsUpcomingAppointmentsAndTellsCustomers(t *test
 	booked := bookedFor(t, client, vendor, booker, slotB)
 	emails := mailtest.New(client)
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss)).
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), withReason()).
 		AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 	for _, appointment := range []models.Appointment{request, booked} {
@@ -234,7 +184,7 @@ func TestDisablingKeepsStartedAppointments(t *testing.T) {
 	started := bookedFor(t, client, vendor, client.Create(factories.User), slotA)
 	client.TravelTo(slotAStart.Add(time.Hour))
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss))
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), withReason())
 
 	client.AssertDatabaseHas("appointments", db.Values{"id": started.ID, "status": "booked"})
 }
@@ -245,7 +195,7 @@ func TestDisablingAVendorRecordsWhoAndWhy(t *testing.T) {
 	vendor := vendorWithStatus(t, client, client.Create(factories.User), models.VendorStatusActive)
 	path := fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID)
 
-	actingAdmin(client, &boss).Post(path, confirmation(t, client, boss)).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
+	actingAdmin(client, &boss).Post(path, withReason()).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 	client.AssertDatabaseHas("vendors", db.Values{
 		"id": vendor.ID, "status": "disabled", "disabled_by": boss.ID, "disabled_reason": fraudReason,
@@ -258,7 +208,7 @@ func TestDisablingAVendorRecordsWhoAndWhy(t *testing.T) {
 	actingAdmin(client, &boss).Get(vendorsURL(vendor.CountryID, nil)).AssertProp("vendors.data.0.disabled_by", boss.Name).
 		AssertProp("vendors.data.0.disabled_reason", fraudReason)
 
-	actingAdmin(client, &boss).DeleteJSON(path).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
+	actingAdmin(client, &boss).DeleteJSON(path, reasonBody).AssertRedirect(fmt.Sprintf("/admin/vendors/%d", vendor.ID))
 
 	row, err := model.Find[models.Vendor](client.Context(), vendor.ID)
 	if err != nil {
@@ -281,31 +231,11 @@ func TestADeletedAccountStillDisablesItsVendorWithoutAnAdmin(t *testing.T) {
 	client.AssertDatabaseMissing("audit_logs", db.Values{"action": "vendor.disabled"})
 }
 
-func TestUnblockingAndCategoryChangesAreAudited(t *testing.T) {
+func TestUnblockingIsAudited(t *testing.T) {
 	client := tests.New(t)
 	boss := admin(client)
 	blocked := client.Create(factories.User, func(u *models.User) { u.BlockedAt = new(client.Now()) })
-	existing := client.Create(factories.Category)
 
-	actingAdmin(client, &boss).DeleteJSON(blockPath(blocked.ID)).AssertRedirect(userPage(blocked.ID))
+	actingAdmin(client, &boss).DeleteJSON(blockPath(blocked.ID), reasonBody).AssertRedirect(userPage(blocked.ID))
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "user.unblocked", "actor_id": boss.ID, "subject_type": "user", "subject_id": blocked.ID})
-
-	actingAdmin(client, &boss).Post("/admin/categories", url.Values{"name": {"Roofing"}})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "category.created", "actor_id": boss.ID})
-
-	oldName := existing.Name
-	actingAdmin(client, &boss).Put(fmt.Sprintf("/admin/categories/%d", existing.ID), url.Values{"name": {"Painting"}})
-	entry, err := db.Table("audit_logs").WhereEq("action", "category.renamed").First[struct {
-		Changes string `db:"changes"`
-	}](client.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var changes map[string][]string
-	if err := json.Unmarshal([]byte(entry.Changes), &changes); err != nil || !slices.Equal(changes["name"], []string{oldName, "Painting"}) {
-		t.Fatalf("changes = %q, %v", entry.Changes, err)
-	}
-
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/categories/%d", existing.ID))
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "category.deleted", "actor_id": boss.ID, "subject_id": existing.ID})
 }

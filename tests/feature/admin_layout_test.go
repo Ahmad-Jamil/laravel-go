@@ -16,7 +16,10 @@ func TestTheAdminPropListsPermissionsAndTimeZone(t *testing.T) {
 	actingAdmin(client, &staff).Get("/admin/vendors").AssertOK().
 		AssertProp("admin.timezone", "Asia/Nicosia").
 		AssertProp("admin.permissions", []any{"vendors.view"}).
-		AssertProp("admin.confirmed", false)
+		AssertProp("admin.picture", nil).
+		AssertPropCount("admin.roles", 1).
+		AssertProp("admin.idle_seconds", float64(1800)).
+		AssertPropMissing("admin.confirmed")
 }
 
 func TestAdminHomeOpensTheFirstAllowedPage(t *testing.T) {

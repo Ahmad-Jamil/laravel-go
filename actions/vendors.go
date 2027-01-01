@@ -48,7 +48,7 @@ func DisableVendor(ctx context.Context, vendor *models.Vendor, by models.AdminAc
 
 // EnableVendor gives back the status the owner's email verification allows, so it never skips the
 // verification. It clears who disabled the vendor and why, and audits the change.
-func EnableVendor(ctx context.Context, vendor *models.Vendor, by models.AdminActor) error {
+func EnableVendor(ctx context.Context, vendor *models.Vendor, by models.AdminActor, reason string) error {
 	status := models.VendorStatusPending
 	if vendor.HasVerifiedEmail() {
 		status = models.VendorStatusActive
@@ -70,6 +70,7 @@ func EnableVendor(ctx context.Context, vendor *models.Vendor, by models.AdminAct
 			SubjectType: "vendor",
 			SubjectID:   &vendor.ID,
 			CountryID:   &vendor.CountryID,
+			Reason:      &reason,
 			Changes:     map[string]any{"status": []string{models.VendorStatusDisabled, status}},
 		})
 	})

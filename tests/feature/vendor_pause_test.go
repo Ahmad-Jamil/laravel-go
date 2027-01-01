@@ -167,8 +167,8 @@ func TestAdminEnablingAVendorKeepsItPaused(t *testing.T) {
 	owner := vendorOwner(t, client, vendor)
 	client.ActingAs(&owner).Post("/vendor/pause", nil)
 
-	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), confirmation(t, client, boss))
-	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID))
+	actingAdmin(client, &boss).Post(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), withReason())
+	actingAdmin(client, &boss).DeleteJSON(fmt.Sprintf("/admin/vendors/%d/disabled", vendor.ID), reasonBody)
 
 	got := reloadVendor(t, client, vendor)
 	if got.PausedAt == nil || got.Status != models.VendorStatusActive {

@@ -16,7 +16,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -34,7 +34,7 @@ func Destroy(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	reason, err := admin.Confirm(r)
+	reason, err := admin.Reason(r)
 	if err != nil {
 		return web.Fail(err)
 	}

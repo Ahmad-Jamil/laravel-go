@@ -1,16 +1,17 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 
-import CriticalActionDialog from '../../../components/admin/CriticalActionDialog';
-import type { Confirmation } from '../../../components/admin/CriticalActionDialog';
-import { Button, buttonClass, Notice, Sheet } from '../../../components/ui';
+import ReasonField from '../../../components/admin/ReasonField';
+import StatusBadge from '../../../components/admin/StatusBadge';
+import { Avatar, Button, buttonClass, ConfirmDialog, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useAdminTime } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
 import type { AdminActivity, AdminDetail } from '../../../types/adminAccounts';
 import { statusLabels } from './Index';
 
-type Action = 'deactivate' | 'reactivate' | 'sessions';
+type Action = 'deactivate' | 'reactivate' | 'sessions' | 'invitation';
 
 export default function Show({
     target: admin,
@@ -27,6 +28,7 @@ export default function Show({
     const time = useAdminTime();
     const { status, errors } = usePage<{ status?: string | null; errors: Record<string, string> }>().props;
     const [action, setAction] = useState<Action | null>(null);
+    const [reason, setReason] = useState('');
     const [processing, setProcessing] = useState(false);
 
     const copy: Record<Action, { title: string; description: string; label: string }> = {
@@ -40,6 +42,11 @@ export default function Show({
             description: t('They can log in again. Their old sessions stay ended.'),
             label: t('Reactivate'),
         },
+        invitation: {
+            title: t('Resend the invitation?'),
+            description: t('A new setup link is emailed and the old one stops working.'),
+            label: t('Resend invitation'),
+        },
         sessions: {
             title: t('End all sessions?'),
             description: t('They are logged out on every device and must log in again.'),
@@ -47,28 +54,35 @@ export default function Show({
         },
     };
 
-    const confirm = (confirmation: Confirmation) => {
+    const close = () => {
+        setAction(null);
+        setReason('');
+    };
+
+    const confirm = () => {
         if (!action) return;
         setProcessing(true);
 
         const options = {
             preserveScroll: true,
-            data: confirmation,
-            onSuccess: () => setAction(null),
+            onSuccess: close,
             onError: (problems: Record<string, string>) => {
-                if (!problems.reason && !problems.code) setAction(null);
+                if (!problems.reason) close();
             },
             onFinish: () => setProcessing(false),
         };
         const base = `/admin/admins/${admin.id}`;
+        const data = { reason };
 
-        if (action === 'deactivate') router.post(`${base}/deactivation`, confirmation, options);
-        if (action === 'reactivate') router.delete(`${base}/deactivation`, options);
-        if (action === 'sessions') router.delete(`${base}/sessions`, options);
+        if (action === 'deactivate') router.post(`${base}/deactivation`, data, options);
+        if (action === 'reactivate') router.delete(`${base}/deactivation`, { ...options, data });
+        if (action === 'invitation') router.post(`${base}/invitation`, data, options);
+        if (action === 'sessions') router.delete(`${base}/sessions`, { ...options, data });
     };
 
     const details: [string, string][] = [
         [t('Email'), admin.email],
+        [t('Phone'), admin.phone_masked || '—'],
         [t('Country'), admin.country],
         [t('Roles'), admin.roles.join(', ') || '—'],
         [t('Status'), t(statusLabels[admin.status])],
@@ -81,7 +95,11 @@ export default function Show({
         <AdminLayout>
             <Head title={admin.name} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{admin.name}</h1>
+            <PageHeader
+                title={admin.name}
+                eyebrow={<Avatar src={admin.picture} name={admin.name} size="lg" />}
+                action={<StatusBadge status={admin.status} />}
+            />
 
             {status && <Notice className="mt-6">{status}</Notice>}
             {errors.admin && (
@@ -109,12 +127,7 @@ export default function Show({
                             </Link>
                         )}
                         {can.invite && admin.status === 'invited' && (
-                            <Button
-                                variant="secondary"
-                                onClick={() =>
-                                    router.post(`/admin/admins/${admin.id}/invitation`, {}, { preserveScroll: true })
-                                }
-                            >
+                            <Button variant="secondary" onClick={() => setAction('invitation')}>
                                 {t('Resend invitation')}
                             </Button>
                         )}
@@ -166,16 +179,17 @@ export default function Show({
                 {t('Back to admins')}
             </Link>
 
-            <CriticalActionDialog
+            <ConfirmDialog
                 open={action !== null}
                 title={action ? copy[action].title : ''}
                 description={action ? copy[action].description : ''}
                 confirmLabel={action ? copy[action].label : ''}
                 processing={processing}
-                errors={{ reason: errors.reason ?? errors.admin, code: errors.code }}
                 onConfirm={confirm}
-                onCancel={() => setAction(null)}
-            />
+                onCancel={close}
+            >
+                <ReasonField value={reason} onChange={setReason} error={errors.reason ?? errors.admin} />
+            </ConfirmDialog>
         </AdminLayout>
     );
 }

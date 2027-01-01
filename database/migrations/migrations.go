@@ -63,4 +63,11 @@ var All = []db.Migration{
 	{Name: "2027_01_16_100100_create_activation_reminders_table", Run: createActivationRemindersTable},
 	{Name: "2027_01_16_100200_add_suspension_to_users_table", Run: addSuspensionToUsersTable},
 	{Name: "2027_01_16_100300_create_staff_notes_table", Run: createStaffNotesTable},
+	{Name: "2027_01_17_100000_add_phone_to_admins_table", Run: addPhoneToAdminsTable},
+	{Name: "2027_01_17_100100_create_admin_devices_table", Run: createAdminDevicesTable},
+	{Name: "2027_01_17_100200_set_capital_time_zones_on_countries", Run: setCapitalTimeZonesOnCountries},
+	{Name: "2027_01_17_100300_add_enabled_to_categories_table", Run: addEnabledToCategoriesTable},
+	{Name: "2027_01_17_100400_create_admin_notifications_table", Run: createAdminNotificationsTable},
+	{Name: "2027_01_17_100500_add_picture_to_admins_table", Run: addPictureToAdminsTable},
+	{Name: "2027_01_17_100600_remove_users_logout_everywhere_permission", Run: removeUsersLogoutEverywherePermission},
 }

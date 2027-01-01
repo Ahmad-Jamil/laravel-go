@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -24,7 +25,36 @@ func vendorsURL(country int64, extra url.Values) string {
 
 func adminVendorPage(id int64) string { return fmt.Sprintf("/admin/vendors/%d", id) }
 
-func TestVendorsPageNeedsACountry(t *testing.T) {
+func TestVendorsPageWithoutACountryOpensOnTheAdminsOwn(t *testing.T) {
+	client := tests.New(t)
+	supportAllCountries(t, client)
+	staff := roleAdmin(client, models.VendorsView)
+
+	browser := actingAdmin(client, &staff)
+	own := fmt.Sprintf("/admin/vendors?country=%d", staff.CountryID)
+	browser.Get("/admin/vendors").AssertRedirect(own)
+	browser.Get("/admin/vendors?country=abc&category=2").AssertRedirect("/admin/vendors?category=2&country=" + fmt.Sprint(staff.CountryID))
+
+	browser.Get(own + "&activated=no&search=shop").AssertRedirect(own + "&search=shop&status=pending")
+	browser.Get(own + "&activated=yes").AssertRedirect(own + "&status=active")
+	browser.Get(own + "&blocked=yes&status=disabled").AssertRedirect(own + "&status=disabled")
+}
+
+func TestVendorsPageWithNoSupportedCountryIsAnEmptyState(t *testing.T) {
+	client := tests.New(t)
+	staff := roleAdmin(client, models.VendorsView)
+	directoryVendor(t, client, client.Create(factories.Country).ID, models.VendorStatusActive, nil)
+	if _, err := db.Table("countries").Update(client.Context(), db.Values{"supported": false}); err != nil {
+		t.Fatal(err)
+	}
+
+	actingAdmin(client, &staff).Get("/admin/vendors").AssertOK().
+		AssertInertia("admin/vendors/Index").
+		AssertPropCount("countries", 0).
+		AssertPropCount("vendors", 0)
+}
+
+func TestVendorsPageRefusesBadValues(t *testing.T) {
 	client := tests.New(t)
 	staff := roleAdmin(client, models.VendorsView)
 	country := client.Create(factories.Country)
@@ -32,19 +62,37 @@ func TestVendorsPageNeedsACountry(t *testing.T) {
 	directoryVendor(t, client, country.ID, models.VendorStatusActive, nil)
 
 	browser := actingAdmin(client, &staff)
-	browser.Get("/admin/vendors").AssertOK().
-		AssertInertia("admin/vendors/Index").
+	unsupported := client.Create(factories.Country)
+	if _, err := dbUnsupport(client, unsupported.ID); err != nil {
+		t.Fatal(err)
+	}
+	browser.Get(vendorsURL(unsupported.ID, nil)).AssertOK().
 		AssertPropCount("vendors", 0).
 		AssertProp("errors.country", "Choose a supported country.")
-
 	browser.Get(vendorsURL(country.ID, url.Values{"status": {"frozen"}})).AssertOK().
 		AssertPropCount("vendors", 0).
+		AssertProp("errors.status", "The selected status is invalid.")
+	browser.Get(vendorsURL(country.ID, url.Values{"status": {"blocked"}})).AssertOK().
 		AssertProp("errors.status", "The selected status is invalid.")
 	browser.Get(vendorsURL(country.ID, url.Values{"category": {"999999"}})).AssertOK().
 		AssertPropCount("vendors", 0).
 		AssertProp("errors.category", "The selected category is invalid.")
-	browser.Get(vendorsURL(country.ID, url.Values{"blocked": {"yes"}})).AssertOK().
-		AssertProp("errors.blocked", "The selected blocked is invalid.")
+}
+
+func TestVendorsPageDefaultsTheDateToTodayInTheCountryZone(t *testing.T) {
+	client := tests.New(t)
+	staff := roleAdmin(client, models.VendorsView)
+	country := client.Create(factories.Country)
+	supportAllCountries(t, client)
+	setZone(t, client, country.ID, "Asia/Nicosia")
+	zone := mustZone(t, "Asia/Nicosia")
+	today := directoryVendor(t, client, country.ID, models.VendorStatusActive, nil)
+	directoryVendor(t, client, country.ID, models.VendorStatusActive, db.Values{"created_at": client.Now().AddDate(0, 0, 2)})
+
+	actingAdmin(client, &staff).Get(vendorsURL(country.ID, nil)).AssertOK().
+		AssertProp("filters.created_before", client.Now().In(zone).Format(time.DateOnly)).
+		AssertPropCount("vendors.data", 1).
+		AssertProp("vendors.data.0.id", today.ID)
 }
 
 func TestVendorsPageListsTheChosenCountry(t *testing.T) {
@@ -63,7 +111,7 @@ func TestVendorsPageListsTheChosenCountry(t *testing.T) {
 		AssertProp("vendors.data.1.id", mine.ID).
 		AssertProp("vendors.data.1.owner_id", mine.UserID)
 
-	browser.Get(vendorsURL(here.ID, url.Values{"status": {"pending"}, "activated": {"no"}})).AssertOK().
+	browser.Get(vendorsURL(here.ID, url.Values{"status": {"pending"}})).AssertOK().
 		AssertPropCount("vendors.data", 1).
 		AssertProp("vendors.data.0.id", pending.ID).
 		AssertProp("filters.status", "pending")
@@ -205,7 +253,7 @@ func TestDisablingFromTheVendorPageComesBackToIt(t *testing.T) {
 	vendor := directoryVendor(t, client, client.Create(factories.Country).ID, models.VendorStatusActive, nil)
 
 	browser := actingAdmin(client, &boss)
-	browser.Post(adminVendorPage(vendor.ID)+"/disabled", confirmation(t, client, boss)).AssertRedirect(adminVendorPage(vendor.ID))
+	browser.Post(adminVendorPage(vendor.ID)+"/disabled", withReason()).AssertRedirect(adminVendorPage(vendor.ID))
 	browser.Get(adminVendorPage(vendor.ID)).AssertOK().
 		AssertProp("vendor.status", "disabled").
 		AssertProp("vendor.disabled_by", boss.Name).

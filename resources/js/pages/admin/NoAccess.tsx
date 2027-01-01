@@ -2,6 +2,7 @@ import { Head, router } from '@inertiajs/react';
 
 import { Button, Sheet } from '../../components/ui';
 import AdminLayout from '../../layouts/AdminLayout';
+import PageHeader from '../../components/admin/PageHeader';
 import { useTranslate } from '../../lib/i18n';
 
 export default function NoAccess() {
@@ -11,7 +12,7 @@ export default function NoAccess() {
         <AdminLayout>
             <Head title={t('No access yet')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('No access yet')}</h1>
+            <PageHeader title={t('No access yet')} />
 
             <Sheet className="mt-8">
                 <p className="text-base">

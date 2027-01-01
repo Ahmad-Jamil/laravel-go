@@ -2,6 +2,8 @@ package vendors
 
 import (
 	"context"
+	"errors"
+	"slices"
 
 	"go.laravel.com/crypt"
 	"go.laravel.com/db"
@@ -96,7 +98,7 @@ func Edit(r *web.Request) *web.Response {
 }
 
 func renderForm(r *web.Request, component string, vendor *models.Vendor) *web.Response {
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := models.EnabledCategories(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -104,6 +106,15 @@ func renderForm(r *web.Request, component string, vendor *models.Vendor) *web.Re
 	var current *int64
 	if vendor != nil {
 		current = &vendor.CountryID
+
+		// A vendor keeps the category it has even if that one was disabled since.
+		if !slices.ContainsFunc(categories, func(c models.Category) bool { return c.ID == vendor.CategoryID }) {
+			own, err := model.Query[models.Category]().Find(r, vendor.CategoryID)
+			if err != nil {
+				return web.Fail(err)
+			}
+			categories = append(categories, own)
+		}
 	}
 	countries, err := models.SelectableCountries(r, current)
 	if err != nil {
@@ -162,16 +173,17 @@ func (f *VendorForm) Rules(r *web.Request) (validation.Rules, error) {
 	}
 
 	unique := model.Unique[models.Vendor]()
-	var current *int64
+	var current, currentCategory *int64
 	if existing != nil {
 		unique = unique.Ignore(existing)
 		current = &existing.CountryID
+		currentCategory = &existing.CategoryID
 	}
 
 	return validation.For(f,
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.Type, rule.Required, rule.In(models.VendorTypeIndividual, models.VendorTypeCompany)),
-		rule.Field(&f.CategoryID, rule.Required, model.Exists[models.Category]()),
+		rule.Field(&f.CategoryID, rule.Required, models.EnabledCategory{Current: currentCategory}),
 		rule.Field(&f.CountryID, rule.Required, models.SelectableCountry{Current: current}),
 		rule.Field(&f.Email, rule.Required, rule.Email, rule.Max(255), unique),
 		// The country prefix is not typed by the user, so only digits are accepted.
@@ -230,6 +242,10 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = db.Transaction(r, func(ctx context.Context) error {
+		if err := lockEnabledCategory(ctx, form.CategoryID, nil); err != nil {
+			return err
+		}
+
 		if err := model.Create(ctx, &vendor); err != nil {
 			return err
 		}
@@ -242,6 +258,9 @@ func Store(r *web.Request) *web.Response {
 	})
 	if err != nil {
 		deleteFile(r, logoPath)
+		if errors.Is(err, errCategoryUnavailable) {
+			return web.Invalid("category_id", lang.Get(r, models.UnavailableCategoryMessage))
+		}
 		return web.Fail(err)
 	}
 
@@ -308,7 +327,13 @@ func Update(r *web.Request) *web.Response {
 		values["logo_path"] = *newLogo
 	}
 
+	previousCategory := vendor.CategoryID
+
 	err = db.Transaction(r, func(ctx context.Context) error {
+		if err := lockEnabledCategory(ctx, form.CategoryID, &previousCategory); err != nil {
+			return err
+		}
+
 		if err := model.Update(ctx, vendor, values); err != nil {
 			return err
 		}
@@ -321,6 +346,9 @@ func Update(r *web.Request) *web.Response {
 	})
 	if err != nil {
 		deleteFile(r, newLogo)
+		if errors.Is(err, errCategoryUnavailable) {
+			return web.Invalid("category_id", lang.Get(r, models.UnavailableCategoryMessage))
+		}
 		return web.Fail(err)
 	}
 
@@ -338,6 +366,27 @@ func Update(r *web.Request) *web.Response {
 	}
 
 	return web.RedirectRoute("vendor.show").With("status", lang.Get(r, "Vendor updated."))
+}
+
+var errCategoryUnavailable = errors.New("the category is not enabled")
+
+// lockEnabledCategory takes a shared lock on the category and checks it is still enabled. Disabling a category
+// locks the same row before it counts vendors, so a vendor cannot join a category while it is being disabled.
+// A vendor that already has the category is left alone.
+func lockEnabledCategory(ctx context.Context, id int64, current *int64) error {
+	if current != nil && *current == id {
+		return nil
+	}
+
+	category, err := model.Query[models.Category]().SharedLock().Find(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !category.Enabled {
+		return errCategoryUnavailable
+	}
+
+	return nil
 }
 
 func storeLogo(r *web.Request, logo *web.Upload) (*string, error) {

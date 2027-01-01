@@ -1,96 +1,128 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
-import { Button, ConfirmDialog, Field, inputClass, Notice, Sheet } from '../../components/ui';
+import ReasonField from '../../components/admin/ReasonField';
+import { Button, Field, inputClass, Notice, Sheet } from '../../components/ui';
 import AdminLayout from '../../layouts/AdminLayout';
+import PageHeader from '../../components/admin/PageHeader';
 import { useTranslate } from '../../lib/i18n';
 import type { Category } from '../../types/vendor';
 
-function CategoryRow({ category, onDelete }: { category: Category; onDelete: (category: Category) => void }) {
+function StatusBadge({ enabled }: { enabled: boolean }) {
     const t = useTranslate();
-    const form = useForm({ name: category.name });
+
+    return (
+        <span
+            className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-line text-ink-muted'
+            }`}
+        >
+            {enabled ? t('Enabled') : t('Disabled')}
+        </span>
+    );
+}
+
+function CategoryRow({ category, canEnable }: { category: Category; canEnable: boolean }) {
+    const t = useTranslate();
+    const enabled = category.enabled ?? false;
+    const [open, setOpen] = useState(false);
+    const form = useForm({ enabled: !enabled, reason: '' });
+    // Only a super admin may enable; a disabled category shows no button to anyone else.
+    const canAct = enabled || canEnable;
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
-        form.put(`/admin/categories/${category.id}`, { preserveScroll: true });
+        form.put(`/admin/categories/${category.id}/enabled`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset('reason');
+                setOpen(false);
+            },
+        });
     };
 
     return (
         <li className="p-4 sm:px-6">
-            <form onSubmit={submit} className="flex flex-wrap items-start gap-3">
-                <div className="min-w-0 flex-1">
-                    <input
-                        aria-label={t('Category name')}
-                        value={form.data.name}
-                        onChange={(e) => form.setData('name', e.target.value)}
-                        className={inputClass}
-                        required
+            <div className="flex flex-wrap items-center gap-3">
+                <span className="min-w-0 flex-1 font-semibold">{category.name}</span>
+                <StatusBadge enabled={enabled} />
+                <span className="text-sm text-ink-muted">
+                    {t(':count vendors', { count: category.vendors_count ?? 0 })}
+                </span>
+                {canAct && (
+                    <Button variant={enabled ? 'danger' : 'secondary'} onClick={() => setOpen((value) => !value)}>
+                        {enabled ? t('Disable') : t('Enable')}
+                    </Button>
+                )}
+            </div>
+
+            {open && (
+                <form onSubmit={submit} className="mt-4 space-y-3">
+                    <ReasonField
+                        id={`reason-${category.id}`}
+                        value={form.data.reason}
+                        onChange={(value) => form.setData('reason', value)}
+                        error={form.errors.reason}
                     />
-                    {form.errors.name && (
-                        <p role="alert" className="mt-1.5 text-sm font-semibold text-danger">
-                            {form.errors.name}
+                    {(form.errors as Record<string, string | undefined>).category && (
+                        <p role="alert" className="text-sm font-semibold text-danger">
+                            {(form.errors as Record<string, string | undefined>).category}
                         </p>
                     )}
-                </div>
-
-                <Button type="submit" variant="secondary" disabled={form.processing || !form.isDirty}>
-                    {t('Rename')}
-                </Button>
-                <Button variant="danger" onClick={() => onDelete(category)}>
-                    {t('Delete')}
-                </Button>
-            </form>
+                    <div className="flex gap-3">
+                        <Button type="submit" variant={enabled ? 'danger' : 'primary'} disabled={form.processing}>
+                            {enabled ? t('Disable category') : t('Enable category')}
+                        </Button>
+                        <Button variant="secondary" onClick={() => setOpen(false)}>
+                            {t('Cancel')}
+                        </Button>
+                    </div>
+                </form>
+            )}
         </li>
     );
 }
 
-export default function Categories({ categories }: { categories: Category[] }) {
+export default function Categories({ categories, can_enable }: { categories: Category[]; can_enable: boolean }) {
     const t = useTranslate();
-    const { status, errors } = usePage<{ status?: string | null; errors: Record<string, string> }>().props;
-    const form = useForm({ name: '' });
-    const [deleting, setDeleting] = useState<Category | null>(null);
+    const { status } = usePage<{ status?: string | null }>().props;
+    const form = useForm({ name: '', reason: '' });
 
     const add = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
         form.post('/admin/categories', { preserveScroll: true, onSuccess: () => form.reset() });
     };
 
-    const confirmDelete = () => {
-        if (!deleting) return;
-        router.delete(`/admin/categories/${deleting.id}`, {
-            preserveScroll: true,
-            onFinish: () => setDeleting(null),
-        });
-    };
-
     return (
         <AdminLayout>
             <Head title={t('Categories')} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{t('Categories')}</h1>
+            <PageHeader title={t('Categories')} />
 
             {status && <Notice className="mt-6">{status}</Notice>}
-            {errors.category && (
-                <Notice tone="error" className="mt-6">
-                    {errors.category}
-                </Notice>
-            )}
 
             <Sheet className="mt-8">
-                <form onSubmit={add} className="flex flex-wrap items-end gap-3">
-                    <div className="min-w-0 flex-1">
-                        <Field label={t('New category')} htmlFor="name" error={form.errors.name}>
-                            <input
-                                id="name"
-                                value={form.data.name}
-                                onChange={(e) => form.setData('name', e.target.value)}
-                                className={inputClass}
-                                required
-                            />
-                        </Field>
-                    </div>
-
+                <form onSubmit={add} className="space-y-4">
+                    <Field
+                        label={t('New category')}
+                        htmlFor="name"
+                        error={form.errors.name}
+                        hint={t('A new category starts disabled until a super admin enables it.')}
+                    >
+                        <input
+                            id="name"
+                            value={form.data.name}
+                            onChange={(e) => form.setData('name', e.target.value)}
+                            className={inputClass}
+                            required
+                        />
+                    </Field>
+                    <ReasonField
+                        value={form.data.reason}
+                        onChange={(value) => form.setData('reason', value)}
+                        error={form.errors.reason}
+                    />
                     <Button type="submit" disabled={form.processing}>
                         {t('Add category')}
                     </Button>
@@ -100,19 +132,10 @@ export default function Categories({ categories }: { categories: Category[] }) {
             <Sheet className="mt-8 !p-0">
                 <ul className="divide-y divide-line">
                     {categories.map((category) => (
-                        <CategoryRow key={category.id} category={category} onDelete={setDeleting} />
+                        <CategoryRow key={category.id} category={category} canEnable={can_enable} />
                     ))}
                 </ul>
             </Sheet>
-
-            <ConfirmDialog
-                open={deleting !== null}
-                title={t('Delete this category?')}
-                description={t('Categories that vendors still use cannot be deleted.')}
-                confirmLabel={t('Delete category')}
-                onConfirm={confirmDelete}
-                onCancel={() => setDeleting(null)}
-            />
         </AdminLayout>
     );
 }

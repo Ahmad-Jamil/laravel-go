@@ -13,6 +13,8 @@ type Admin struct {
 	ID                  int64      `json:"id"`
 	Name                string     `json:"name"`
 	Email               string     `json:"email"`
+	Phone               *string    `json:"phone"`
+	Picture             *string    `json:"-"`
 	Password            *string    `json:"-"`
 	CountryID           int64      `json:"country_id"`
 	EmailCodeHash       *string    `json:"-"`
@@ -68,4 +70,13 @@ func (a Admin) CanLogIn(now time.Time) bool {
 // LockedAt reports whether too many failed logins have locked the admin out at now.
 func (a Admin) LockedAt(now time.Time) bool {
 	return a.LockedUntil != nil && now.Before(*a.LockedUntil)
+}
+
+// MaskedPhone is the phone with its middle hidden, for the login page and the audit log. It is empty without a phone.
+func (a Admin) MaskedPhone() string {
+	if a.Phone == nil {
+		return ""
+	}
+
+	return MaskPhone(*a.Phone)
 }

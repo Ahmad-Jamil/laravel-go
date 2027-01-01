@@ -2,10 +2,10 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
-import CriticalActionDialog from '../../../components/admin/CriticalActionDialog';
-import type { Confirmation } from '../../../components/admin/CriticalActionDialog';
-import { Button, buttonClass, Field, inputClass, Notice, Sheet } from '../../../components/ui';
+import ReasonField from '../../../components/admin/ReasonField';
+import { Button, buttonClass, ConfirmDialog, Field, inputClass, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useTranslate } from '../../../lib/i18n';
 import type { CataloguePermission, RoleDetail } from '../../../types/admin';
 
@@ -28,7 +28,8 @@ export default function Form({
 }) {
     const t = useTranslate();
     const { status, errors } = usePage<{ status?: string | null; errors: Record<string, string> }>().props;
-    const [confirming, setConfirming] = useState<'save' | 'delete' | null>(null);
+    const [deleting, setDeleting] = useState(false);
+    const [deleteReason, setDeleteReason] = useState('');
     const [processing, setProcessing] = useState(false);
 
     const original = role ? [...role.permissions, ...role.unknown_permissions] : [];
@@ -37,6 +38,7 @@ export default function Form({
         description: role?.description ?? '',
         permissions: original,
         updated_at: role?.updated_at ?? '',
+        reason: '',
     });
 
     const groups = Array.from(new Set(catalogue.map((permission) => permission.group)));
@@ -59,40 +61,41 @@ export default function Form({
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
-        setConfirming('save');
+
+        const options = { preserveScroll: true, onSuccess: () => form.setData('reason', '') };
+
+        if (role) {
+            form.put(`/admin/roles/${role.id}`, options);
+        } else {
+            form.post('/admin/roles', options);
+        }
     };
 
-    const done = {
-        preserveScroll: true,
-        onSuccess: () => setConfirming(null),
-        onError: (problems: Record<string, string>) => {
-            if (!problems.reason && !problems.code) setConfirming(null);
-        },
-        onFinish: () => setProcessing(false),
+    const closeDelete = () => {
+        setDeleting(false);
+        setDeleteReason('');
     };
 
-    const confirm = (confirmation: Confirmation) => {
+    const destroy = () => {
+        if (!role) return;
         setProcessing(true);
 
-        if (confirming === 'delete' && role) {
-            router.delete(`/admin/roles/${role.id}`, { ...done, data: confirmation });
-
-            return;
-        }
-
-        form.transform((data) => ({ ...data, ...confirmation }));
-        if (role) {
-            form.put(`/admin/roles/${role.id}`, done);
-        } else {
-            form.post('/admin/roles', done);
-        }
+        router.delete(`/admin/roles/${role.id}`, {
+            preserveScroll: true,
+            data: { reason: deleteReason },
+            onSuccess: closeDelete,
+            onError: (problems) => {
+                if (!problems.reason) closeDelete();
+            },
+            onFinish: () => setProcessing(false),
+        });
     };
 
     if (role?.is_super_admin) {
         return (
             <AdminLayout>
                 <Head title={role.name} />
-                <h1 className="font-display text-4xl font-bold sm:text-5xl">{role.name}</h1>
+                <PageHeader title={role.name} />
                 <Sheet className="mt-8">
                     <p className="text-base">{t('Every permission. Cannot be changed.')}</p>
                     <Link href="/admin/roles" className={`${buttonClass('secondary')} mt-6`}>
@@ -105,13 +108,12 @@ export default function Form({
 
     const locked = !can_manage;
     const title = role ? role.name : t('New role');
-    const dialogErrors = { reason: errors.reason, code: errors.code };
 
     return (
         <AdminLayout>
             <Head title={title} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{title}</h1>
+            <PageHeader title={title} />
 
             {status && <Notice className="mt-6">{status}</Notice>}
             {errors.role && (
@@ -223,13 +225,23 @@ export default function Form({
                         )}
                     </div>
 
+                    {can_manage && summary && <p className="text-base text-muted">{summary}</p>}
+
+                    {can_manage && (
+                        <ReasonField
+                            value={form.data.reason}
+                            onChange={(value) => form.setData('reason', value)}
+                            error={deleting ? undefined : form.errors.reason}
+                        />
+                    )}
+
                     {can_manage && (
                         <div className="flex flex-wrap gap-3">
                             <Button type="submit" disabled={form.processing}>
                                 {t('Save role')}
                             </Button>
                             {role && admins_count === 0 && (
-                                <Button variant="danger" onClick={() => setConfirming('delete')}>
+                                <Button variant="danger" onClick={() => setDeleting(true)}>
                                     {t('Delete role')}
                                 </Button>
                             )}
@@ -245,20 +257,22 @@ export default function Form({
                 {t('Back to roles')}
             </Link>
 
-            <CriticalActionDialog
-                open={confirming !== null}
-                title={confirming === 'delete' ? t('Delete this role?') : t('Save this role?')}
-                description={
-                    confirming === 'delete'
-                        ? t('The role is removed for good.')
-                        : summary || t('Nothing about the permissions changes.')
-                }
-                confirmLabel={confirming === 'delete' ? t('Delete role') : t('Save role')}
+            <ConfirmDialog
+                open={deleting}
+                title={t('Delete this role?')}
+                description={t('The role is removed for good.')}
+                confirmLabel={t('Delete role')}
                 processing={processing}
-                errors={dialogErrors}
-                onConfirm={confirm}
-                onCancel={() => setConfirming(null)}
-            />
+                onConfirm={destroy}
+                onCancel={closeDelete}
+            >
+                <ReasonField
+                    id="delete-reason"
+                    value={deleteReason}
+                    onChange={setDeleteReason}
+                    error={deleting ? errors.reason : undefined}
+                />
+            </ConfirmDialog>
         </AdminLayout>
     );
 }

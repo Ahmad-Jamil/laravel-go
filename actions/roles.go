@@ -65,16 +65,37 @@ func CreateRole(ctx context.Context, granter models.PermissionSet, input RoleInp
 			return err
 		}
 
-		return by.Audit(ctx, models.AuditEntry{
+		err := by.Audit(ctx, models.AuditEntry{
 			Action:      "role.created",
 			SubjectType: "role",
 			SubjectID:   &role.ID,
 			Reason:      nullable(reason),
 			Changes:     map[string]any{"permissions": permissionNames(input.Permissions)},
 		})
+		if err != nil {
+			return err
+		}
+
+		return notifyRoleCreated(ctx, role, by.AdminID, reason)
 	})
 
 	return role, err
+}
+
+// notifyRoleCreated tells the other super admins, inside the role's transaction, that a role was created.
+func notifyRoleCreated(ctx context.Context, role models.Role, creatorID int64, reason string) error {
+	creator, err := model.Find[models.Admin](ctx, creatorID)
+	if err != nil {
+		return err
+	}
+
+	return NotifySuperAdmins(ctx, creatorID, AdminNotice{
+		Type:  models.AdminNotificationRoleCreated,
+		Title: lang.Get(ctx, "New role: :name", "name", role.Name),
+		Body:  lang.Get(ctx, ":admin created the role :name. Reason: :reason", "admin", creator.Name, "name", role.Name, "reason", reason),
+		URL:   fmt.Sprintf("/admin/roles/%d/edit", role.ID),
+		Data:  map[string]any{"role_id": role.ID},
+	})
 }
 
 // UpdateRole saves the role if nobody changed it since the editor loaded it at seen. Only the permissions

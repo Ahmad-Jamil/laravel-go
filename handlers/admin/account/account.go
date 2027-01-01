@@ -31,10 +31,17 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	picture, err := admin.PictureURL(r, current.Picture)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("admin/account/Show", inertia.Props{
 		"account": map[string]any{
 			"name":          current.Name,
 			"email":         current.Email,
+			"phone":         current.Phone,
+			"picture":       picture,
 			"country":       country.CountryName,
 			"timezone":      admin.Zone(r).String(),
 			"roles":         roles,

@@ -22,7 +22,7 @@ func invitedAdmin(t *testing.T, client *laraveltest.Client) (models.Admin, strin
 		c.Timezone = new("Europe/Athens")
 	})
 	admin, token, err := actions.CreateAdmin(client.Context(), actions.NewAdmin{
-		Name: "Ada", Email: "ada@example.com", CountryID: country.ID,
+		Name: "Ada", Email: "ada@example.com", Phone: "+306900000100", CountryID: country.ID,
 	})
 	if err != nil {
 		t.Fatal(err)

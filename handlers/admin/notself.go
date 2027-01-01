@@ -34,6 +34,9 @@ func Refuse(r *web.Request, err error) *web.Response {
 	if errors.Is(err, actions.ErrAdminCredentials) {
 		return web.Fail(ErrLoginRequired)
 	}
+	if errors.Is(err, actions.ErrSuperAdminTarget) {
+		return web.Invalid("admin", lang.Get(r, err.Error()))
+	}
 	if errors.Is(err, actions.ErrLastSuperAdmin) || errors.Is(err, actions.ErrAlreadySetUp) {
 		return web.Invalid("admin", lang.Get(r, err.Error()))
 	}

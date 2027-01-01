@@ -52,7 +52,7 @@ func TestTheRolesPages(t *testing.T) {
 	browser := actingAdmin(client, &manager)
 	browser.Get("/admin/roles/create").AssertOK().AssertInertia("admin/roles/Form").AssertProp("can_manage", true)
 
-	body := confirmation(t, client, manager)
+	body := withReason()
 	body.Set("name", "Support")
 	body.Set("description", "Looks at vendors")
 	body.Add("permissions[]", "vendors.view")
@@ -60,11 +60,11 @@ func TestTheRolesPages(t *testing.T) {
 
 	id := roleID(t, client, "Support")
 	client.AssertDatabaseHas("role_permissions", db.Values{"role_id": id, "permission": "vendors.view"})
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "role.created", "subject_id": id, "actor_id": manager.ID})
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "role.created", "subject_id": id, "actor_id": manager.ID, "reason": fraudReason})
 
 	browser.Post("/admin/roles", url.Values{"name": {"x"}, "permissions[]": {"vendors.view"}}).AssertInvalid("name")
 	browser.Post("/admin/roles", url.Values{"name": {"No reason"}, "permissions[]": {"vendors.view"}}).AssertInvalid("reason")
-	bad := confirmation(t, client, manager)
+	bad := withReason()
 	bad.Set("name", "Escalator")
 	bad.Add("permissions[]", "vendors.disable")
 	browser.Post("/admin/roles", bad).AssertInvalid("permissions")
@@ -94,7 +94,7 @@ func TestUnknownPermissionsAreShownAndRemovable(t *testing.T) {
 	browser.Get(path+"/edit").AssertOK().AssertProp("role.unknown_permissions", []any{"old.permission"})
 
 	role := findRole(t, client, id)
-	keep := confirmation(t, client, manager)
+	keep := withReason()
 	keep.Set("name", "Kept")
 	keep.Set("updated_at", role.UpdatedAt.Format("2006-01-02T15:04:05.999999999Z07:00"))
 	keep.Add("permissions[]", "vendors.view")
@@ -103,7 +103,7 @@ func TestUnknownPermissionsAreShownAndRemovable(t *testing.T) {
 	client.AssertDatabaseHas("role_permissions", db.Values{"role_id": id, "permission": "old.permission"})
 
 	role = findRole(t, client, id)
-	drop := confirmation(t, client, manager)
+	drop := withReason()
 	drop.Set("name", "Kept")
 	drop.Set("updated_at", role.UpdatedAt.Format("2006-01-02T15:04:05.999999999Z07:00"))
 	drop.Add("permissions[]", "vendors.view")
@@ -122,7 +122,7 @@ func TestTheSuperAdminRolePageIsReadOnly(t *testing.T) {
 	path := fmt.Sprintf("/admin/roles/%d", super.ID)
 
 	browser.Get(path+"/edit").AssertOK().AssertProp("role.is_super_admin", true).AssertProp("can_manage", false)
-	if status := browser.Put(path, confirmation(t, client, boss)).Status; status != http.StatusForbidden {
+	if status := browser.Put(path, withReason()).Status; status != http.StatusForbidden {
 		t.Fatalf("PUT status = %d", status)
 	}
 	if status := browser.Delete(path).Status; status != http.StatusForbidden {

@@ -15,6 +15,7 @@ import (
 	"app/handlers/admin"
 	adminaccount "app/handlers/admin/account"
 	accountpassword "app/handlers/admin/account/password"
+	accountpicture "app/handlers/admin/account/picture"
 	accountsessions "app/handlers/admin/account/sessions"
 	"app/handlers/admin/admins"
 	"app/handlers/admin/admins/deactivation"
@@ -22,12 +23,14 @@ import (
 	adminsessions "app/handlers/admin/admins/sessions"
 	"app/handlers/admin/blockedusers"
 	"app/handlers/admin/categories"
-	"app/handlers/admin/confirmationcode"
+	categoryenabled "app/handlers/admin/categories/enabled"
 	"app/handlers/admin/countries"
 	"app/handlers/admin/disabledvendors"
 	adminhome "app/handlers/admin/home"
 	"app/handlers/admin/invitation"
 	"app/handlers/admin/notes"
+	adminnotifications "app/handlers/admin/notifications"
+	adminnotificationsread "app/handlers/admin/notifications/read"
 	"app/handlers/admin/overview"
 	"app/handlers/admin/passwordreset"
 	"app/handlers/admin/platformvendors"
@@ -40,12 +43,12 @@ import (
 	"app/handlers/admin/session"
 	"app/handlers/admin/session/challenge"
 	"app/handlers/admin/session/challenge/resend"
+	"app/handlers/admin/session/keepalive"
 	adminusers "app/handlers/admin/users"
 	userappointments "app/handlers/admin/users/appointments"
 	"app/handlers/admin/users/blocking"
 	userpasswordreset "app/handlers/admin/users/passwordreset"
 	"app/handlers/admin/users/reminders"
-	usersessions "app/handlers/admin/users/sessions"
 	"app/handlers/admin/users/suspension"
 	"app/handlers/admin/users/userreminders"
 	"app/handlers/appointments"
@@ -277,11 +280,19 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/admin/logout", session.Destroy).Name("admin.logout")
 
 		route.Get("/admin/account", adminaccount.Show).Name("admin.account.show")
+		route.Get("/admin/notifications", adminnotifications.Index).Name("admin.notifications.index")
+		route.Post("/admin/notifications/read", adminnotificationsread.Store).Name("admin.notifications.read.store")
+		route.Put("/admin/notifications/{id}/read", adminnotificationsread.Update).Name("admin.notifications.read.update")
+
 		route.Put("/admin/account/password", accountpassword.Update).Name("admin.account.password.update")
-		route.Delete("/admin/account/sessions", accountsessions.Destroy).Name("admin.account.sessions.destroy")
-		route.Post("/admin/confirmation-code", confirmationcode.Store).Name("admin.confirmation-code.store").Middleware(
-			middleware.Throttle{Limit: rate.PerMinute(6), Bucket: "admin-confirmation-code"},
+		route.Put("/admin/account/picture", accountpicture.Update).Name("admin.account.picture.update").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-picture"},
 		)
+		route.Delete("/admin/account/picture", accountpicture.Destroy).Name("admin.account.picture.destroy")
+		route.Post("/admin/session/keep-alive", keepalive.Store).Name("admin.session.keep-alive").Middleware(
+			middleware.Throttle{Limit: rate.PerMinute(12), Bucket: "admin-keep-alive"},
+		)
+		route.Delete("/admin/account/sessions", accountsessions.Destroy).Name("admin.account.sessions.destroy")
 	})
 
 	// Platform admin routes
@@ -321,7 +332,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 			admin.Require(models.UsersSendPasswordReset), middleware.Throttle{Limit: rate.PerMinute(10), Bucket: "admin-user-password-reset"},
 		)
 		route.Post("/admin/users/{user}/notes", notes.Store).Name("admin.users.notes.store").Middleware(admin.Require(models.NotesWrite))
-		route.Delete("/admin/users/{user}/sessions", usersessions.Destroy).Name("admin.users.sessions.destroy").Middleware(admin.Require(models.UsersLogoutEverywhere))
 		route.Get("/admin/blocked-users", blockedusers.Index).Name("admin.blocked-users.index").Middleware(admin.Require(models.UsersView))
 
 		route.Get("/admin/review-reports", reviewreports.Index).Name("admin.review-reports.index").Middleware(admin.Require(models.ReviewsView))
@@ -329,8 +339,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 		route.Get("/admin/categories", categories.Index).Name("admin.categories.index").Middleware(admin.Require(models.CategoriesView))
 		route.Post("/admin/categories", categories.Store).Name("admin.categories.store").Middleware(admin.Require(models.CategoriesManage))
-		route.Put("/admin/categories/{category}", categories.Update).Name("admin.categories.update").Middleware(admin.Require(models.CategoriesManage))
-		route.Delete("/admin/categories/{category}", categories.Destroy).Name("admin.categories.destroy").Middleware(admin.Require(models.CategoriesManage))
+		route.Put("/admin/categories/{category}/enabled", categoryenabled.Update).Name("admin.categories.enabled.update").Middleware(admin.Require(models.CategoriesManage))
 
 		route.Get("/admin/countries", countries.Index).Name("admin.countries.index").Middleware(admin.Require(models.CountriesManage))
 		route.Put("/admin/countries/{country}", countries.Update).Name("admin.countries.update").Middleware(admin.Require(models.CountriesManage))

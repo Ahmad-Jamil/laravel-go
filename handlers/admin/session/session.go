@@ -13,6 +13,7 @@ import (
 
 	"app/actions"
 	"app/handlers/admin"
+	"app/handlers/admin/session/challenge"
 	"app/models"
 )
 
@@ -52,8 +53,18 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if found.Phone == nil {
+		return challenge.Finish(r, found, "admin.login_without_code", false)
+	}
+	if actions.IsTrustedDevice(r, found, admin.DeviceToken(r)) {
+		return challenge.Finish(r, found, "admin.login", false)
+	}
+
 	// Within a minute of the last code nothing new is sent, and that code keeps working.
-	err = actions.SendAdminCode(r, found, actions.AdminCodeLogin)
+	err = actions.SendAdminCode(r, found, r.IP())
+	if errors.Is(err, actions.ErrAdminSMSUnavailable) {
+		return web.Invalid("email", lang.Get(r, "We could not text your login code. Try again later or ask a super admin."))
+	}
 	if _, tooMany := errors.AsType[*rate.TooManyAttemptsError](err); err != nil && !tooMany {
 		return web.Fail(err)
 	}

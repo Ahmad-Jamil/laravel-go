@@ -20,7 +20,7 @@ import (
 func sendVendorReminders(t *testing.T, client *laraveltest.Client, by models.Admin, ids ...int64) actions.ReminderResult {
 	t.Helper()
 
-	result, err := actions.SendActivationReminders(client.Context(), models.ReminderVendor, ids, actorFor(by))
+	result, err := actions.SendActivationReminders(client.Context(), models.ReminderVendor, ids, "Activation reminder for the test.", actorFor(by))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestReminderToAPendingVendor(t *testing.T) {
 	supportAllCountries(t, client)
 	vendor := directoryVendor(t, client, country.ID, models.VendorStatusPending, nil)
 
-	actingAdmin(client, &staff).Post(adminVendorPage(vendor.ID)+"/reminders", nil).
+	actingAdmin(client, &staff).Post(adminVendorPage(vendor.ID)+"/reminders", url.Values{"reason": {fraudReason}}).
 		AssertRedirect(adminVendorPage(vendor.ID)).
 		AssertSessionHas("status", "Reminders sent: 1.")
 
@@ -46,7 +46,9 @@ func TestReminderToAPendingVendor(t *testing.T) {
 	client.AssertDatabaseHas("activation_reminders", db.Values{"subject_type": "vendor", "subject_id": vendor.ID, "admin_id": staff.ID})
 	client.AssertDatabaseHas("audit_logs", db.Values{
 		"action": "vendor.activation_reminder_sent", "actor_id": staff.ID, "subject_type": "vendor", "subject_id": vendor.ID,
+		"reason": fraudReason,
 	})
+	actingAdmin(client, &staff).Post(adminVendorPage(vendor.ID)+"/reminders", nil).AssertInvalid("reason")
 	actingAdmin(client, &staff).Get(adminVendorPage(vendor.ID)).AssertProp("vendor.reminders.count", 1)
 	actingAdmin(client, &staff).Get(vendorsURL(country.ID, nil)).AssertProp("vendors.data.0.reminders.count", 1)
 }
@@ -106,7 +108,7 @@ func TestAVendorThatVerifiesAfterAReminderIsNoLongerReminded(t *testing.T) {
 	vendor := directoryVendor(t, client, client.Create(factories.Country).ID, models.VendorStatusPending, nil)
 	owner := vendorOwner(t, client, vendor)
 
-	actingAdmin(client, &boss).Post(adminVendorPage(vendor.ID)+"/reminders", nil).AssertSessionHas("status", "Reminders sent: 1.")
+	actingAdmin(client, &boss).Post(adminVendorPage(vendor.ID)+"/reminders", url.Values{"reason": {fraudReason}}).AssertSessionHas("status", "Reminders sent: 1.")
 	link := vendorLink(t, emails)
 	client.ActingAs(&owner).Get(link.RequestURI()).AssertRedirect("/vendor")
 	client.AssertDatabaseHas("vendors", db.Values{"id": vendor.ID, "status": models.VendorStatusActive})
@@ -117,7 +119,7 @@ func TestAVendorThatVerifiesAfterAReminderIsNoLongerReminded(t *testing.T) {
 	}
 }
 
-func TestVendorBulkReminderNeedsNotActivatedAndADate(t *testing.T) {
+func TestVendorBulkReminderNeedsThePendingStatusAndAReason(t *testing.T) {
 	client := tests.New(t)
 	emails := mailtest.New(client)
 	staff := roleAdmin(client, models.VendorsView, models.VendorsSendReminder)
@@ -126,31 +128,66 @@ func TestVendorBulkReminderNeedsNotActivatedAndADate(t *testing.T) {
 	waiting := directoryVendor(t, client, country.ID, models.VendorStatusPending, nil)
 	directoryVendor(t, client, country.ID, models.VendorStatusActive, nil)
 	id := fmt.Sprint(country.ID)
-	tomorrow := client.Now().AddDate(0, 0, 1).Format(time.DateOnly)
 
 	bodies := []url.Values{
-		{"all_matching": {"1"}, "country": {id}, "activated": {"no"}},
-		{"all_matching": {"1"}, "country": {id}, "created_before": {tomorrow}},
-		{"all_matching": {"1"}, "country": {id}, "activated": {"yes"}, "created_before": {tomorrow}},
-		{"all_matching": {"1"}, "country": {id}, "activated": {"no"}, "created_before": {tomorrow}, "status": {"frozen"}},
+		{"all_matching": {"1"}, "country": {id}, "reason": {fraudReason}},
+		{"all_matching": {"1"}, "country": {id}, "status": {"active"}, "reason": {fraudReason}},
+		{"all_matching": {"1"}, "country": {id}, "status": {"blocked"}, "reason": {fraudReason}},
+		{"all_matching": {"1"}, "country": {id}, "status": {"pending"}, "created_before": {"yesterday"}, "reason": {fraudReason}},
+		{"all_matching": {"1"}, "country": {id}, "status": {"pending"}, "category": {"999999"}, "reason": {fraudReason}},
 	}
 	for _, body := range bodies {
 		actingAdmin(client, &staff).Post("/admin/vendors/reminders", body).AssertInvalid()
 	}
-	actingAdmin(client, &staff).Post("/admin/vendors/reminders", url.Values{}).AssertInvalid("ids")
+	actingAdmin(client, &staff).Post("/admin/vendors/reminders", url.Values{"reason": {fraudReason}}).AssertInvalid("ids")
+	actingAdmin(client, &staff).Post("/admin/vendors/reminders", url.Values{"all_matching": {"1"}, "country": {id}, "status": {"pending"}}).AssertInvalid("reason")
+	actingAdmin(client, &staff).Post("/admin/vendors/reminders", url.Values{"ids[]": {fmt.Sprint(waiting.ID)}}).AssertInvalid("reason")
 	if got := len(emails.QueuedEmails()); got != 0 {
 		t.Fatalf("queued %d emails, want 0", got)
 	}
 
-	body := url.Values{"all_matching": {"1"}, "country": {id}, "activated": {"no"}, "created_before": {tomorrow}}
+	body := url.Values{"all_matching": {"1"}, "country": {id}, "status": {"pending"}, "reason": {fraudReason}}
 	actingAdmin(client, &staff).Post("/admin/vendors/reminders", body).
 		AssertRedirectContains("/admin/vendors?").
 		AssertSessionHas("status", "Reminders sent: 1.")
 	client.AssertDatabaseHas("activation_reminders", db.Values{"subject_type": "vendor", "subject_id": waiting.ID})
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "vendor.activation_reminder_sent", "subject_id": waiting.ID, "reason": fraudReason})
 
-	ticked := url.Values{"ids[]": {fmt.Sprint(waiting.ID)}, "country": {id}}
+	ticked := url.Values{"ids[]": {fmt.Sprint(waiting.ID)}, "country": {id}, "reason": {fraudReason}}
 	client.TravelTo(client.Now().Add(actions.ActivationReminderGap + time.Minute))
 	actingAdmin(client, &staff).Post("/admin/vendors/reminders", ticked).AssertSessionHas("status", "Reminders sent: 1.")
+}
+
+func TestVendorBulkReminderTargetsExactlyTheListedVendors(t *testing.T) {
+	client := tests.New(t)
+	emails := mailtest.New(client)
+	staff := roleAdmin(client, models.VendorsView, models.VendorsSendReminder)
+	country, other := client.Create(factories.Country), client.Create(factories.Country)
+	supportAllCountries(t, client)
+	listed := []int64{}
+	for range 5 {
+		listed = append(listed, directoryVendor(t, client, country.ID, models.VendorStatusPending, nil).ID)
+	}
+	active := directoryVendor(t, client, country.ID, models.VendorStatusActive, nil)
+	disabled := directoryVendor(t, client, country.ID, models.VendorStatusDisabled, nil)
+	abroad := directoryVendor(t, client, other.ID, models.VendorStatusPending, nil)
+	future := directoryVendor(t, client, country.ID, models.VendorStatusPending, db.Values{"created_at": client.Now().AddDate(0, 0, 3)})
+
+	browser := actingAdmin(client, &staff)
+	browser.Get(vendorsURL(country.ID, url.Values{"status": {"pending"}})).AssertOK().AssertProp("vendors.total", len(listed))
+
+	body := url.Values{"all_matching": {"1"}, "country": {fmt.Sprint(country.ID)}, "status": {"pending"}, "reason": {fraudReason}}
+	browser.Post("/admin/vendors/reminders", body).AssertSessionHas("status", "Reminders sent: 5.")
+
+	if got := len(emails.QueuedEmails()); got != len(listed) {
+		t.Fatalf("queued %d emails, the list shows %d vendors", got, len(listed))
+	}
+	for _, id := range listed {
+		client.AssertDatabaseHas("activation_reminders", db.Values{"subject_type": "vendor", "subject_id": id})
+	}
+	for _, skipped := range []int64{active.ID, disabled.ID, abroad.ID, future.ID} {
+		client.AssertDatabaseMissing("activation_reminders", db.Values{"subject_id": skipped})
+	}
 }
 
 func TestVendorRemindersNeedTheirPermission(t *testing.T) {

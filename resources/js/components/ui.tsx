@@ -226,6 +226,7 @@ export function ConfirmDialog({
     description,
     confirmLabel,
     processing = false,
+    children,
     onConfirm,
     onCancel,
 }: {
@@ -234,6 +235,8 @@ export function ConfirmDialog({
     description: string;
     confirmLabel: string;
     processing?: boolean;
+    /** Extra fields shown between the description and the buttons, such as a reason. */
+    children?: ReactNode;
     onConfirm: () => void;
     onCancel: () => void;
 }) {
@@ -271,6 +274,8 @@ export function ConfirmDialog({
             <p id="confirm-description" className="mt-2 text-base text-muted">
                 {description}
             </p>
+
+            {children && <div className="mt-5 space-y-4">{children}</div>}
 
             <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
                 <Button variant="secondary" onClick={onCancel} disabled={processing}>

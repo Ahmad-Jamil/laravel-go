@@ -29,13 +29,14 @@ func TestTheAdminsPages(t *testing.T) {
 	browser.Get("/admin/admins/create").AssertForbidden()
 	browser.Post("/admin/admins", url.Values{"name": {"Eve"}}).AssertForbidden()
 	browser.Get(show + "/edit").AssertForbidden()
-	browser.Put(show, confirmation(t, client, viewer)).AssertForbidden()
+	browser.Put(show, withReason()).AssertForbidden()
 
 	inviter := roleAdmin(client, models.AdminsView, models.AdminsInvite, models.VendorsView)
 	role := newRole(client, models.VendorsView)
 	invites := actingAdmin(client, &inviter)
 	invites.PostJSON("/admin/admins", map[string]any{
-		"name": "Ada Analyst", "email": "Ada@Example.com", "country_id": inviter.CountryID, "role_ids": []int64{role},
+		"name": "Ada Analyst", "email": "Ada@Example.com", "phone": "690 000 0001", "country_id": inviter.CountryID,
+		"role_ids": []int64{role}, "reason": fraudReason,
 	}).AssertRedirectContains("/admin/admins/")
 
 	client.AssertDatabaseHas("admins", db.Values{"email": "ada@example.com", "invited_by": inviter.ID})
@@ -44,7 +45,8 @@ func TestTheAdminsPages(t *testing.T) {
 	}
 
 	invites.PostJSON("/admin/admins", map[string]any{
-		"name": "Ada Again", "email": "ada@example.com", "country_id": inviter.CountryID, "role_ids": []int64{},
+		"name": "Ada Again", "email": "ada@example.com", "phone": "690 000 0002", "country_id": inviter.CountryID,
+		"role_ids": []int64{}, "reason": fraudReason,
 	}).AssertInvalid("email")
 }
 
@@ -67,9 +69,9 @@ func TestNoAdminActionWorksOnYourself(t *testing.T) {
 		case "GET":
 			browser.Get(c.path).AssertForbidden()
 		case "PUT":
-			browser.Put(c.path, confirmation(t, client, boss)).AssertForbidden()
+			browser.Put(c.path, withReason()).AssertForbidden()
 		case "POST":
-			browser.Post(c.path, confirmation(t, client, boss)).AssertForbidden()
+			browser.Post(c.path, withReason()).AssertForbidden()
 		case "DELETE":
 			browser.Delete(c.path).AssertForbidden()
 		}
@@ -122,7 +124,7 @@ func TestAnEditorMayNotStripARoleTheyCouldNotGive(t *testing.T) {
 	browser := actingAdmin(client, &editor)
 
 	browser.PutJSON(fmt.Sprintf("/admin/admins/%d", target.ID), map[string]any{
-		"country_id": target.CountryID, "role_ids": []int64{}, "reason": fraudReason, "code": validCode(t, client, editor),
+		"country_id": target.CountryID, "role_ids": []int64{}, "reason": fraudReason,
 	}).AssertInvalid("role_ids")
 }
 
@@ -133,16 +135,19 @@ func TestTheActionPagesActOnAnotherAdmin(t *testing.T) {
 	browser := actingAdmin(client, &boss)
 	base := fmt.Sprintf("/admin/admins/%d", target.ID)
 	body := func() map[string]any {
-		return map[string]any{"reason": fraudReason, "code": validCode(t, client, boss)}
+		return map[string]any{"reason": fraudReason}
 	}
 
 	browser.Get(base).AssertOK().AssertInertia("admin/admins/Show").AssertProp("can.deactivate", true).AssertProp("is_self", false)
+	browser.PostJSON(base+"/deactivation", map[string]any{"reason": "short"}).AssertInvalid("reason")
+	client.AssertDatabaseHas("admins", db.Values{"id": target.ID, "deactivated_at": nil})
 	browser.PostJSON(base+"/deactivation", body()).AssertRedirect(base)
 	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.deactivated", "subject_id": target.ID, "reason": fraudReason})
 	browser.DeleteJSON(base+"/deactivation", body()).AssertRedirect(base)
 	client.AssertDatabaseHas("admins", db.Values{"id": target.ID, "deactivated_at": nil})
 	browser.DeleteJSON(base+"/sessions", body()).AssertRedirect(base)
-	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.sessions_ended", "subject_id": target.ID})
-	browser.PostJSON(base+"/invitation", map[string]any{}).AssertInvalid("admin") // already set up
+	client.AssertDatabaseHas("audit_logs", db.Values{"action": "admin.sessions_ended", "subject_id": target.ID, "reason": fraudReason})
+	browser.PostJSON(base+"/invitation", map[string]any{"reason": "short"}).AssertInvalid("reason")
+	browser.PostJSON(base+"/invitation", body()).AssertInvalid("admin") // already set up
 	browser.PostJSON(base+"/deactivation", body()).AssertRedirect(base)
 }

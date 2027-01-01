@@ -294,7 +294,7 @@ func idsBy[T any](ctx context.Context, key func(T) (string, int64)) (map[string]
 	return ids, nil
 }
 
-// createDemoAdmin adds the platform admin: a super admin in Cyprus. The login code is emailed; in local
+// createDemoAdmin adds the platform admin: a super admin in Cyprus. The login code is texted; in local
 // development it is also written to actions.DevAdminCodeFile. Demo only.
 func createDemoAdmin(ctx context.Context, password string, countryID int64) error {
 	boss, err := factories.Admin.Create(ctx, func(a *models.Admin) {

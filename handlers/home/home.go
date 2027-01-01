@@ -85,7 +85,7 @@ func nextAppointment(r *web.Request, userID int64) (*appointments.Item, error) {
 // activeByCategory lists a few of the vendors the viewer may see, for each category that has any, and
 // the names of every category, with vendors or not.
 func activeByCategory(r *web.Request, viewer *models.User) ([]categoryVendors, []string, error) {
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := models.EnabledCategories(r)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -160,7 +160,7 @@ func platformOverview(r *web.Request, viewer *models.User) (overview, error) {
 		return o, err
 	}
 
-	categories, err := model.Query[models.Category]().OrderBy("name").Get(r)
+	categories, err := models.EnabledCategories(r)
 	if err != nil {
 		return o, err
 	}

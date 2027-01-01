@@ -16,7 +16,12 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	result, err := actions.SendActivationReminders(r, models.ReminderVendor, []int64{vendor.ID}, admin.Actor(r))
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	result, err := actions.SendActivationReminders(r, models.ReminderVendor, []int64{vendor.ID}, reason, admin.Actor(r))
 	if err != nil {
 		return web.Fail(err)
 	}

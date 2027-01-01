@@ -18,7 +18,6 @@ const (
 	UsersSendReminder      Permission = "users.send_reminder"
 	UsersSuspend           Permission = "users.suspend"
 	UsersSendPasswordReset Permission = "users.send_password_reset"
-	UsersLogoutEverywhere  Permission = "users.logout_everywhere"
 	AppointmentsView       Permission = "appointments.view"
 	VendorsView            Permission = "vendors.view"
 	VendorsEnable          Permission = "vendors.enable"
@@ -61,7 +60,6 @@ var Permissions = []PermissionInfo{
 	{UsersSendReminder, "Users", LevelChange},
 	{UsersSuspend, "Users", LevelCritical},
 	{UsersSendPasswordReset, "Users", LevelChange},
-	{UsersLogoutEverywhere, "Users", LevelChange},
 	{AppointmentsView, "Appointments", LevelView},
 	{VendorsView, "Vendors", LevelView},
 	{VendorsEnable, "Vendors", LevelChange},

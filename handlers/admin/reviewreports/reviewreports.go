@@ -62,10 +62,10 @@ func Index(r *web.Request) *web.Response {
 	return inertia.Render("admin/ReviewReports", inertia.Props{"reports": items})
 }
 
-// Form is the admin's decision: hide the review, with a reason that is kept, or keep it.
+// Form is the admin's decision: hide the review or keep it. The reason is required either way and is read by
+// admin.Reason.
 type Form struct {
 	Decision string `json:"decision"`
-	Reason   string `json:"reason"`
 }
 
 const (
@@ -76,7 +76,6 @@ const (
 func (f *Form) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.Decision, rule.Required, rule.In(Hide, Keep)),
-		rule.Field(&f.Reason, rule.Max(500)),
 	)
 }
 
@@ -94,8 +93,9 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if form.Decision == Hide && form.Reason == "" {
-		return web.Invalid("reason", lang.Get(r, "Say why the review is hidden."))
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
 	}
 
 	review, err := model.Query[models.Review]().WhereEq("id", report.ReviewID).First(r)
@@ -103,7 +103,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	err = actions.DecideReport(r, &report, &review, form.Decision == Hide, form.Reason, admin.Actor(r))
+	err = actions.DecideReport(r, &report, &review, form.Decision == Hide, reason, admin.Actor(r))
 	if err != nil {
 		return web.Fail(err)
 	}

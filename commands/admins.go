@@ -23,6 +23,7 @@ type CreateAdmin struct {
 	super    bool
 	name     string
 	country  string
+	phone    string
 	timezone string
 }
 
@@ -32,6 +33,7 @@ func (*CreateAdmin) Description() string { return "Create a super admin and prin
 func (a *CreateAdmin) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&a.super, "super", false, "Create a super admin")
 	flags.StringVar(&a.name, "name", "", "The admin's `name` (default: the part of the email before @)")
+	flags.StringVar(&a.phone, "phone", "", "The admin's mobile `number` with its country code, such as +35799123456")
 	flags.StringVar(&a.country, "country", "", "The admin's two-letter country `code`")
 	flags.StringVar(&a.timezone, "timezone", "", "An IANA `zone` that makes the country supported")
 }
@@ -48,6 +50,9 @@ func (a *CreateAdmin) Run(ctx context.Context, c *console.Console) error {
 	}
 	if a.country == "" {
 		return errors.New("--country is required.")
+	}
+	if a.phone == "" {
+		return errors.New("--phone is required.")
 	}
 	if a.timezone != "" {
 		if _, err := time.LoadLocation(a.timezone); err != nil {
@@ -81,7 +86,15 @@ func (a *CreateAdmin) Run(ctx context.Context, c *console.Console) error {
 			return fmt.Errorf("Country %s is not supported yet: pass --timezone to support it.", country.CountryCode)
 		}
 
-		admin, plain, err := actions.CreateAdmin(ctx, actions.NewAdmin{Name: name, Email: email, CountryID: country.ID})
+		phone, err := actions.NormalizePhone(country, a.phone)
+		if err != nil {
+			return fmt.Errorf("--phone %q is not a valid phone number", a.phone)
+		}
+
+		admin, plain, err := actions.CreateAdmin(ctx, actions.NewAdmin{Name: name, Email: email, Phone: phone, CountryID: country.ID})
+		if errors.Is(err, actions.ErrAdminPhoneTaken) {
+			return errors.New("This phone already belongs to an admin.")
+		}
 		if err != nil {
 			return err
 		}
@@ -98,7 +111,7 @@ func (a *CreateAdmin) Run(ctx context.Context, c *console.Console) error {
 		if err := models.Audit(ctx, models.AuditEntry{
 			ActorType: models.AuditActorCLI, Action: "admin.created_by_cli",
 			SubjectType: "admin", SubjectID: &admin.ID, CountryID: &country.ID,
-			Changes: map[string]any{"role": role.Name},
+			Changes: map[string]any{"role": role.Name, "phone": admin.MaskedPhone()},
 		}); err != nil {
 			return err
 		}

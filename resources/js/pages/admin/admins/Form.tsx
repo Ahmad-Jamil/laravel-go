@@ -1,11 +1,10 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
-import CriticalActionDialog from '../../../components/admin/CriticalActionDialog';
-import type { Confirmation } from '../../../components/admin/CriticalActionDialog';
+import ReasonField from '../../../components/admin/ReasonField';
 import { Button, Field, inputClass, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useTranslate } from '../../../lib/i18n';
 import type { AdminFormValues, RoleOption } from '../../../types/adminAccounts';
 
@@ -15,19 +14,19 @@ export default function Form({
     roles,
 }: {
     target: AdminFormValues | null;
-    countries: { id: number; name: string }[];
+    countries: { id: number; name: string; phone_extension: string }[];
     roles: RoleOption[];
 }) {
     const t = useTranslate();
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [confirming, setConfirming] = useState(false);
-    const [processing, setProcessing] = useState(false);
 
     const form = useForm({
         name: admin?.name ?? '',
         email: admin?.email ?? '',
+        phone: admin?.phone ?? '',
         country_id: admin?.country_id ?? countries[0]?.id ?? 0,
         role_ids: admin?.role_ids ?? [],
+        reason: '',
     });
 
     const toggle = (id: number, checked: boolean) =>
@@ -35,27 +34,29 @@ export default function Form({
 
     const submit = (e: SyntheticEvent<HTMLFormElement>) => {
         e.preventDefault();
+
         if (admin) {
-            setConfirming(true);
+            form.transform((data) => ({
+                country_id: data.country_id,
+                phone: data.phone,
+                role_ids: data.role_ids,
+                reason: data.reason,
+            }));
+            form.put(`/admin/admins/${admin.id}`, { preserveScroll: true });
         } else {
+            form.transform(({ name, email, phone, country_id, role_ids, reason }) => ({
+                name,
+                email,
+                phone,
+                country_id,
+                role_ids,
+                reason,
+            }));
             form.post('/admin/admins');
         }
     };
 
-    const confirm = (confirmation: Confirmation) => {
-        if (!admin) return;
-        setProcessing(true);
-        form.transform((data) => ({ country_id: data.country_id, role_ids: data.role_ids, ...confirmation }));
-        form.put(`/admin/admins/${admin.id}`, {
-            preserveScroll: true,
-            onSuccess: () => setConfirming(false),
-            onError: (problems) => {
-                if (!problems.reason && !problems.code) setConfirming(false);
-            },
-            onFinish: () => setProcessing(false),
-        });
-    };
-
+    const extension = countries.find((country) => country.id === form.data.country_id)?.phone_extension ?? '';
     const title = admin ? t('Edit roles and country') : t('Invite admin');
     const back = admin ? `/admin/admins/${admin.id}` : '/admin/admins';
 
@@ -63,7 +64,7 @@ export default function Form({
         <AdminLayout>
             <Head title={title} />
 
-            <h1 className="font-display text-4xl font-bold sm:text-5xl">{title}</h1>
+            <PageHeader title={title} />
 
             {errors.admin && (
                 <Notice tone="error" className="mt-6">
@@ -98,6 +99,36 @@ export default function Form({
                             readOnly={admin !== null}
                             required
                         />
+                    </Field>
+
+                    <Field
+                        label={t('Phone')}
+                        htmlFor="phone"
+                        hint={
+                            admin
+                                ? t('Receives the login code. Leave it as it is to keep it.')
+                                : t('Receives the login code on a new device.')
+                        }
+                        error={form.errors.phone}
+                    >
+                        <div className="flex items-stretch gap-2" dir="ltr">
+                            {!form.data.phone.trim().startsWith('+') && (
+                                <span className="flex items-center rounded-lg border border-line px-3 text-base text-muted">
+                                    {extension}
+                                </span>
+                            )}
+                            <input
+                                id="phone"
+                                type="tel"
+                                inputMode="tel"
+                                autoComplete="off"
+                                value={form.data.phone}
+                                onChange={(e) => form.setData('phone', e.target.value)}
+                                className={inputClass}
+                                maxLength={30}
+                                required={!admin}
+                            />
+                        </div>
                     </Field>
 
                     <Field label={t('Country')} htmlFor="country_id" error={form.errors.country_id}>
@@ -153,6 +184,12 @@ export default function Form({
                         </p>
                     </fieldset>
 
+                    <ReasonField
+                        value={form.data.reason}
+                        onChange={(value) => form.setData('reason', value)}
+                        error={form.errors.reason}
+                    />
+
                     <div className="flex flex-wrap gap-3">
                         <Button type="submit" disabled={form.processing}>
                             {admin ? t('Save changes') : t('Send invitation')}
@@ -164,17 +201,6 @@ export default function Form({
             <Link href={back} className="mt-6 inline-block font-semibold text-lapis underline underline-offset-4">
                 {admin ? t('Back to admin') : t('Back to admins')}
             </Link>
-
-            <CriticalActionDialog
-                open={confirming}
-                title={t('Save these changes?')}
-                description={t('The admin gets the roles and country you chose.')}
-                confirmLabel={t('Save changes')}
-                processing={processing}
-                errors={{ reason: errors.reason, code: errors.code }}
-                onConfirm={confirm}
-                onCancel={() => setConfirming(false)}
-            />
         </AdminLayout>
     );
 }

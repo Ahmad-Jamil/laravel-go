@@ -1,7 +1,7 @@
 package reminders
 
 import (
-	"net/url"
+	"errors"
 	"strconv"
 
 	"go.laravel.com/lang"
@@ -18,16 +18,13 @@ type Form struct {
 	IDs           []int64 `json:"ids"`
 	AllMatching   string  `json:"all_matching"`
 	Country       int64   `json:"country"`
-	Activated     string  `json:"activated"`
-	Blocked       string  `json:"blocked"`
+	Status        string  `json:"status"`
 	CreatedBefore string  `json:"created_before"`
 	Search        string  `json:"search"`
 }
 
 func (f Form) filter() models.DirectoryFilter {
-	return models.DirectoryFilter{
-		Country: f.Country, Activated: f.Activated, Blocked: f.Blocked, CreatedBefore: f.CreatedBefore, Search: f.Search,
-	}
+	return models.DirectoryFilter{Country: f.Country, Status: f.Status, CreatedBefore: f.CreatedBefore, Search: f.Search}
 }
 
 // listURL is the list the admin sent from, with its filters, or the plain list.
@@ -36,20 +33,22 @@ func (f Form) listURL() string {
 		return "/admin/users"
 	}
 
-	query := url.Values{"country": {strconv.FormatInt(f.Country, 10)}}
-	for key, value := range map[string]string{"activated": f.Activated, "blocked": f.Blocked, "created_before": f.CreatedBefore, "search": f.Search} {
-		if value != "" {
-			query.Set(key, value)
-		}
-	}
-
-	return "/admin/users?" + query.Encode()
+	return "/admin/users?" + admin.DirectoryQuery(map[string]string{
+		"country": strconv.FormatInt(f.Country, 10), "status": f.Status, "created_before": f.CreatedBefore, "search": f.Search,
+	})
 }
 
 // POST /admin/users/reminders
 //
-// "all_matching" needs the not-activated filter and a date, so no click can mail every user of a country.
+// "all_matching" needs the not-activated status, so no click can mail every user of a country, and it sends to
+// exactly the users the list shows for the same filters. The date defaults to today in the country's zone, as in
+// the list. The reason is mandatory and kept in each audit row.
 func Store(r *web.Request) *web.Response {
+	reason, err := admin.Reason(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	form, err := r.Validate[Form]()
 	if err != nil {
 		return web.Fail(err)
@@ -58,18 +57,33 @@ func Store(r *web.Request) *web.Response {
 	ids, more := form.IDs, 0
 	if form.AllMatching == "1" {
 		filter := form.filter()
-		if filter.Activated != "no" || filter.CreatedBefore == "" {
+		if filter.Status != models.UserStatusNotActivated {
 			var invalid validation.Errors
-			invalid.Add("all_matching", lang.Get(r, "Choose Not activated and a date before sending to everyone who matches."))
+			invalid.Add("all_matching", lang.Get(r, "Choose Not activated before sending to everyone who matches."))
 
 			return web.Fail(&web.InputError{Fields: invalid})
 		}
+
+		countries, err := models.SupportedCountries(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+		zone := admin.CountryZone(countries, filter.Country)
+		if filter.CreatedBefore == "" {
+			filter.CreatedBefore = admin.Today(r, zone)
+		}
+
 		if err := filter.Validate(r); err != nil {
+			var problem models.FilterProblem
+			if errors.As(err, &problem) {
+				return web.Fail(&web.InputError{Fields: problem.Errors})
+			}
+
 			return web.Fail(err)
 		}
 
 		var total int
-		ids, total, err = models.UnactivatedUserIDs(r, filter, admin.Zone(r), actions.MaxRemindersPerBatch)
+		ids, total, err = models.FilteredUserIDs(r, filter, zone, actions.MaxRemindersPerBatch)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -86,7 +100,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(&web.InputError{Fields: invalid})
 	}
 
-	result, err := actions.SendActivationReminders(r, models.ReminderUser, ids, admin.Actor(r))
+	result, err := actions.SendActivationReminders(r, models.ReminderUser, ids, reason, admin.Actor(r))
 	if err != nil {
 		return web.Fail(err)
 	}

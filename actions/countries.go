@@ -2,6 +2,7 @@ package actions
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.laravel.com/db"
@@ -13,80 +14,56 @@ import (
 	"app/models"
 )
 
-// CountrySupport is what an admin sets on a country: whether the platform supports it and its time zone.
-type CountrySupport struct {
-	Supported bool
-	Timezone  string
+// CountryStaysSupported is the validation error for any request that would take a country out of support.
+func CountryStaysSupported(ctx context.Context) error {
+	var invalid validation.Errors
+	invalid.Add("supported", lang.Get(ctx, "A supported country cannot be un-supported."))
+
+	return &web.InputError{Fields: invalid}
 }
 
-// ErrCountryInUse is returned when admins still have the country, so it must stay supported.
-type ErrCountryInUse struct{ Admins int }
-
-func (ErrCountryInUse) Error() string {
-	return "Admins use this country's time zone: change their country first (:count)."
-}
-
-// UpdateCountrySupport supports or un-supports the country and sets its time zone, and audits what changed.
-// Supporting needs a time zone that time.LoadLocation accepts, or a validation error on "timezone" comes back.
-// Un-supporting a country that admins have gives ErrCountryInUse. Un-supporting keeps the time zone.
-func UpdateCountrySupport(ctx context.Context, country *models.Country, input CountrySupport, by models.AdminActor, reason string) error {
-	if input.Supported {
-		if _, err := time.LoadLocation(input.Timezone); err != nil || input.Timezone == "" || input.Timezone == "Local" {
-			var invalid validation.Errors
-			invalid.Add("timezone", lang.Get(ctx, "Choose a valid time zone."))
-
-			return &web.InputError{Fields: invalid}
-		}
-	}
-
+// UpdateCountrySupport makes a country one that people can register in and audits it with the reason. The time zone
+// is the capital's, stored when the country was seeded, and nothing in a request can change it. A country that is
+// already supported comes back as a validation error on "supported": support is one way. A stored zone that is
+// empty or does not load is a data problem and returns a plain error.
+func UpdateCountrySupport(ctx context.Context, country *models.Country, by models.AdminActor, reason string) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		var previous string
-		if country.Timezone != nil {
-			previous = *country.Timezone
-		}
-
-		timezone := previous
-		if input.Supported {
-			timezone = input.Timezone
-		}
-
-		action := ""
-		switch {
-		case input.Supported && !country.Supported:
-			action = "country.supported"
-		case !input.Supported && country.Supported:
-			action = "country.unsupported"
-		case input.Supported && timezone != previous:
-			action = "country.timezone_changed"
-		default:
-			return nil
-		}
-
-		if action == "country.unsupported" {
-			admins, err := model.Query[models.Admin]().WhereEq("country_id", country.ID).Count(ctx)
-			if err != nil {
-				return err
-			}
-			if admins > 0 {
-				return ErrCountryInUse{Admins: int(admins)}
-			}
-		}
-
-		var stored any
-		if timezone != "" {
-			stored = timezone
-		}
-		if err := model.Update(ctx, country, db.Values{"supported": input.Supported, "timezone": stored}); err != nil {
+		current, err := model.Find[models.Country](ctx, country.ID)
+		if err != nil {
 			return err
 		}
+		if current.Supported {
+			return CountryStaysSupported(ctx)
+		}
+
+		if current.Timezone == nil || *current.Timezone == "" || *current.Timezone == "Local" {
+			return errors.New("country " + current.CountryCode + " has no capital time zone")
+		}
+		if _, err := time.LoadLocation(*current.Timezone); err != nil {
+			return errors.New("country " + current.CountryCode + " has an invalid time zone: " + err.Error())
+		}
+
+		changed, err := db.Table("countries").
+			WhereEq("id", current.ID).
+			WhereEq("supported", false).
+			Update(ctx, db.Values{"supported": true, "updated_at": db.Raw("CURRENT_TIMESTAMP")})
+		if err != nil {
+			return err
+		}
+		if changed == 0 {
+			return CountryStaysSupported(ctx)
+		}
+
+		country.Supported = true
+		country.Timezone = current.Timezone
 
 		return by.Audit(ctx, models.AuditEntry{
-			Action:      action,
+			Action:      "country.supported",
 			SubjectType: "country",
-			SubjectID:   &country.ID,
-			CountryID:   &country.ID,
+			SubjectID:   &current.ID,
+			CountryID:   &current.ID,
 			Reason:      &reason,
-			Changes:     map[string]any{"timezone": []string{previous, timezone}},
+			Changes:     map[string]any{"supported": []bool{false, true}, "timezone": *current.Timezone},
 		})
 	})
 }

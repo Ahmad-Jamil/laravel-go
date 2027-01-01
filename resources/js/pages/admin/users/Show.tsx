@@ -2,10 +2,11 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
 import AppointmentDetail, { useStatusLabel } from '../../../components/admin/AppointmentDetail';
-import CriticalActionDialog, { type Confirmation } from '../../../components/admin/CriticalActionDialog';
+import ReasonField from '../../../components/admin/ReasonField';
 import StaffNotes from '../../../components/admin/StaffNotes';
-import { Button, buttonClass, Notice, Sheet } from '../../../components/ui';
+import { Button, buttonClass, ConfirmDialog, Notice, Sheet } from '../../../components/ui';
 import AdminLayout from '../../../layouts/AdminLayout';
+import PageHeader from '../../../components/admin/PageHeader';
 import { useAdminTime, useCan } from '../../../lib/adminTime';
 import { useTranslate } from '../../../lib/i18n';
 import type { AppointmentFull, AppointmentHistory, UserDetail } from '../../../types/adminUser';
@@ -13,6 +14,8 @@ import type { AppointmentFull, AppointmentHistory, UserDetail } from '../../../t
 // The limits of actions.SendActivationReminders.
 const reminderLimit = 3;
 const reminderGapMs = 24 * 60 * 60 * 1000;
+
+type Action = 'suspend' | 'reactivate' | 'unblock' | 'password-reset' | 'reminder';
 
 const statuses = ['booked', 'completed', 'no_show', 'cancelled'];
 const reload = ['history', 'filters'];
@@ -34,7 +37,8 @@ export default function Show({
     const statusLabel = useStatusLabel();
     const { status: notice, errors } = usePage<{ status?: string | null; errors: Record<string, string> }>().props;
     const [openId, setOpenId] = useState<number | null>(appointment?.id ?? null);
-    const [suspending, setSuspending] = useState(false);
+    const [action, setAction] = useState<Action | null>(null);
+    const [reason, setReason] = useState('');
     const [processing, setProcessing] = useState(false);
 
     const status = filters?.status ?? '';
@@ -72,23 +76,61 @@ export default function Show({
     };
 
     const userUrl = `/admin/users/${person.id}`;
-    const changeSuspension = (confirmation: Confirmation) => {
+
+    const copy: Record<Action, { title: string; description: string; label: string }> = {
+        suspend: {
+            title: t('Suspend this user?'),
+            description: t(
+                'The user is logged out and cannot log in until reactivated. They are emailed a fixed message, never your reason.',
+            ),
+            label: t('Suspend user'),
+        },
+        reactivate: {
+            title: t('Reactivate this user?'),
+            description: t('The user can log in again, unless they are blocked for no-shows. They are emailed.'),
+            label: t('Reactivate user'),
+        },
+        unblock: {
+            title: t('Unblock this user?'),
+            description: t('The no-show block is lifted. A suspension stays.'),
+            label: t('Unblock'),
+        },
+        'password-reset': {
+            title: t('Send a password reset?'),
+            description: t('The user is emailed a link to choose a new password. You never see it.'),
+            label: t('Send password reset'),
+        },
+        reminder: {
+            title: t('Send an activation reminder?'),
+            description: t('The user is emailed the activation link again.'),
+            label: t('Send reminder'),
+        },
+    };
+
+    const close = () => {
+        setAction(null);
+        setReason('');
+    };
+
+    const confirm = () => {
+        if (!action) return;
         setProcessing(true);
+
         const options = {
             preserveScroll: true,
-            onSuccess: () => setSuspending(false),
+            onSuccess: close,
+            onError: (problems: Record<string, string>) => {
+                if (!problems.reason) close();
+            },
             onFinish: () => setProcessing(false),
         };
-        if (person.suspended_at) {
-            router.delete(`${userUrl}/suspension`, { ...options, data: confirmation });
-        } else {
-            router.post(`${userUrl}/suspension`, confirmation, options);
-        }
-    };
-    const endSessions = () => {
-        if (window.confirm(t('Log this user out on every device?'))) {
-            router.delete(`${userUrl}/sessions`, { preserveScroll: true });
-        }
+        const data = { reason };
+
+        if (action === 'suspend') router.post(`${userUrl}/suspension`, data, options);
+        if (action === 'reactivate') router.delete(`${userUrl}/suspension`, { ...options, data });
+        if (action === 'unblock') router.delete(`${userUrl}/block`, { ...options, data });
+        if (action === 'password-reset') router.post(`${userUrl}/password-reset`, data, options);
+        if (action === 'reminder') router.post(`${userUrl}/reminders`, data, options);
     };
 
     const reminders = person.reminders;
@@ -131,7 +173,9 @@ export default function Show({
                 {t('Back to users')}
             </Link>
 
-            <h1 className="mt-3 font-display text-4xl font-bold sm:text-5xl">{person.name}</h1>
+            <div className="mt-3">
+                <PageHeader title={person.name} />
+            </div>
             {notice && <Notice className="mt-6">{notice}</Notice>}
             {person.deleted_at && (
                 <p className="mt-2 text-base text-muted">
@@ -154,34 +198,23 @@ export default function Show({
             {!person.deleted_at && (
                 <div className="mt-4 flex flex-wrap gap-3">
                     {person.blocked_at && can('users.unblock') && (
-                        <Button
-                            variant="secondary"
-                            onClick={() => router.delete(`${userUrl}/block`, { preserveScroll: true })}
-                        >
+                        <Button variant="secondary" onClick={() => setAction('unblock')}>
                             {t('Unblock')}
                         </Button>
                     )}
                     {can('users.suspend') &&
                         (person.suspended_at ? (
-                            <Button variant="secondary" onClick={() => setSuspending(true)}>
+                            <Button variant="secondary" onClick={() => setAction('reactivate')}>
                                 {t('Reactivate')}
                             </Button>
                         ) : (
-                            <Button variant="danger" onClick={() => setSuspending(true)}>
+                            <Button variant="danger" onClick={() => setAction('suspend')}>
                                 {t('Suspend')}
                             </Button>
                         ))}
                     {can('users.send_password_reset') && (
-                        <Button
-                            variant="secondary"
-                            onClick={() => router.post(`${userUrl}/password-reset`, {}, { preserveScroll: true })}
-                        >
+                        <Button variant="secondary" onClick={() => setAction('password-reset')}>
                             {t('Send password reset')}
-                        </Button>
-                    )}
-                    {can('users.logout_everywhere') && (
-                        <Button variant="secondary" onClick={endSessions}>
-                            {t('Log out everywhere')}
                         </Button>
                     )}
                 </div>
@@ -217,13 +250,7 @@ export default function Show({
                                             type="button"
                                             size="sm"
                                             disabled={reminderBlock !== null}
-                                            onClick={() =>
-                                                router.post(
-                                                    `/admin/users/${person.id}/reminders`,
-                                                    {},
-                                                    { preserveScroll: true },
-                                                )
-                                            }
+                                            onClick={() => setAction('reminder')}
                                         >
                                             {t('Send reminder')}
                                         </Button>
@@ -346,22 +373,17 @@ export default function Show({
 
             {person.notes && <StaffNotes notes={person.notes} url={`${userUrl}/notes`} />}
 
-            <CriticalActionDialog
-                open={suspending}
-                title={person.suspended_at ? t('Reactivate this user?') : t('Suspend this user?')}
-                description={
-                    person.suspended_at
-                        ? t('The user can log in again, unless they are blocked for no-shows. They are emailed.')
-                        : t(
-                              'The user is logged out and cannot log in until reactivated. They are emailed a fixed message, never your reason.',
-                          )
-                }
-                confirmLabel={person.suspended_at ? t('Reactivate user') : t('Suspend user')}
+            <ConfirmDialog
+                open={action !== null}
+                title={action ? copy[action].title : ''}
+                description={action ? copy[action].description : ''}
+                confirmLabel={action ? copy[action].label : ''}
                 processing={processing}
-                errors={errors}
-                onConfirm={changeSuspension}
-                onCancel={() => setSuspending(false)}
-            />
+                onConfirm={confirm}
+                onCancel={close}
+            >
+                <ReasonField value={reason} onChange={setReason} error={errors.reason} />
+            </ConfirmDialog>
         </AdminLayout>
     );
 }
